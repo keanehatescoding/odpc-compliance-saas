@@ -47,7 +47,7 @@
     "@types/react-dom": "^19",
     "@vitest/coverage-v8": "^5.1.1",
     "drizzle-kit": "^0.31.11",
-    "eslint": "^9",
+    "eslint": "^10",
     "eslint-config-next": "16.4.6",
     "railway": "^3.17.0",
     "tailwindcss": "^4",
