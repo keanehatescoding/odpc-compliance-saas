@@ -166,6 +166,20 @@ describe("parseRegistrationForm", () => {
     expect(errors(form({ issuedOn: "2026-01-01", expiresOn: "2025-12-31" }))).toHaveProperty("expiresOn");
   });
 
+  it("moves an unchanged default expiry before checking it against a corrected issue date", () => {
+    const before = { issuedOn: "2022-09-11", expiresOn: "2024-09-11" };
+    const r = parseRegistrationForm(form({ issuedOn: "2024-09-11", expiresOn: "2024-09-11" }), today, before);
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ issuedOn: "2024-09-11", expiresOn: "2026-09-11" });
+  });
+
+  it("still checks an expiry the user entered", () => {
+    const before = { issuedOn: "2022-09-11", expiresOn: "2024-09-11" };
+    const r = parseRegistrationForm(form({ issuedOn: "2024-09-11", expiresOn: "2024-01-01" }), today, before);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => String(i.path[0]))).toContain("expiresOn");
+  });
+
   it("needs an issue date when an expiry is given", () => {
     expect(errors(form({ expiresOn: "2027-01-01" }))).toEqual({ issuedOn: "Enter the issue date shown on the certificate." });
   });

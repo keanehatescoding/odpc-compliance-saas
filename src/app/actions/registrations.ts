@@ -8,7 +8,6 @@ import { registrations } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { todayInKenya } from "@/lib/dates";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
-import { expiresOnAfterEdit } from "@/lib/registration";
 import { parseRegistrationForm } from "@/lib/registration-form";
 import { requireActiveOrg } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -20,46 +19,58 @@ export async function saveRegistration(_prev: FormState, formData: FormData): Pr
   const id = typeof rawId === "string" && rawId ? rawId : null;
   if (id && !isUuid(id)) return { message: "Registration not found." };
   const values = formValues(formData);
-  const parsed = parseRegistrationForm(formData, todayInKenya());
-  if (!parsed.success) return { errors: fieldErrors(parsed.error), values };
 
-  const [clash] = await db
-    .select({ id: registrations.id })
-    .from(registrations)
-    .where(
-      and(
-        eq(registrations.orgId, org.id),
-        eq(registrations.role, parsed.data.role),
-        id ? ne(registrations.id, id) : undefined,
-      ),
-    )
-    .limit(1);
-  if (clash) {
-    return {
-      errors: { role: [`You already track a ${parsed.data.role} registration. Edit that one instead.`] },
-      values,
-    };
-  }
+  const outcome = await db.transaction(async (tx) => {
+    // Lock the row first: its stored dates decide whether the submitted expiry
+    // is the unchanged 24-month default and should follow a corrected issue
+    // date, so they are needed before the form is validated.
+    const [before] = id
+      ? await tx
+          .select()
+          .from(registrations)
+          .where(and(eq(registrations.id, id), eq(registrations.orgId, org.id)))
+          .for("update")
+      : [];
 
-  const saved = await db.transaction(async (tx) => {
+    const parsed = parseRegistrationForm(formData, todayInKenya(), before);
+    if (!parsed.success) return { kind: "invalid" as const, state: { errors: fieldErrors(parsed.error), values } };
+
+    const [clash] = await tx
+      .select({ id: registrations.id })
+      .from(registrations)
+      .where(
+        and(
+          eq(registrations.orgId, org.id),
+          eq(registrations.role, parsed.data.role),
+          id ? ne(registrations.id, id) : undefined,
+        ),
+      )
+      .limit(1);
+    if (clash) {
+      return {
+        kind: "invalid" as const,
+        state: {
+          errors: { role: [`You already track a ${parsed.data.role} registration. Edit that one instead.`] },
+          values,
+        },
+      };
+    }
+
     if (!id) {
       const [created] = await tx.insert(registrations).values({ ...parsed.data, orgId: org.id }).returning();
       await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "registration", subjectId: created.id, summary: `added ${describe.registration(created)}` });
-      return true;
+      return { kind: "saved" as const };
     }
-    const [before] = await tx
-      .select()
-      .from(registrations)
-      .where(and(eq(registrations.id, id), eq(registrations.orgId, org.id)))
-      .for("update");
-    if (!before) return false;
-    parsed.data.expiresOn = expiresOnAfterEdit(before, parsed.data);
+    if (!before) return { kind: "not_found" as const };
+
     await tx.update(registrations).set(parsed.data).where(eq(registrations.id, id));
     const summary = editSummary(describe.registration(parsed.data), changedFields(before, parsed.data, FIELD_LABELS.registration));
     if (summary) await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "registration", subjectId: id, summary });
-    return true;
+    return { kind: "saved" as const };
   });
-  if (!saved) return { message: "Registration not found." };
+
+  if (outcome.kind === "not_found") return { message: "Registration not found." };
+  if (outcome.kind === "invalid") return outcome.state;
 
   revalidatePath("/", "layout");
   redirect("/registrations");
