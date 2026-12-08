@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultExpiry,
   dueReminderThreshold,
+  expiresOnAfterEdit,
   registrationStatus,
   reminderSubject,
   worstStatus,
@@ -44,6 +45,27 @@ describe("registrationStatus", () => {
 describe("defaultExpiry", () => {
   it("is 24 months after issue", () => {
     expect(defaultExpiry("2024-09-11")).toBe("2026-09-11");
+  });
+});
+
+describe("expiresOnAfterEdit", () => {
+  const before = { issuedOn: "2024-09-11", expiresOn: "2026-09-11" };
+
+  it("moves a default expiry with a corrected issue date", () => {
+    expect(expiresOnAfterEdit(before, { ...before, issuedOn: "2024-09-01" })).toBe("2026-09-01");
+    expect(expiresOnAfterEdit(before, before)).toBe("2026-09-11");
+  });
+
+  it("keeps a date changed in the same edit, or one taken from the certificate", () => {
+    expect(expiresOnAfterEdit(before, { ...before, issuedOn: "2024-09-01", expiresOn: "2026-12-31" })).toBe("2026-12-31");
+    const fromCertificate = { ...before, expiresOn: "2026-12-31" };
+    expect(expiresOnAfterEdit(fromCertificate, { ...fromCertificate, issuedOn: "2024-09-01" })).toBe("2026-12-31");
+  });
+
+  it("keeps the date when there was no issue date to count from", () => {
+    expect(expiresOnAfterEdit({ issuedOn: null, expiresOn: "2026-09-11" }, { issuedOn: "2024-09-01", expiresOn: "2026-09-11" })).toBe(
+      "2026-09-11",
+    );
   });
 });
 

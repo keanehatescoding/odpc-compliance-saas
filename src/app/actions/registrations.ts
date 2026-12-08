@@ -8,6 +8,7 @@ import { registrations } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { todayInKenya } from "@/lib/dates";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
+import { expiresOnAfterEdit } from "@/lib/registration";
 import { parseRegistrationForm } from "@/lib/registration-form";
 import { requireActiveOrg } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -52,6 +53,7 @@ export async function saveRegistration(_prev: FormState, formData: FormData): Pr
       .where(and(eq(registrations.id, id), eq(registrations.orgId, org.id)))
       .for("update");
     if (!before) return false;
+    parsed.data.expiresOn = expiresOnAfterEdit(before, parsed.data);
     await tx.update(registrations).set(parsed.data).where(eq(registrations.id, id));
     const summary = editSummary(describe.registration(parsed.data), changedFields(before, parsed.data, FIELD_LABELS.registration));
     if (summary) await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "registration", subjectId: id, summary });

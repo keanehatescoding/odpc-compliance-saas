@@ -40,7 +40,7 @@ export function RegistrationForm({ registration }: { registration?: Registration
             label="Expiry date"
             type="date"
             initial={registration?.expiresOn ?? ""}
-            hint="Leave blank to use issue date + 24 months."
+            hint={`Leave blank to use issue date + 24 months${registration ? "; a date counted that way follows the issue date if you correct it" : ""}.`}
             {...f}
           />
         </div>
