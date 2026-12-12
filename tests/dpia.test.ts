@@ -87,6 +87,10 @@ describe("reviewOnAfterEdit", () => {
     const fromRecord = { approvedOn: "2025-09-01", reviewOn: "2026-12-31" };
     expect(reviewOnAfterEdit(fromRecord, { ...fromRecord, approvedOn: "2025-09-11" })).toBe("2026-12-31");
   });
+
+  it("keeps a default explicitly re-entered unchanged", () => {
+    expect(reviewOnAfterEdit(before, { ...before, approvedOn: "2025-09-11" }, true)).toBe("2026-09-01");
+  });
 });
 
 describe("approvalBlockers", () => {
@@ -153,6 +157,25 @@ describe("parseDpiaForm", () => {
     );
     expect(r.success).toBe(true);
     expect(r.data!.reviewOn).toBe("2026-09-01");
+  });
+
+  it("keeps a review date explicitly re-entered unchanged on an approval edit", () => {
+    const before = { approvedOn: "2025-09-01", reviewOn: "2026-09-01" };
+    const r = parseDpiaForm(
+      form({ ...approvable, approvedOn: "2025-09-11", reviewOn: "2026-09-01", reviewOnEdited: "1" }, [{}]),
+      "2026-10-03",
+      before,
+    );
+    expect(r.success).toBe(true);
+    expect(r.data!.reviewOn).toBe("2026-09-01");
+  });
+
+  it("reports approval blockers when a title error fails field validation first", () => {
+    const r = parseDpiaForm(form({ title: "ab", approvedOn: "2026-10-03" }));
+    expect(r.success).toBe(false);
+    const keys = new Set(r.error!.issues.map((i) => i.path[0]));
+    expect(keys).toContain("title");
+    expect(keys).toContain("approvedOn");
   });
 
   it("refuses approval while blockers remain, reporting them on the approval date", () => {

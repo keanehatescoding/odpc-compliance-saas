@@ -41,7 +41,25 @@ const riskRow = z.object({
 /** Blank rows are the spare ones the form offers for adding risks. */
 const filledRows = (rows: RiskInput[]) => rows.filter((r) => r.description);
 
-export function dpiaFormSchema(today: string, before?: Pick<DpiaLike, "approvedOn" | "reviewOn">) {
+/**
+ * The review date the submission will save. A blank one defaults to 12 months
+ * after approval; on an edit, only an untouched default follows a corrected
+ * approval date, so an explicitly re-entered date is kept even when unchanged.
+ */
+function effectiveReviewOn(
+  v: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+  before: Pick<DpiaLike, "approvedOn" | "reviewOn"> | undefined,
+  reviewOnEdited: boolean,
+): string | null {
+  const reviewOn = v.reviewOn ?? (v.approvedOn ? defaultReviewDate(v.approvedOn) : null);
+  return before ? reviewOnAfterEdit(before, { approvedOn: v.approvedOn, reviewOn }, reviewOnEdited) : reviewOn;
+}
+
+export function dpiaFormSchema(
+  today: string,
+  before?: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+  reviewOnEdited = false,
+) {
   return z
     .object({
       title: z.string().trim().min(3, { error: "Give the DPIA a title." }).max(200),
@@ -57,16 +75,6 @@ export function dpiaFormSchema(today: string, before?: Pick<DpiaLike, "approvedO
       odpcConsultedOn: optionalDate,
       rows: z.array(riskRow).max(50, { error: "A DPIA can list up to 50 risks." }),
     })
-    // Set the review date before validation: on an edit, a submitted default
-    // must move with a corrected approval date so the ordering check sees the
-    // date that will be saved.
-    .transform((v) => {
-      const reviewOn = v.reviewOn ?? (v.approvedOn ? defaultReviewDate(v.approvedOn) : null);
-      return {
-        ...v,
-        reviewOn: before ? reviewOnAfterEdit(before, { approvedOn: v.approvedOn, reviewOn }) : reviewOn,
-      };
-    })
     // One refinement for every cross-field rule: zod skips later refinements
     // and transforms once one fails, and all errors should show on the first submit.
     .superRefine((v, ctx) => {
@@ -74,18 +82,23 @@ export function dpiaFormSchema(today: string, before?: Pick<DpiaLike, "approvedO
       v.rows.forEach((r, i) => {
         if (!r.description && r.mitigation) issue(riskErrorKey(i), "Describe the risk these measures address.");
       });
-      if (v.approvedOn) {
+      // Field values that failed their own check are still present, so only
+      // run the date rules on a valid one.
+      if (v.approvedOn && isIsoDate(v.approvedOn)) {
         if (v.approvedOn > today) issue("approvedOn", "This can't be in the future. Leave it blank until the DPIA is approved.");
         for (const message of approvalBlockers({ ...v, risks: filledRows(v.rows) })) issue("approvedOn", message);
-        if (v.reviewOn && v.reviewOn <= v.approvedOn) issue("reviewOn", "The review date must be after the approval date.");
+        const reviewOn = effectiveReviewOn(v, before, reviewOnEdited);
+        if (reviewOn && reviewOn <= v.approvedOn) issue("reviewOn", "The review date must be after the approval date.");
       }
-      if (v.odpcConsultedOn) {
+      if (v.odpcConsultedOn && isIsoDate(v.odpcConsultedOn)) {
         if (v.odpcConsultedOn > today) issue("odpcConsultedOn", "This can't be in the future.");
-        if (v.approvedOn && v.odpcConsultedOn > v.approvedOn) issue("odpcConsultedOn", "This can't be after the approval date.");
+        if (v.approvedOn && isIsoDate(v.approvedOn) && v.odpcConsultedOn > v.approvedOn)
+          issue("odpcConsultedOn", "This can't be after the approval date.");
       }
     })
     .transform(({ rows, ...v }) => ({
       ...v,
+      reviewOn: effectiveReviewOn(v, before, reviewOnEdited),
       risks: filledRows(rows),
     }));
 }
@@ -98,13 +111,17 @@ export function parseDpiaForm(
   before?: Pick<DpiaLike, "approvedOn" | "reviewOn">,
 ) {
   const get = (k: string) => formData.get(k) ?? undefined;
+  // The date input carries no edit signal of its own: a hidden field set when
+  // the user changes the review date distinguishes a re-entered date from an
+  // untouched default. It is echoed back on a failed submit, so it survives.
+  const reviewOnEdited = get("reviewOnEdited") === "1";
   const columns = Object.fromEntries(
     Object.entries(RISK_FIELDS).map(([k, name]) => [k, formData.getAll(name).map(String)]),
   ) as Record<keyof RiskInput, string[]>;
   const rows = columns.description.map((_, i) =>
     Object.fromEntries(Object.keys(RISK_FIELDS).map((k) => [k, columns[k as keyof RiskInput][i]])),
   );
-  return dpiaFormSchema(today, before).safeParse({
+  return dpiaFormSchema(today, before, reviewOnEdited).safeParse({
     title: get("title"),
     description: get("description"),
     purposes: get("purposes"),
