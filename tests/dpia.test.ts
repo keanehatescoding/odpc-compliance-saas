@@ -9,6 +9,7 @@ import {
   draftDpia,
   getDpiaTemplate,
   highestLevel,
+  reviewOnAfterEdit,
   RISK_FIELDS,
   riskErrorKey,
   riskLevel,
@@ -73,6 +74,21 @@ describe("dpiaStatus", () => {
   });
 });
 
+describe("reviewOnAfterEdit", () => {
+  const before = { approvedOn: "2025-09-01", reviewOn: "2026-09-01" };
+
+  it("moves an unchanged 12-month default with a corrected approval date", () => {
+    expect(reviewOnAfterEdit(before, { ...before, approvedOn: "2025-09-11" })).toBe("2026-09-11");
+    expect(reviewOnAfterEdit(before, before)).toBe("2026-09-01");
+  });
+
+  it("keeps a review date typed in from outside, or changed in this edit", () => {
+    expect(reviewOnAfterEdit(before, { ...before, approvedOn: "2025-09-11", reviewOn: "2026-12-31" })).toBe("2026-12-31");
+    const fromRecord = { approvedOn: "2025-09-01", reviewOn: "2026-12-31" };
+    expect(reviewOnAfterEdit(fromRecord, { ...fromRecord, approvedOn: "2025-09-11" })).toBe("2026-12-31");
+  });
+});
+
 describe("approvalBlockers", () => {
   const base = { ...approvable, odpcConsultedOn: null, risks: [mitigated] };
 
@@ -126,6 +142,17 @@ describe("parseDpiaForm", () => {
     const r = parseDpiaForm(form({ ...approvable, approvedOn: "2026-10-03" }, [{}]));
     expect(r.success).toBe(true);
     expect(r.data!.reviewOn).toBe("2027-10-03");
+  });
+
+  it("follows a corrected approval date with the unchanged default review date", () => {
+    const before = { approvedOn: "2024-01-01", reviewOn: "2025-01-01" };
+    const r = parseDpiaForm(
+      form({ ...approvable, approvedOn: "2025-09-01", reviewOn: "2025-01-01" }, [{}]),
+      "2026-10-03",
+      before,
+    );
+    expect(r.success).toBe(true);
+    expect(r.data!.reviewOn).toBe("2026-09-01");
   });
 
   it("refuses approval while blockers remain, reporting them on the approval date", () => {

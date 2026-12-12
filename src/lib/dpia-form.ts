@@ -6,7 +6,9 @@ import {
   LIKELIHOOD_KEYS,
   RISK_FIELDS,
   riskErrorKey,
+  reviewOnAfterEdit,
   SEVERITY_KEYS,
+  type DpiaLike,
   type Likelihood,
   type RiskInput,
   type Severity,
@@ -39,7 +41,7 @@ const riskRow = z.object({
 /** Blank rows are the spare ones the form offers for adding risks. */
 const filledRows = (rows: RiskInput[]) => rows.filter((r) => r.description);
 
-export function dpiaFormSchema(today: string) {
+export function dpiaFormSchema(today: string, before?: Pick<DpiaLike, "approvedOn" | "reviewOn">) {
   return z
     .object({
       title: z.string().trim().min(3, { error: "Give the DPIA a title." }).max(200),
@@ -54,6 +56,16 @@ export function dpiaFormSchema(today: string) {
       reviewOn: optionalDate,
       odpcConsultedOn: optionalDate,
       rows: z.array(riskRow).max(50, { error: "A DPIA can list up to 50 risks." }),
+    })
+    // Set the review date before validation: on an edit, a submitted default
+    // must move with a corrected approval date so the ordering check sees the
+    // date that will be saved.
+    .transform((v) => {
+      const reviewOn = v.reviewOn ?? (v.approvedOn ? defaultReviewDate(v.approvedOn) : null);
+      return {
+        ...v,
+        reviewOn: before ? reviewOnAfterEdit(before, { approvedOn: v.approvedOn, reviewOn }) : reviewOn,
+      };
     })
     // One refinement for every cross-field rule: zod skips later refinements
     // and transforms once one fails, and all errors should show on the first submit.
@@ -74,14 +86,17 @@ export function dpiaFormSchema(today: string) {
     })
     .transform(({ rows, ...v }) => ({
       ...v,
-      reviewOn: v.reviewOn ?? (v.approvedOn ? defaultReviewDate(v.approvedOn) : null),
       risks: filledRows(rows),
     }));
 }
 
 export type DpiaFormData = z.output<ReturnType<typeof dpiaFormSchema>>;
 
-export function parseDpiaForm(formData: FormData, today: string = todayInKenya()) {
+export function parseDpiaForm(
+  formData: FormData,
+  today: string = todayInKenya(),
+  before?: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+) {
   const get = (k: string) => formData.get(k) ?? undefined;
   const columns = Object.fromEntries(
     Object.entries(RISK_FIELDS).map(([k, name]) => [k, formData.getAll(name).map(String)]),
@@ -89,7 +104,7 @@ export function parseDpiaForm(formData: FormData, today: string = todayInKenya()
   const rows = columns.description.map((_, i) =>
     Object.fromEntries(Object.keys(RISK_FIELDS).map((k) => [k, columns[k as keyof RiskInput][i]])),
   );
-  return dpiaFormSchema(today).safeParse({
+  return dpiaFormSchema(today, before).safeParse({
     title: get("title"),
     description: get("description"),
     purposes: get("purposes"),

@@ -83,9 +83,6 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
   const { user, org } = await requireActiveOrg();
   const id = String(formData.get("id") ?? "");
   if (!isUuid(id)) return { message: "DPIA not found." };
-  const parsed = parseDpiaForm(formData, todayInKenya());
-  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
-  const { risks, ...data } = parsed.data;
 
   const rawActivity = String(formData.get("activityId") ?? "");
   let activityId: string | null = null;
@@ -107,15 +104,24 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
     activityId = activity.id;
   }
 
-  let saved: boolean;
   try {
-    saved = await db.transaction(async (tx) => {
+    const saved = await db.transaction(async (tx) => {
+      // Lock the row first: its stored dates decide whether the submitted
+      // review date is the unchanged 12-month default and should follow a
+      // corrected approval date, so they are needed before the form is validated.
       const [before] = await tx
         .select()
         .from(dpias)
         .where(and(eq(dpias.id, id), eq(dpias.orgId, org.id)))
         .for("update");
-      if (!before) return false;
+      if (!before) return { kind: "not_found" as const };
+
+      const parsed = parseDpiaForm(formData, todayInKenya(), before);
+      if (!parsed.success) {
+        return { kind: "invalid" as const, state: { errors: fieldErrors(parsed.error), values: formValues(formData) } };
+      }
+      const { risks, ...data } = parsed.data;
+
       const oldRisks = await tx.select().from(dpiaRisks).where(eq(dpiaRisks.dpiaId, id)).orderBy(asc(dpiaRisks.position));
       const after = { ...data, activityId };
       await tx.update(dpias).set(after).where(eq(dpias.id, id));
@@ -136,14 +142,16 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
       }
       const summary = editSummary(describe.dpia(after), fields);
       if (summary) await log(summary);
-      return true;
+      return { kind: "saved" as const };
     });
+
+    if (saved.kind === "invalid") return saved.state;
+    if (saved.kind === "not_found") return { message: "DPIA not found." };
   } catch (err) {
     // Another save linked the same activity between the check above and this update.
     if (isUniqueViolation(err)) return { errors: { activityId: [ACTIVITY_TAKEN] }, values: formValues(formData) };
     throw err;
   }
-  if (!saved) return { message: "DPIA not found." };
 
   revalidatePath("/", "layout");
   redirect(`/dpia/${id}?saved=1`);

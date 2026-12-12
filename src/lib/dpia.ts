@@ -94,6 +94,20 @@ export interface DpiaLike {
   reviewOn: string | null;
 }
 
+/**
+ * The review date to save on an edit. One that was the 12-month default and was
+ * left as it was moves with a corrected approval date; a date typed in, or
+ * changed in this edit, is kept.
+ */
+export function reviewOnAfterEdit(
+  before: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+  after: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+): string | null {
+  const wasDefault = Boolean(before.approvedOn && before.reviewOn && before.reviewOn === defaultReviewDate(before.approvedOn));
+  if (!wasDefault || after.reviewOn !== before.reviewOn) return after.reviewOn;
+  return after.approvedOn ? defaultReviewDate(after.approvedOn) : after.reviewOn;
+}
+
 export type DpiaStatus = "draft" | "approved" | "review_due";
 
 export const DPIA_STATUS_LABEL: Record<DpiaStatus, string> = {
