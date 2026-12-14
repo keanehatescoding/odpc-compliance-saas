@@ -26,7 +26,7 @@
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",
-    "next": "16.4.2",
+    "next": "16.5.1",
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
@@ -45,11 +45,11 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.4.6",
-    "railway": "^3.17.0",
+    "railway": "^3.20.3",
     "tailwindcss": "^4",
     "typescript": "^7",
     "vitest": "^5.1.0"

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultExpiry,
   dueReminderThreshold,
+  expiresOnAfterEdit,
   registrationStatus,
   reminderSubject,
   worstStatus,
@@ -44,6 +45,27 @@ describe("registrationStatus", () => {
 describe("defaultExpiry", () => {
   it("is 24 months after issue", () => {
     expect(defaultExpiry("2024-09-11")).toBe("2026-09-11");
+  });
+});
+
+describe("expiresOnAfterEdit", () => {
+  const before = { issuedOn: "2024-09-11", expiresOn: "2026-09-11" };
+
+  it("moves a default expiry with a corrected issue date", () => {
+    expect(expiresOnAfterEdit(before, { ...before, issuedOn: "2024-09-01" })).toBe("2026-09-01");
+    expect(expiresOnAfterEdit(before, before)).toBe("2026-09-11");
+  });
+
+  it("keeps a date changed in the same edit, or one taken from the certificate", () => {
+    expect(expiresOnAfterEdit(before, { ...before, issuedOn: "2024-09-01", expiresOn: "2026-12-31" })).toBe("2026-12-31");
+    const fromCertificate = { ...before, expiresOn: "2026-12-31" };
+    expect(expiresOnAfterEdit(fromCertificate, { ...fromCertificate, issuedOn: "2024-09-01" })).toBe("2026-12-31");
+  });
+
+  it("keeps the date when there was no issue date to count from", () => {
+    expect(expiresOnAfterEdit({ issuedOn: null, expiresOn: "2026-09-11" }, { issuedOn: "2024-09-01", expiresOn: "2026-09-11" })).toBe(
+      "2026-09-11",
+    );
   });
 });
 
@@ -142,6 +164,20 @@ describe("parseRegistrationForm", () => {
   it("requires the expiry to be after the issue date", () => {
     expect(errors(form({ issuedOn: "2026-01-01", expiresOn: "2026-01-01" }))).toHaveProperty("expiresOn");
     expect(errors(form({ issuedOn: "2026-01-01", expiresOn: "2025-12-31" }))).toHaveProperty("expiresOn");
+  });
+
+  it("moves an unchanged default expiry before checking it against a corrected issue date", () => {
+    const before = { issuedOn: "2022-09-11", expiresOn: "2024-09-11" };
+    const r = parseRegistrationForm(form({ issuedOn: "2024-09-11", expiresOn: "2024-09-11" }), today, before);
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ issuedOn: "2024-09-11", expiresOn: "2026-09-11" });
+  });
+
+  it("still checks an expiry the user entered", () => {
+    const before = { issuedOn: "2022-09-11", expiresOn: "2024-09-11" };
+    const r = parseRegistrationForm(form({ issuedOn: "2024-09-11", expiresOn: "2024-01-01" }), today, before);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => String(i.path[0]))).toContain("expiresOn");
   });
 
   it("needs an issue date when an expiry is given", () => {

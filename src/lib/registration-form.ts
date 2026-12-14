@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isIsoDate, todayInKenya } from "./dates";
-import { defaultExpiry } from "./registration";
+import { defaultExpiry, expiresOnAfterEdit, type RegistrationLike } from "./registration";
 
 // Parses the registration (ODPC certificate) form. Kept apart from ./registration
 // so client components can use it without pulling zod into the bundle.
@@ -21,7 +21,12 @@ const pastDate = z
   .transform((v) => v || null)
   .refine((v) => v === null || isIsoDate(v), { error: "Enter a valid date." });
 
-export function registrationSchema(today: string) {
+/**
+ * `before` is the stored registration on an edit. When given, an expiry that
+ * was the 24-month default and is submitted unchanged follows a corrected
+ * issue date, so the ordering check below sees the date that will be saved.
+ */
+export function registrationSchema(today: string, before?: Pick<RegistrationLike, "issuedOn" | "expiresOn">) {
   return z
     .object({
       role: z.enum(["controller", "processor"], { error: "Choose controller or processor." }),
@@ -35,7 +40,13 @@ export function registrationSchema(today: string) {
       expiresOn: optionalDate,
       notes: text(2000),
     })
-    .transform((v) => ({ ...v, expiresOn: v.expiresOn ?? (v.issuedOn ? defaultExpiry(v.issuedOn) : null) }))
+    .transform((v) => {
+      const expiresOn = v.expiresOn ?? (v.issuedOn ? defaultExpiry(v.issuedOn) : null);
+      return {
+        ...v,
+        expiresOn: before ? expiresOnAfterEdit(before, { issuedOn: v.issuedOn, expiresOn }) : expiresOn,
+      };
+    })
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
       if (v.appliedOn && isIsoDate(v.appliedOn) && v.appliedOn > today) issue("appliedOn", "This can't be in the future.");
@@ -54,8 +65,12 @@ export const registrationFormSchema = registrationSchema;
 
 export type RegistrationFormData = z.output<ReturnType<typeof registrationSchema>>;
 
-export function parseRegistrationForm(formData: FormData, today: string = todayInKenya()) {
-  return registrationSchema(today).safeParse({
+export function parseRegistrationForm(
+  formData: FormData,
+  today: string = todayInKenya(),
+  before?: Pick<RegistrationLike, "issuedOn" | "expiresOn">,
+) {
+  return registrationSchema(today, before).safeParse({
     role: formData.get("role"),
     certificateNumber: formData.get("certificateNumber") ?? "",
     appliedOn: formData.get("appliedOn") ?? "",

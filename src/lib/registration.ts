@@ -31,6 +31,20 @@ export function defaultExpiry(issuedOn: string): string {
 }
 
 /**
+ * The expiry to save on an edit. One that was the 24-month default and was
+ * left as it was moves with a corrected issue date; a date taken from the
+ * certificate, or changed in this edit, is kept.
+ */
+export function expiresOnAfterEdit(
+  before: Pick<RegistrationLike, "issuedOn" | "expiresOn">,
+  after: Pick<RegistrationLike, "issuedOn" | "expiresOn">,
+): string | null {
+  const wasDefault = Boolean(before.issuedOn && before.expiresOn && before.expiresOn === defaultExpiry(before.issuedOn));
+  if (!wasDefault || after.expiresOn !== before.expiresOn) return after.expiresOn;
+  return after.issuedOn ? defaultExpiry(after.issuedOn) : after.expiresOn;
+}
+
+/**
  * True when an application was filed after the current certificate was
  * issued, i.e. the organisation has already applied to renew.
  */

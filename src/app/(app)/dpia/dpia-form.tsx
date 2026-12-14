@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveDpia } from "@/app/actions/dpia";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, RiskLevelBadge, SelectField, TextArea, TextField } from "@/components/ui";
@@ -33,6 +33,10 @@ export function DpiaForm({
 }) {
   const [state, action] = useActionState(saveDpia, undefined);
   const f = { errors: state?.errors, values: state?.values };
+  // A date input cannot say whether its value was re-entered or just left as
+  // the default, so record any edit and submit it. The value is echoed back on
+  // a failed submit, so the signal survives.
+  const [reviewOnEdited, setReviewOnEdited] = useState(state?.values?.reviewOnEdited === "1");
 
   // After a failed submit, rebuild the rows from what was sent.
   const rows: RiskInput[] = state?.values
@@ -47,6 +51,7 @@ export function DpiaForm({
   return (
     <form action={action} className="max-w-3xl space-y-6">
       <input type="hidden" name="id" value={dpia.id} />
+      <input type="hidden" name="reviewOnEdited" value={reviewOnEdited ? "1" : ""} />
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
@@ -160,6 +165,7 @@ export function DpiaForm({
             hint="Defaults to 12 months after approval. Review sooner if the processing changes."
             initial={dpia.reviewOn ?? ""}
             {...f}
+            onChange={() => setReviewOnEdited(true)}
           />
           <TextField
             name="odpcConsultedOn"
