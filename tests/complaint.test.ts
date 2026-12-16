@@ -107,6 +107,12 @@ describe("parseComplaintForm", () => {
     for (const [k, v] of Object.entries({ ...base, ...fields })) fd.set(k, v);
     return parseComplaintForm(fd, today);
   };
+  const formAt = (on: string, fields: Record<string, string>, before?: ComplaintLike) => {
+    const fd = new FormData();
+    const base = { kind: "complaint", receivedOn: "2026-10-01", summary: "A parent says we shared her number with a tutor." };
+    for (const [k, v] of Object.entries({ ...base, ...fields })) fd.set(k, v);
+    return parseComplaintForm(fd, on, before);
+  };
   const errors = (r: ReturnType<typeof form>) =>
     Object.fromEntries((r.error?.issues ?? []).map((i) => [String(i.path[0]), i.message]));
 
@@ -119,6 +125,24 @@ describe("parseComplaintForm", () => {
   it("keeps the date the letter gives", () => {
     expect(form({ dueOn: "2026-10-15" }).data?.dueOn).toBe("2026-10-15");
     expect(errors(form({ dueOn: "2026-09-30" }))).toHaveProperty("dueOn");
+  });
+
+  it("moves an unchanged default deadline before checking it against a corrected received date", () => {
+    const before = complaint();
+    const r = formAt(
+      "2026-11-05",
+      { receivedOn: "2026-10-25", dueOn: before.dueOn },
+      before,
+    );
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ receivedOn: "2026-10-25", dueOn: "2026-11-15" });
+  });
+
+  it("still checks a deadline the user entered", () => {
+    const before = complaint();
+    const r = formAt("2026-11-05", { receivedOn: "2026-10-25", dueOn: "2026-10-24" }, before);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => String(i.path[0]))).toContain("dueOn");
   });
 
   it("needs the notice's own date for anything but a complaint", () => {
