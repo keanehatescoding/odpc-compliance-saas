@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { db } from "@/db";
 import { complaintAlertLog, complaints } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
+import { dueOnAfterEdit } from "@/lib/complaint";
 import { runComplaintAlerts } from "@/lib/complaint-alerts";
 import { parseComplaintForm } from "@/lib/complaint-form";
 import { formatDate, todayInKenya } from "@/lib/dates";
@@ -21,23 +22,11 @@ export async function saveComplaint(_prev: FormState, formData: FormData): Promi
   const rawId = formData.get("id");
   const id = typeof rawId === "string" && rawId ? rawId : null;
   if (id && !isUuid(id)) return { message: "Complaint not found." };
-  const values = formValues(formData);
+  const parsed = parseComplaintForm(formData, todayInKenya());
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
+  const data = parsed.data;
 
-  const outcome = await db.transaction(async (tx) => {
-    // Lock the row first: its stored dates decide whether the submitted
-    // deadline is the unchanged default and should follow a corrected received
-    // date, so they are needed before the form is validated.
-    const [before] = id
-      ? await tx
-          .select()
-          .from(complaints)
-          .where(and(eq(complaints.id, id), eq(complaints.orgId, org.id)))
-          .for("update")
-      : [];
-
-    const parsed = parseComplaintForm(formData, todayInKenya(), before);
-    if (!parsed.success) return { kind: "invalid" as const, state: { errors: fieldErrors(parsed.error), values } };
-    const data = parsed.data;
+  const complaintId = await db.transaction(async (tx) => {
     const log = (subjectId: string, summary: string) =>
       recordActivity(tx, { orgId: org.id, actorId: user.id, area: "complaint", subjectId, summary });
     if (!id) {
@@ -46,10 +35,15 @@ export async function saveComplaint(_prev: FormState, formData: FormData): Promi
         .values({ ...data, orgId: org.id, loggedBy: user.id })
         .returning({ id: complaints.id });
       await log(saved.id, `logged ${describe.complaint(data)}`);
-      return { kind: "saved" as const, id: saved.id };
+      return saved.id;
     }
-    if (!before) return { kind: "not_found" as const };
-
+    const [before] = await tx
+      .select()
+      .from(complaints)
+      .where(and(eq(complaints.id, id), eq(complaints.orgId, org.id)))
+      .for("update");
+    if (!before) return null;
+    data.dueOn = dueOnAfterEdit(before, data);
     await tx
       .update(complaints)
       .set(data)
@@ -71,17 +65,15 @@ export async function saveComplaint(_prev: FormState, formData: FormData): Promi
     }
     const summary = editSummary(describe.complaint(data), fields);
     if (summary) await log(id, summary);
-    return { kind: "saved" as const, id };
+    return id;
   });
-
-  if (outcome.kind === "not_found") return { message: "Complaint not found." };
-  if (outcome.kind === "invalid") return outcome.state;
+  if (!complaintId) return { message: "Complaint not found." };
 
   // One logged close to its deadline alerts the team now, not at the next scheduled run.
-  after(() => runComplaintAlerts(db, createEmailSender(), { complaintId: outcome.id }).catch((err) => console.error(err)));
+  after(() => runComplaintAlerts(db, createEmailSender(), { complaintId }).catch((err) => console.error(err)));
 
   revalidatePath("/", "layout");
-  redirect(`/complaints/${outcome.id}`);
+  redirect(`/complaints/${complaintId}`);
 }
 
 export async function deleteComplaint(id: string): Promise<void> {
