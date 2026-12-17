@@ -10,16 +10,15 @@ import { COMPLAINT_KIND_LABELS, COMPLAINT_KINDS } from "@/lib/complaint";
 export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; defaults?: { receivedOn: string } }) {
   const [state, action] = useActionState(saveComplaint, undefined);
   const f = { errors: state?.errors, values: state?.values };
-  // The date input can't tell a re-entered deadline from an untouched default,
-  // so record any edit and submit it. The value is echoed back on a failed
-  // submit, so the signal survives.
+  // The date input doesn't emit a change when the same date is confirmed, so
+  // the explicit "keep this deadline" choice and any date edit both mark it
+  // as intended. The value is echoed back on a failed submit, so it survives.
   const [dueOnEdited, setDueOnEdited] = useState(state?.values?.dueOnEdited === "1");
 
   return (
     <form action={action} className="max-w-3xl space-y-6">
       {complaint && <input type="hidden" name="id" value={complaint.id} />}
       {complaint && <input type="hidden" name="updatedAt" value={complaint.updatedAt.toISOString()} />}
-      <input type="hidden" name="dueOnEdited" value={dueOnEdited ? "1" : ""} />
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
@@ -53,6 +52,25 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
             onChange={() => setDueOnEdited(true)}
           />
         </div>
+        {complaint && (
+          <label className="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              name="dueOnEdited"
+              value="1"
+              checked={dueOnEdited}
+              onChange={(e) => setDueOnEdited(e.target.checked)}
+              className="mt-0.5 size-4 accent-brand-600"
+            />
+            <span>
+              <span className="font-medium text-stone-800">Keep this deadline as entered</span>
+              <span className="block text-xs text-stone-500">
+                Tick this if the date came from the ODPC&apos;s letter. Correcting the received date won&apos;t move it, and it
+                is still checked to be on or after the received date.
+              </span>
+            </span>
+          </label>
+        )}
         <TextArea
           name="summary"
           label="What it is about"
