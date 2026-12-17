@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveComplaint } from "@/app/actions/complaints";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
@@ -10,10 +10,16 @@ import { COMPLAINT_KIND_LABELS, COMPLAINT_KINDS } from "@/lib/complaint";
 export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; defaults?: { receivedOn: string } }) {
   const [state, action] = useActionState(saveComplaint, undefined);
   const f = { errors: state?.errors, values: state?.values };
+  // The date input can't tell a re-entered deadline from an untouched default,
+  // so record any edit and submit it. The value is echoed back on a failed
+  // submit, so the signal survives.
+  const [dueOnEdited, setDueOnEdited] = useState(state?.values?.dueOnEdited === "1");
 
   return (
     <form action={action} className="max-w-3xl space-y-6">
       {complaint && <input type="hidden" name="id" value={complaint.id} />}
+      {complaint && <input type="hidden" name="updatedAt" value={complaint.updatedAt.toISOString()} />}
+      <input type="hidden" name="dueOnEdited" value={dueOnEdited ? "1" : ""} />
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
@@ -44,6 +50,7 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
             hint={`The date the letter gives. For a complaint, leave it empty to use ${COMPLAINT_KINDS.complaint.days} days from the day you received it${complaint ? "; a date counted that way follows the received date if you correct it" : ""}.`}
             initial={complaint?.dueOn}
             {...f}
+            onChange={() => setDueOnEdited(true)}
           />
         </div>
         <TextArea

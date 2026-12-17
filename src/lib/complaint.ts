@@ -102,14 +102,15 @@ export function defaultDueOn(kind: string, receivedOn: string): string | null {
 /**
  * The deadline to save on an edit. One that was the law's default and was left
  * as it was moves with a corrected received date; a date typed in from the
- * letter, or changed in this edit, is kept.
+ * letter, changed in this edit, or explicitly re-entered unchanged is kept.
  */
 export function dueOnAfterEdit(
   before: Pick<ComplaintLike, "kind" | "receivedOn" | "dueOn">,
   after: Pick<ComplaintLike, "kind" | "receivedOn" | "dueOn">,
+  dueOnEdited = false,
 ): string {
   const wasDefault = before.dueOn === defaultDueOn(before.kind, before.receivedOn);
-  if (!wasDefault || after.dueOn !== before.dueOn) return after.dueOn;
+  if (!wasDefault || dueOnEdited || after.dueOn !== before.dueOn) return after.dueOn;
   return defaultDueOn(after.kind, after.receivedOn) ?? after.dueOn;
 }
 
