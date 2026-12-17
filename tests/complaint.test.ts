@@ -77,6 +77,10 @@ describe("dueOnAfterEdit", () => {
     const notice = { kind: "information", receivedOn: "2026-10-01", dueOn: "2026-10-22" };
     expect(dueOnAfterEdit(notice, { ...notice, receivedOn: "2026-09-28" })).toBe("2026-10-22");
   });
+
+  it("keeps a default explicitly re-entered unchanged", () => {
+    expect(dueOnAfterEdit(before, { ...before, receivedOn: "2026-09-28" }, true)).toBe("2026-10-22");
+  });
 });
 
 describe("dueComplaintAlert", () => {
@@ -107,6 +111,12 @@ describe("parseComplaintForm", () => {
     for (const [k, v] of Object.entries({ ...base, ...fields })) fd.set(k, v);
     return parseComplaintForm(fd, today);
   };
+  const formAt = (on: string, fields: Record<string, string>, before?: ComplaintLike) => {
+    const fd = new FormData();
+    const base = { kind: "complaint", receivedOn: "2026-10-01", summary: "A parent says we shared her number with a tutor." };
+    for (const [k, v] of Object.entries({ ...base, ...fields })) fd.set(k, v);
+    return parseComplaintForm(fd, on, before);
+  };
   const errors = (r: ReturnType<typeof form>) =>
     Object.fromEntries((r.error?.issues ?? []).map((i) => [String(i.path[0]), i.message]));
 
@@ -119,6 +129,46 @@ describe("parseComplaintForm", () => {
   it("keeps the date the letter gives", () => {
     expect(form({ dueOn: "2026-10-15" }).data?.dueOn).toBe("2026-10-15");
     expect(errors(form({ dueOn: "2026-09-30" }))).toHaveProperty("dueOn");
+  });
+
+  it("moves an unchanged default deadline before checking it against a corrected received date", () => {
+    const before = complaint();
+    const r = formAt(
+      "2026-11-05",
+      { receivedOn: "2026-10-25", dueOn: before.dueOn },
+      before,
+    );
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ receivedOn: "2026-10-25", dueOn: "2026-11-15" });
+  });
+
+  it("still checks a deadline the user entered", () => {
+    const before = complaint();
+    const r = formAt("2026-11-05", { receivedOn: "2026-10-25", dueOn: "2026-10-24" }, before);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => String(i.path[0]))).toContain("dueOn");
+  });
+
+  it("keeps a default explicitly re-entered unchanged on an edit", () => {
+    const before = complaint();
+    const r = formAt(
+      "2026-10-05",
+      { receivedOn: "2026-09-25", dueOn: before.dueOn, dueOnEdited: "1" },
+      before,
+    );
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ receivedOn: "2026-09-25", dueOn: "2026-10-22" });
+  });
+
+  it("rejects an explicit deadline left behind by a corrected received date", () => {
+    const before = complaint();
+    const r = formAt(
+      "2026-11-05",
+      { receivedOn: "2026-10-25", dueOn: before.dueOn, dueOnEdited: "1" },
+      before,
+    );
+    expect(r.success).toBe(false);
+    if (!r.success) expect(r.error.issues.map((i) => String(i.path[0]))).toContain("dueOn");
   });
 
   it("needs the notice's own date for anything but a complaint", () => {
@@ -266,6 +316,30 @@ describe("runComplaintAlerts", () => {
     // The due-soon alert for the new deadline still goes out.
     await runComplaintAlerts(db, send, { now: on("2026-10-28") });
     expect(outbox.map((m) => m.subject)).toEqual(["Sunrise Academy: respond to the ODPC complaint (2 days left)"]);
+  });
+
+  it("doesn't send an alert claimed before an edit corrected the deadline", async () => {
+    const { complaint } = await setup();
+    // An edit commits after the worker claims the overdue alert but before it sends.
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          const result = await target.transaction(...args);
+          await target
+            .update(schema.complaints)
+            .set({ receivedOn: "2026-10-25", dueOn: "2026-11-15" })
+            .where(eq(schema.complaints.id, complaint.id));
+          await target.delete(schema.complaintAlertLog).where(eq(schema.complaintAlertLog.complaintId, complaint.id));
+          return result;
+        };
+      },
+    });
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-23") });
+    expect(r.sent).toEqual([]);
+    expect(outbox).toHaveLength(0);
+    expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);
   });
 
   it("releases the claim when sending fails, so the next run retries", async () => {
