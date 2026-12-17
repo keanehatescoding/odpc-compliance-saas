@@ -82,6 +82,18 @@ export async function runComplaintAlerts(
       },
       {
         label: "complaint alert",
+        // An edit after the claim may have moved the deadline or recorded a
+        // response (deleting the old claim or changing the complaint), so don't
+        // send the email prepared from the old row.
+        stillHeld: async () => {
+          const [current] = await db
+            .select({ updatedAt: complaints.updatedAt })
+            .from(complaintAlertLog)
+            .innerJoin(complaints, eq(complaints.id, complaintAlertLog.complaintId))
+            .where(mine)
+            .limit(1);
+          return current?.updatedAt.getTime() === complaint.updatedAt.getTime();
+        },
         markSent: (recipients) =>
           db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
         release: () => db.delete(complaintAlertLog).where(mine),
