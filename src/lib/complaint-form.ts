@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COMPLAINT_KIND_KEYS, defaultDueOn, type ComplaintKind } from "./complaint";
+import { COMPLAINT_KIND_KEYS, defaultDueOn, dueOnAfterEdit, type ComplaintKind, type ComplaintLike } from "./complaint";
 import { isIsoDate } from "./dates";
 
 // Parses the ODPC complaint form. Kept apart from ./complaint so client
@@ -14,7 +14,17 @@ const optionalDate = z
   .transform((v) => v || null)
   .refine((v) => v === null || isIsoDate(v), { error: "Enter a valid date." });
 
-export function complaintSchema(today: string) {
+/**
+ * `before` is the stored complaint on an edit. When given, a deadline that was
+ * the law's default and is submitted unchanged follows a corrected received
+ * date, so the ordering check below sees the date that will be saved. A date
+ * explicitly edited is kept even when it matches the stored one.
+ */
+export function complaintSchema(
+  today: string,
+  before?: Pick<ComplaintLike, "kind" | "receivedOn" | "dueOn">,
+  dueOnEdited = false,
+) {
   return z
     .object({
       kind: z.enum(COMPLAINT_KIND_KEYS as [ComplaintKind, ...ComplaintKind[]], { error: "Choose what the ODPC sent." }),
@@ -28,6 +38,15 @@ export function complaintSchema(today: string) {
       response: text(5000),
       closedOn: optionalDate,
       outcome: text(5000),
+    })
+    .transform((v) => {
+      // The deadline is the one on the notice, or the one the law gives. An
+      // untouched default follows a corrected received date on an edit.
+      const dueOn = v.dueOn ?? (v.receivedOn ? defaultDueOn(v.kind, v.receivedOn) : null);
+      return {
+        ...v,
+        dueOn: before && v.receivedOn && dueOn ? dueOnAfterEdit(before, { kind: v.kind, receivedOn: v.receivedOn, dueOn }, dueOnEdited) : dueOn,
+      };
     })
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -55,14 +74,17 @@ export function complaintSchema(today: string) {
     })
     .transform((v) => {
       // The refinements above leave both dates set: the one the notice gives, or the one the law does.
-      const receivedOn = v.receivedOn as string;
-      return { ...v, receivedOn, dueOn: v.dueOn ?? (defaultDueOn(v.kind, receivedOn) as string) };
+      return { ...v, receivedOn: v.receivedOn as string, dueOn: v.dueOn as string };
     });
 }
 
 export type ComplaintFormData = z.output<ReturnType<typeof complaintSchema>>;
 
-export function parseComplaintForm(formData: FormData, today: string) {
+export function parseComplaintForm(
+  formData: FormData,
+  today: string,
+  before?: Pick<ComplaintLike, "kind" | "receivedOn" | "dueOn">,
+) {
   const fields = [
     "kind",
     "reference",
@@ -77,5 +99,9 @@ export function parseComplaintForm(formData: FormData, today: string) {
     "outcome",
   ] as const;
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
-  return complaintSchema(today).safeParse(input);
+  // The date input carries no edit signal of its own: a hidden field set when
+  // the user changes the deadline distinguishes a re-entered date from an
+  // untouched default. It is echoed back on a failed submit, so it survives.
+  const dueOnEdited = formData.get("dueOnEdited") === "1";
+  return complaintSchema(today, before, dueOnEdited).safeParse(input);
 }
