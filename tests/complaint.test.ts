@@ -318,6 +318,30 @@ describe("runComplaintAlerts", () => {
     expect(outbox.map((m) => m.subject)).toEqual(["Sunrise Academy: respond to the ODPC complaint (2 days left)"]);
   });
 
+  it("doesn't send an alert claimed before an edit corrected the deadline", async () => {
+    const { complaint } = await setup();
+    // An edit commits after the worker claims the overdue alert but before it sends.
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          const result = await target.transaction(...args);
+          await target
+            .update(schema.complaints)
+            .set({ receivedOn: "2026-10-25", dueOn: "2026-11-15" })
+            .where(eq(schema.complaints.id, complaint.id));
+          await target.delete(schema.complaintAlertLog).where(eq(schema.complaintAlertLog.complaintId, complaint.id));
+          return result;
+        };
+      },
+    });
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-23") });
+    expect(r.sent).toEqual([]);
+    expect(outbox).toHaveLength(0);
+    expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);
+  });
+
   it("releases the claim when sending fails, so the next run retries", async () => {
     await setup();
     const failing = async () => {
