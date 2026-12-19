@@ -20,6 +20,19 @@ const optionalDate = z
  * date, so the ordering check below sees the date that will be saved.
  */
 export function complaintSchema(today: string, before?: Pick<ComplaintLike, "kind" | "receivedOn" | "dueOn">) {
+  // The deadline to validate/save: the one on the notice, or the law's default.
+  // On an edit, an untouched default follows a corrected received date.
+  const effectiveDueOn = (v: { kind: ComplaintKind; receivedOn: string | null; dueOn: string | null }) => {
+    const receivedOn = v.receivedOn && isIsoDate(v.receivedOn) ? v.receivedOn : null;
+    // Keep an invalid dueOn as-is so its field-level error is the one reported;
+    // only compute the law's default when it was left blank.
+    const dueOn = v.dueOn ?? (receivedOn ? defaultDueOn(v.kind, receivedOn) : null);
+    if (!dueOn || !isIsoDate(dueOn)) return dueOn;
+    return before && receivedOn
+      ? dueOnAfterEdit(before, { kind: v.kind, receivedOn, dueOn })
+      : dueOn;
+  };
+
   return z
     .object({
       kind: z.enum(COMPLAINT_KIND_KEYS as [ComplaintKind, ...ComplaintKind[]], { error: "Choose what the ODPC sent." }),
@@ -34,21 +47,13 @@ export function complaintSchema(today: string, before?: Pick<ComplaintLike, "kin
       closedOn: optionalDate,
       outcome: text(5000),
     })
-    .transform((v) => {
-      // The deadline is the one on the notice, or the one the law gives. An
-      // untouched default follows a corrected received date on an edit.
-      const dueOn = v.dueOn ?? (v.receivedOn ? defaultDueOn(v.kind, v.receivedOn) : null);
-      return {
-        ...v,
-        dueOn: before && v.receivedOn && dueOn ? dueOnAfterEdit(before, { kind: v.kind, receivedOn: v.receivedOn, dueOn }) : dueOn,
-      };
-    })
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
       if (!v.receivedOn) issue("receivedOn", "Enter the date you received it. The deadline counts from it.");
       else if (v.receivedOn > today) issue("receivedOn", "This can't be in the future.");
-      if (v.dueOn) {
-        if (v.receivedOn && v.dueOn < v.receivedOn) issue("dueOn", "This can't be before you received it.");
+      const dueOn = effectiveDueOn(v);
+      if (dueOn) {
+        if (v.receivedOn && isIsoDate(v.receivedOn) && dueOn < v.receivedOn) issue("dueOn", "This can't be before you received it.");
       } else if (v.receivedOn && isIsoDate(v.receivedOn) && !defaultDueOn(v.kind, v.receivedOn)) {
         issue("dueOn", "Enter the date the notice gives.");
       }
@@ -69,7 +74,8 @@ export function complaintSchema(today: string, before?: Pick<ComplaintLike, "kin
     })
     .transform((v) => {
       // The refinements above leave both dates set: the one the notice gives, or the one the law does.
-      return { ...v, receivedOn: v.receivedOn as string, dueOn: v.dueOn as string };
+      const dueOn = effectiveDueOn(v) as string;
+      return { ...v, receivedOn: v.receivedOn as string, dueOn };
     });
 }
 
