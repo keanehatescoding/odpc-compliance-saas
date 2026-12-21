@@ -86,14 +86,18 @@ export async function runComplaintAlerts(
       // from the complaint and organization as they are now. The complaint is
       // locked, as edits lock it, until the claim is released: an edit that
       // reopens the complaint either lands first and is seen here, or waits
-      // for the release and its own run claims the alert afresh.
+      // for the release and its own run claims the alert afresh. The row is
+      // locked by ID alone, not filtered to awaiting complaints: a responded or
+      // closed row must be locked too, or an edit reopening it could commit and
+      // run (skipping the held claim) between this read and the release below.
+      // complaintStatus then rules out a responded or closed complaint.
       current: () =>
         db.transaction(async (tx) => {
           const [row] = await tx
             .select({ complaint: complaints, org: organizations })
             .from(complaints)
             .innerJoin(organizations, eq(organizations.id, complaints.orgId))
-            .where(and(eq(complaints.id, complaint.id), awaiting))
+            .where(eq(complaints.id, complaint.id))
             .for("update", { of: complaints });
           const [held] = await tx.select({ id: complaintAlertLog.id }).from(complaintAlertLog).where(mine);
           const recipients =
