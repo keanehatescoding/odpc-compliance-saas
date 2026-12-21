@@ -70,7 +70,18 @@ export async function saveComplaint(_prev: FormState, formData: FormData): Promi
   if (!complaintId) return { message: "Complaint not found." };
 
   // One logged close to its deadline alerts the team now, not at the next scheduled run.
-  after(() => runComplaintAlerts(db, createEmailSender(), { complaintId }).catch((err) => console.error(err)));
+  // A failure is only logged. If the send fails or every recipient is rejected,
+  // the claim is released and the next scheduled run retries it. If only some
+  // are rejected, the rest are marked sent and the rejected ones aren't
+  // retried. If marking it sent fails, the claim stands until its lease runs
+  // out, and a run after that sends it again. The error itself isn't logged:
+  // it can name recipients or quote the mail server, and the scheduled run's
+  // report (behind CRON_SECRET) already carries it.
+  after(() =>
+    runComplaintAlerts(db, createEmailSender(), { complaintId })
+      .then((r) => r.failed.forEach((f) => console.error(`Complaint alert for ${f.complaintId} failed`)))
+      .catch((err) => console.error(err)),
+  );
 
   revalidatePath("/", "layout");
   redirect(`/complaints/${complaintId}`);

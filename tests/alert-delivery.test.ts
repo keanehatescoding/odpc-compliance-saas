@@ -23,6 +23,32 @@ describe("deliverClaimed", () => {
     release: vi.fn(async () => {}),
   });
 
+  it("doesn't send when the claim no longer applies before sending", async () => {
+    const c = { ...claim(), current: vi.fn(async () => null) };
+    const send = vi.fn(async () => {});
+    expect(await deliverClaimed(send, message, c)).toEqual({});
+    expect(send).not.toHaveBeenCalled();
+    expect(c.release).toHaveBeenCalledOnce();
+    expect(c.markSent).not.toHaveBeenCalled();
+  });
+
+  it("sends the email as rebuilt just before sending", async () => {
+    const rebuilt = { ...message, subject: "Rebuilt" };
+    const c = { ...claim(), current: vi.fn(async () => rebuilt) };
+    const send = vi.fn(async () => {});
+    expect(await deliverClaimed(send, message, c)).toEqual({ sent: message.to, error: undefined });
+    expect(send).toHaveBeenCalledWith(rebuilt);
+    expect(c.markSent).toHaveBeenCalledWith(message.to);
+  });
+
+  it("releases the claim if checking it before sending fails", async () => {
+    const c = { ...claim(), current: vi.fn(async () => Promise.reject(new Error("db gone"))) };
+    const send = vi.fn(async () => {});
+    expect(await deliverClaimed(send, message, c)).toEqual({ error: "db gone" });
+    expect(send).not.toHaveBeenCalled();
+    expect(c.release).toHaveBeenCalledOnce();
+  });
+
   it("marks the claim sent to everyone when the server takes the email", async () => {
     const c = claim();
     expect(await deliverClaimed(async () => {}, message, c)).toEqual({ sent: message.to, error: undefined });

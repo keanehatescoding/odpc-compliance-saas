@@ -61,20 +61,28 @@ export function unrecordedError(err: unknown): string {
 }
 
 /**
- * Sends a claimed email and settles the claim. If the send fails, or the mail
- * server rejects every recipient, the claim is released for the next run to
- * retry. Otherwise it's marked sent with the recipients the server accepted,
- * and any it rejected are reported as an error without a retry, since sending
- * again would repeat the email to everyone else. A failure to mark it sent is
- * reported too, including when markSent updates no row because the claim was
- * removed or taken over mid-send. markSent returns the rows it updated, or null
- * when there's no claim to record.
+ * Sends a claimed email and settles the claim. Before sending, `current` (if
+ * given) rebuilds the email from its subject as it stands now, so an edit made
+ * since the claim shows in it; it gives null when the claim was removed or
+ * taken over, or the subject no longer needs this email, and then nothing is
+ * sent and this run's claim is released (`current` may release it itself, to
+ * do so atomically with its check). If the
+ * send fails, or the mail server rejects every recipient, the claim is
+ * released for the next run to retry. Otherwise it's marked sent with the
+ * recipients the server accepted, and any it rejected are reported as an error
+ * without a retry, since sending again would repeat the email to everyone
+ * else. A failure to mark it sent is reported too, including when markSent
+ * updates no row because the claim was removed or taken over mid-send.
+ * markSent returns the rows it updated, or null when there's no claim to
+ * record.
  */
 export async function deliverClaimed(
   sendEmail: SendEmail,
   message: EmailMessage,
   claim: {
     label: string;
+    /** The email to send in place of `message`, or null if the claim was removed, taken over, or no longer applies. */
+    current?: () => Promise<EmailMessage | null>;
     markSent: (recipients: string[]) => Promise<readonly unknown[] | null>;
     release: () => Promise<unknown>;
   },
@@ -84,6 +92,22 @@ export async function deliverClaimed(
       .release()
       .catch((releaseErr) => console.error(`Failed to release ${claim.label} claim`, releaseErr))
       .then(() => ({ error }));
+
+  if (claim.current) {
+    let current: EmailMessage | null;
+    try {
+      current = await claim.current();
+    } catch (err) {
+      return release(err instanceof Error ? err.message : String(err));
+    }
+    if (!current) {
+      await claim
+        .release()
+        .catch((releaseErr) => console.error(`Failed to release ${claim.label} claim`, releaseErr));
+      return {};
+    }
+    message = current;
+  }
 
   let rejected: string[];
   try {

@@ -268,6 +268,102 @@ describe("runComplaintAlerts", () => {
     expect(outbox.map((m) => m.subject)).toEqual(["Sunrise Academy: respond to the ODPC complaint (2 days left)"]);
   });
 
+  // A db whose first transaction (the alert claim) is followed, once committed, by an edit.
+  function editedAfterClaim(edit: () => Promise<unknown>): Db {
+    let claimed = false;
+    return new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          const result = await target.transaction(...args);
+          if (!claimed) {
+            claimed = true;
+            await edit();
+          }
+          return result;
+        };
+      },
+    });
+  }
+
+  it("doesn't send an alert claimed before an edit corrected the deadline", async () => {
+    const { complaint } = await setup();
+    // An edit commits after the worker claims the overdue alert but before it sends.
+    const racing = editedAfterClaim(async () => {
+      await db
+        .update(schema.complaints)
+        .set({ receivedOn: "2026-10-25", dueOn: "2026-11-15" })
+        .where(eq(schema.complaints.id, complaint.id));
+      await db.delete(schema.complaintAlertLog).where(eq(schema.complaintAlertLog.complaintId, complaint.id));
+    });
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-23") });
+    expect(r.sent).toEqual([]);
+    expect(outbox).toHaveLength(0);
+    expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);
+  });
+
+  it("still sends an alert claimed before an edit that left the deadline alone", async () => {
+    const { user, complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.complaints)
+        .set({ summary: "Shared a phone number and an address.", updatedAt: new Date() })
+        .where(eq(schema.complaints.id, complaint.id)),
+    );
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
+    expect(r.sent).toEqual([{ complaintId: complaint.id, kind: "due_soon", to: [user.email] }]);
+    expect(outbox).toHaveLength(1);
+    const [log] = await db.select().from(schema.complaintAlertLog);
+    expect(log.sentAt).not.toBeNull();
+  });
+
+  it("sends a claimed alert as the complaint reads after an edit", async () => {
+    const { complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.complaints)
+        .set({ reference: "ODPC/CONF/1/5 (78)", updatedAt: new Date() })
+        .where(eq(schema.complaints.id, complaint.id)),
+    );
+
+    await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].text).toContain("(reference ODPC/CONF/1/5 (78))");
+  });
+
+  it("sends a claimed alert to the reminder address set after the claim", async () => {
+    const { complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.organizations)
+        .set({ reminderEmail: "compliance@sunrise.ke" })
+        .where(eq(schema.organizations.id, complaint.orgId)),
+    );
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
+    expect(r.sent).toEqual([{ complaintId: complaint.id, kind: "due_soon", to: ["compliance@sunrise.ke"] }]);
+    expect(outbox.map((m) => m.to)).toEqual([["compliance@sunrise.ke"]]);
+    const [log] = await db.select().from(schema.complaintAlertLog);
+    expect(log.recipients).toEqual(["compliance@sunrise.ke"]);
+  });
+
+  it("doesn't send an alert claimed before the response was recorded", async () => {
+    const { complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.complaints)
+        .set({ respondedOn: "2026-10-17", updatedAt: new Date() })
+        .where(eq(schema.complaints.id, complaint.id)),
+    );
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
+    expect(r.sent).toEqual([]);
+    expect(outbox).toHaveLength(0);
+    expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);
+  });
+
   it("releases the claim when sending fails, so the next run retries", async () => {
     await setup();
     const failing = async () => {

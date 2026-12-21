@@ -1,8 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { complaintAlertLog, complaints, organizations, type Complaint } from "@/db/schema";
 import { abandoned, deliverClaimed, ownClaim, sentOrClaimed } from "./alert-delivery";
-import { daysToAct, dueComplaintAlert, formatDaysLeft, kindInfo, type ComplaintAlertKind } from "./complaint";
+import { complaintStatus, daysToAct, dueComplaintAlert, formatDaysLeft, kindInfo, type ComplaintAlertKind } from "./complaint";
 import { formatDate, todayInKenya } from "./dates";
 import type { SendEmail } from "./email";
 import { reminderRecipients } from "./reminders";
@@ -73,24 +73,71 @@ export async function runComplaintAlerts(
     const { complaint, kind } = claim;
 
     const mine = ownClaim(complaintAlertLog, eq(complaintAlertLog.id, claim.id), claim.claimedAt);
-    const delivery = await deliverClaimed(
-      sendEmail,
-      {
-        to,
-        subject: alertSubject(org.name, complaint, today),
-        text: alertBody(org.name, complaint, today, `${appUrl}/complaints/${complaint.id}`),
-      },
-      {
-        label: "complaint alert",
-        markSent: (recipients) =>
-          db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
-        release: () => db.delete(complaintAlertLog).where(mine),
-      },
-    );
+    const email = (c: Complaint, orgName: string, recipients: string[]) => ({
+      to: recipients,
+      subject: alertSubject(orgName, c, today),
+      text: alertBody(orgName, c, today, `${appUrl}/complaints/${c.id}`),
+    });
+    const delivery = await deliverClaimed(sendEmail, email(complaint, org.name, to), {
+      label: "complaint alert",
+      // An edit since the claim may have moved the deadline (deleting the
+      // claim) or recorded a response, so the alert no longer applies; or it
+      // may have changed what the email says or who it goes to, so build it
+      // from the complaint and organization as they are now. The complaint is
+      // locked, as edits lock it, until the claim is released: an edit that
+      // reopens the complaint either lands first and is seen here, or waits
+      // for the release and its own run claims the alert afresh. The row is
+      // locked by ID alone, not filtered to awaiting complaints: a responded or
+      // closed row must be locked too, or an edit reopening it could commit and
+      // run (skipping the held claim) between this read and the release below.
+      // complaintStatus then rules out a responded or closed complaint.
+      // On a lock timeout this throws, the claim is released, and the next run retries.
+      current: () =>
+        boundedWait(db, async (tx) => {
+          const [locked] = await tx.select().from(complaints).where(eq(complaints.id, complaint.id)).for("update");
+          // The organization is read in its own statement, after the lock is
+          // held. A join that waited for the lock would see the complaint as
+          // the edit left it but the organization as it was before the wait,
+          // missing a reminder address replaced meanwhile.
+          const [org] = locked ? await tx.select().from(organizations).where(eq(organizations.id, locked.orgId)) : [];
+          const [held] = await tx.select({ id: complaintAlertLog.id }).from(complaintAlertLog).where(mine);
+          const recipients =
+            locked && org && held && complaintStatus(locked, today) === kind ? await reminderRecipients(tx, org) : [];
+          if (!locked || !org || recipients.length === 0) {
+            await tx.delete(complaintAlertLog).where(mine);
+            return null;
+          }
+          return email(locked, org.name, recipients);
+        }),
+      // An edit that moves the deadline deletes this claim row, holding it until
+      // the edit commits, so marking or releasing it can wait on that edit too.
+      // A timed-out mark or release leaves the claim to expire with its lease,
+      // and a run after that takes it over.
+      markSent: (recipients) =>
+        boundedWait(db, (tx) =>
+          tx.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
+        ),
+      release: () => boundedWait(db, (tx) => tx.delete(complaintAlertLog).where(mine)),
+    });
     if (delivery.sent) result.sent.push({ complaintId: complaint.id, kind, to: delivery.sent });
     if (delivery.error) result.failed.push({ complaintId: complaint.id, error: delivery.error });
   }
   return result;
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Runs `fn` in a transaction that gives up on any lock it waits more than 5s
+ * for. Edits hold the complaint and its claims only briefly; one left open
+ * mustn't stall the scheduled run, and the jobs after it, behind a single
+ * complaint's alert.
+ */
+function boundedWait<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    return fn(tx);
+  });
 }
 
 async function sentKinds(db: Db, complaintId: string, now: Date): Promise<Set<string>> {
