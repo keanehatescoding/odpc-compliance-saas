@@ -91,12 +91,9 @@ export async function runComplaintAlerts(
       // closed row must be locked too, or an edit reopening it could commit and
       // run (skipping the held claim) between this read and the release below.
       // complaintStatus then rules out a responded or closed complaint.
+      // On a lock timeout this throws, the claim is released, and the next run retries.
       current: () =>
-        db.transaction(async (tx) => {
-          // Edits hold the lock only briefly; don't let one left open stall the
-          // scheduled run. On timeout this throws, the claim is released, and
-          // the next run retries.
-          await tx.execute(sql`set local lock_timeout = '5s'`);
+        boundedWait(db, async (tx) => {
           const [locked] = await tx.select().from(complaints).where(eq(complaints.id, complaint.id)).for("update");
           // The organization is read in its own statement, after the lock is
           // held. A join that waited for the lock would see the complaint as
@@ -112,14 +109,35 @@ export async function runComplaintAlerts(
           }
           return email(locked, org.name, recipients);
         }),
+      // An edit that moves the deadline deletes this claim row, holding it until
+      // the edit commits, so marking or releasing it can wait on that edit too.
+      // A timed-out mark or release leaves the claim to expire with its lease,
+      // and a run after that takes it over.
       markSent: (recipients) =>
-        db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
-      release: () => db.delete(complaintAlertLog).where(mine),
+        boundedWait(db, (tx) =>
+          tx.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
+        ),
+      release: () => boundedWait(db, (tx) => tx.delete(complaintAlertLog).where(mine)),
     });
     if (delivery.sent) result.sent.push({ complaintId: complaint.id, kind, to: delivery.sent });
     if (delivery.error) result.failed.push({ complaintId: complaint.id, error: delivery.error });
   }
   return result;
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Runs `fn` in a transaction that gives up on any lock it waits more than 5s
+ * for. Edits hold the complaint and its claims only briefly; one left open
+ * mustn't stall the scheduled run, and the jobs after it, behind a single
+ * complaint's alert.
+ */
+function boundedWait<T>(db: Db, fn: (tx: Tx) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`set local lock_timeout = '5s'`);
+    return fn(tx);
+  });
 }
 
 async function sentKinds(db: Db, complaintId: string, now: Date): Promise<Set<string>> {
