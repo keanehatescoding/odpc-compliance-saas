@@ -268,25 +268,77 @@ describe("runComplaintAlerts", () => {
     expect(outbox.map((m) => m.subject)).toEqual(["Sunrise Academy: respond to the ODPC complaint (2 days left)"]);
   });
 
-  it("doesn't send an alert claimed before an edit corrected the deadline", async () => {
-    const { complaint } = await setup();
-    // An edit commits after the worker claims the overdue alert but before it sends.
-    const racing = new Proxy(db, {
+  // A db whose transactions (the alert claim among them) are followed, once committed, by an edit to the complaint.
+  function editedAfterClaim(edit: () => Promise<unknown>): Db {
+    return new Proxy(db, {
       get(target, prop, receiver) {
         if (prop !== "transaction") return Reflect.get(target, prop, receiver);
         return async (...args: Parameters<Db["transaction"]>) => {
           const result = await target.transaction(...args);
-          await target
-            .update(schema.complaints)
-            .set({ receivedOn: "2026-10-25", dueOn: "2026-11-15" })
-            .where(eq(schema.complaints.id, complaint.id));
-          await target.delete(schema.complaintAlertLog).where(eq(schema.complaintAlertLog.complaintId, complaint.id));
+          await edit();
           return result;
         };
       },
     });
+  }
+
+  it("doesn't send an alert claimed before an edit corrected the deadline", async () => {
+    const { complaint } = await setup();
+    // An edit commits after the worker claims the overdue alert but before it sends.
+    const racing = editedAfterClaim(async () => {
+      await db
+        .update(schema.complaints)
+        .set({ receivedOn: "2026-10-25", dueOn: "2026-11-15" })
+        .where(eq(schema.complaints.id, complaint.id));
+      await db.delete(schema.complaintAlertLog).where(eq(schema.complaintAlertLog.complaintId, complaint.id));
+    });
 
     const r = await runComplaintAlerts(racing, send, { now: on("2026-10-23") });
+    expect(r.sent).toEqual([]);
+    expect(outbox).toHaveLength(0);
+    expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);
+  });
+
+  it("still sends an alert claimed before an edit that left the deadline alone", async () => {
+    const { user, complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.complaints)
+        .set({ summary: "Shared a phone number and an address.", updatedAt: new Date() })
+        .where(eq(schema.complaints.id, complaint.id)),
+    );
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
+    expect(r.sent).toEqual([{ complaintId: complaint.id, kind: "due_soon", to: [user.email] }]);
+    expect(outbox).toHaveLength(1);
+    const [log] = await db.select().from(schema.complaintAlertLog);
+    expect(log.sentAt).not.toBeNull();
+  });
+
+  it("sends a claimed alert as the complaint reads after an edit", async () => {
+    const { complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.complaints)
+        .set({ reference: "ODPC/CONF/1/5 (78)", updatedAt: new Date() })
+        .where(eq(schema.complaints.id, complaint.id)),
+    );
+
+    await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
+    expect(outbox).toHaveLength(1);
+    expect(outbox[0].text).toContain("(reference ODPC/CONF/1/5 (78))");
+  });
+
+  it("doesn't send an alert claimed before the response was recorded", async () => {
+    const { complaint } = await setup();
+    const racing = editedAfterClaim(() =>
+      db
+        .update(schema.complaints)
+        .set({ respondedOn: "2026-10-17", updatedAt: new Date() })
+        .where(eq(schema.complaints.id, complaint.id)),
+    );
+
+    const r = await runComplaintAlerts(racing, send, { now: on("2026-10-17") });
     expect(r.sent).toEqual([]);
     expect(outbox).toHaveLength(0);
     expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);

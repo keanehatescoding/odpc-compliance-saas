@@ -2,7 +2,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "@/db";
 import { complaintAlertLog, complaints, organizations, type Complaint } from "@/db/schema";
 import { abandoned, deliverClaimed, ownClaim, sentOrClaimed } from "./alert-delivery";
-import { daysToAct, dueComplaintAlert, formatDaysLeft, kindInfo, type ComplaintAlertKind } from "./complaint";
+import { complaintStatus, daysToAct, dueComplaintAlert, formatDaysLeft, kindInfo, type ComplaintAlertKind } from "./complaint";
 import { formatDate, todayInKenya } from "./dates";
 import type { SendEmail } from "./email";
 import { reminderRecipients } from "./reminders";
@@ -73,32 +73,29 @@ export async function runComplaintAlerts(
     const { complaint, kind } = claim;
 
     const mine = ownClaim(complaintAlertLog, eq(complaintAlertLog.id, claim.id), claim.claimedAt);
-    const delivery = await deliverClaimed(
-      sendEmail,
-      {
-        to,
-        subject: alertSubject(org.name, complaint, today),
-        text: alertBody(org.name, complaint, today, `${appUrl}/complaints/${complaint.id}`),
+    const email = (c: Complaint) => ({
+      to,
+      subject: alertSubject(org.name, c, today),
+      text: alertBody(org.name, c, today, `${appUrl}/complaints/${c.id}`),
+    });
+    const delivery = await deliverClaimed(sendEmail, email(complaint), {
+      label: "complaint alert",
+      // An edit since the claim may have moved the deadline (deleting the
+      // claim) or recorded a response, so the alert no longer applies; or it
+      // may have changed only what the email says, so say it as it is now.
+      current: async () => {
+        const [current] = await db
+          .select({ complaint: complaints })
+          .from(complaintAlertLog)
+          .innerJoin(complaints, eq(complaints.id, complaintAlertLog.complaintId))
+          .where(and(mine, awaiting))
+          .limit(1);
+        return current && complaintStatus(current.complaint, today) === kind ? email(current.complaint) : null;
       },
-      {
-        label: "complaint alert",
-        // An edit after the claim may have moved the deadline or recorded a
-        // response (deleting the old claim or changing the complaint), so don't
-        // send the email prepared from the old row.
-        stillHeld: async () => {
-          const [current] = await db
-            .select({ updatedAt: complaints.updatedAt })
-            .from(complaintAlertLog)
-            .innerJoin(complaints, eq(complaints.id, complaintAlertLog.complaintId))
-            .where(mine)
-            .limit(1);
-          return current?.updatedAt.getTime() === complaint.updatedAt.getTime();
-        },
-        markSent: (recipients) =>
-          db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
-        release: () => db.delete(complaintAlertLog).where(mine),
-      },
-    );
+      markSent: (recipients) =>
+        db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
+      release: () => db.delete(complaintAlertLog).where(mine),
+    });
     if (delivery.sent) result.sent.push({ complaintId: complaint.id, kind, to: delivery.sent });
     if (delivery.error) result.failed.push({ complaintId: complaint.id, error: delivery.error });
   }

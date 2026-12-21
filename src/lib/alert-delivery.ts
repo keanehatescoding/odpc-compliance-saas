@@ -61,9 +61,11 @@ export function unrecordedError(err: unknown): string {
 }
 
 /**
- * Sends a claimed email and settles the claim. Before sending, `stillHeld` (if
- * given) confirms the claim wasn't superseded and its subject still needs this
- * alert; if not, the email isn't sent and this run's claim is released. If the
+ * Sends a claimed email and settles the claim. Before sending, `current` (if
+ * given) rebuilds the email from its subject as it stands now, so an edit made
+ * since the claim shows in it; it gives null when the claim was removed or
+ * taken over, or the subject no longer needs this email, and then nothing is
+ * sent and this run's claim is released. If the
  * send fails, or the mail server rejects every recipient, the claim is
  * released for the next run to retry. Otherwise it's marked sent with the
  * recipients the server accepted, and any it rejected are reported as an error
@@ -78,8 +80,8 @@ export async function deliverClaimed(
   message: EmailMessage,
   claim: {
     label: string;
-    /** False if the claim was removed, taken over, or no longer applies before sending. */
-    stillHeld?: () => Promise<boolean>;
+    /** The email to send in place of `message`, or null if the claim was removed, taken over, or no longer applies. */
+    current?: () => Promise<EmailMessage | null>;
     markSent: (recipients: string[]) => Promise<readonly unknown[] | null>;
     release: () => Promise<unknown>;
   },
@@ -90,19 +92,20 @@ export async function deliverClaimed(
       .catch((releaseErr) => console.error(`Failed to release ${claim.label} claim`, releaseErr))
       .then(() => ({ error }));
 
-  if (claim.stillHeld) {
-    let held: boolean;
+  if (claim.current) {
+    let current: EmailMessage | null;
     try {
-      held = await claim.stillHeld();
+      current = await claim.current();
     } catch (err) {
       return release(err instanceof Error ? err.message : String(err));
     }
-    if (!held) {
+    if (!current) {
       await claim
         .release()
         .catch((releaseErr) => console.error(`Failed to release ${claim.label} claim`, releaseErr));
       return {};
     }
+    message = current;
   }
 
   let rejected: string[];
