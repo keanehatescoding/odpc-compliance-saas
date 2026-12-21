@@ -65,7 +65,8 @@ export function unrecordedError(err: unknown): string {
  * given) rebuilds the email from its subject as it stands now, so an edit made
  * since the claim shows in it; it gives null when the claim was removed or
  * taken over, or the subject no longer needs this email, and then nothing is
- * sent and this run's claim is released. If the
+ * sent and this run's claim is released (`current` may release it itself, to
+ * do so atomically with its check). If the
  * send fails, or the mail server rejects every recipient, the claim is
  * released for the next run to retry. Otherwise it's marked sent with the
  * recipients the server accepted, and any it rejected are reported as an error

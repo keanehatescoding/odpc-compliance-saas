@@ -70,7 +70,12 @@ export async function saveComplaint(_prev: FormState, formData: FormData): Promi
   if (!complaintId) return { message: "Complaint not found." };
 
   // One logged close to its deadline alerts the team now, not at the next scheduled run.
-  after(() => runComplaintAlerts(db, createEmailSender(), { complaintId }).catch((err) => console.error(err)));
+  // A failure is only logged: the claim is released, so the next scheduled run retries it.
+  after(() =>
+    runComplaintAlerts(db, createEmailSender(), { complaintId })
+      .then((r) => r.failed.forEach((f) => console.error(`Complaint alert for ${f.complaintId} failed: ${f.error}`)))
+      .catch((err) => console.error(err)),
+  );
 
   revalidatePath("/", "layout");
   redirect(`/complaints/${complaintId}`);

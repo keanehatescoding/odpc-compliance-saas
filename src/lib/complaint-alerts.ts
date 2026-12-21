@@ -73,25 +73,37 @@ export async function runComplaintAlerts(
     const { complaint, kind } = claim;
 
     const mine = ownClaim(complaintAlertLog, eq(complaintAlertLog.id, claim.id), claim.claimedAt);
-    const email = (c: Complaint) => ({
-      to,
-      subject: alertSubject(org.name, c, today),
-      text: alertBody(org.name, c, today, `${appUrl}/complaints/${c.id}`),
+    const email = (c: Complaint, orgName: string, recipients: string[]) => ({
+      to: recipients,
+      subject: alertSubject(orgName, c, today),
+      text: alertBody(orgName, c, today, `${appUrl}/complaints/${c.id}`),
     });
-    const delivery = await deliverClaimed(sendEmail, email(complaint), {
+    const delivery = await deliverClaimed(sendEmail, email(complaint, org.name, to), {
       label: "complaint alert",
       // An edit since the claim may have moved the deadline (deleting the
       // claim) or recorded a response, so the alert no longer applies; or it
-      // may have changed only what the email says, so say it as it is now.
-      current: async () => {
-        const [current] = await db
-          .select({ complaint: complaints })
-          .from(complaintAlertLog)
-          .innerJoin(complaints, eq(complaints.id, complaintAlertLog.complaintId))
-          .where(and(mine, awaiting))
-          .limit(1);
-        return current && complaintStatus(current.complaint, today) === kind ? email(current.complaint) : null;
-      },
+      // may have changed what the email says or who it goes to, so build it
+      // from the complaint and organization as they are now. The complaint is
+      // locked, as edits lock it, until the claim is released: an edit that
+      // reopens the complaint either lands first and is seen here, or waits
+      // for the release and its own run claims the alert afresh.
+      current: () =>
+        db.transaction(async (tx) => {
+          const [row] = await tx
+            .select({ complaint: complaints, org: organizations })
+            .from(complaints)
+            .innerJoin(organizations, eq(organizations.id, complaints.orgId))
+            .where(and(eq(complaints.id, complaint.id), awaiting))
+            .for("update", { of: complaints });
+          const [held] = await tx.select({ id: complaintAlertLog.id }).from(complaintAlertLog).where(mine);
+          const recipients =
+            row && held && complaintStatus(row.complaint, today) === kind ? await reminderRecipients(tx, row.org) : [];
+          if (recipients.length === 0) {
+            await tx.delete(complaintAlertLog).where(mine);
+            return null;
+          }
+          return email(row.complaint, row.org.name, recipients);
+        }),
       markSent: (recipients) =>
         db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),
       release: () => db.delete(complaintAlertLog).where(mine),
