@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { complaintAlertLog, complaints, organizations, type Complaint } from "@/db/schema";
 import { abandoned, deliverClaimed, ownClaim, sentOrClaimed } from "./alert-delivery";
@@ -93,20 +93,24 @@ export async function runComplaintAlerts(
       // complaintStatus then rules out a responded or closed complaint.
       current: () =>
         db.transaction(async (tx) => {
-          const [row] = await tx
-            .select({ complaint: complaints, org: organizations })
-            .from(complaints)
-            .innerJoin(organizations, eq(organizations.id, complaints.orgId))
-            .where(eq(complaints.id, complaint.id))
-            .for("update", { of: complaints });
+          // Edits hold the lock only briefly; don't let one left open stall the
+          // scheduled run. On timeout this throws, the claim is released, and
+          // the next run retries.
+          await tx.execute(sql`set local lock_timeout = '5s'`);
+          const [locked] = await tx.select().from(complaints).where(eq(complaints.id, complaint.id)).for("update");
+          // The organization is read in its own statement, after the lock is
+          // held. A join that waited for the lock would see the complaint as
+          // the edit left it but the organization as it was before the wait,
+          // missing a reminder address replaced meanwhile.
+          const [org] = locked ? await tx.select().from(organizations).where(eq(organizations.id, locked.orgId)) : [];
           const [held] = await tx.select({ id: complaintAlertLog.id }).from(complaintAlertLog).where(mine);
           const recipients =
-            row && held && complaintStatus(row.complaint, today) === kind ? await reminderRecipients(tx, row.org) : [];
-          if (recipients.length === 0) {
+            locked && org && held && complaintStatus(locked, today) === kind ? await reminderRecipients(tx, org) : [];
+          if (!locked || !org || recipients.length === 0) {
             await tx.delete(complaintAlertLog).where(mine);
             return null;
           }
-          return email(row.complaint, row.org.name, recipients);
+          return email(locked, org.name, recipients);
         }),
       markSent: (recipients) =>
         db.update(complaintAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: complaintAlertLog.id }),

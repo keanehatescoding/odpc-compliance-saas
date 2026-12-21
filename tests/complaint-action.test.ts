@@ -55,16 +55,17 @@ async function storeComplaint(over: Partial<typeof complaints.$inferInsert> = {}
 }
 
 describe("saveComplaint", () => {
-  it("logs a post-save alert the run reports as failed", async () => {
+  it("logs a post-save alert failure without its recipients or mail server text", async () => {
     const c = await storeComplaint();
-    vi.mocked(runComplaintAlerts).mockResolvedValueOnce({ checked: 1, sent: [], failed: [{ complaintId: c.id, error: "db gone" }] });
+    vi.mocked(runComplaintAlerts).mockResolvedValueOnce({ checked: 1, sent: [], failed: [{ complaintId: c.id, error: "The mail server rejected dpo@sunrise.ke; the others were sent the email." }] });
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(after).mockClear();
 
     await saveComplaint(undefined, form({ id: c.id, summary: "Shared an address." }));
     await (vi.mocked(after).mock.calls[0][0] as () => Promise<void>)();
 
-    expect(logged).toHaveBeenCalledWith(`Complaint alert for ${c.id} failed: db gone`);
+    expect(logged).toHaveBeenCalledWith(`Complaint alert for ${c.id} failed`);
+    expect(JSON.stringify(logged.mock.calls)).not.toContain("dpo@sunrise.ke");
     logged.mockRestore();
   });
 });
