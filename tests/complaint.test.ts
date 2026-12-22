@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
@@ -441,6 +441,39 @@ describe("runComplaintAlerts", () => {
     expect((await db.select().from(schema.complaintAlertLog)).map((l) => l.complaintId)).toEqual([r.sent[0].complaintId]);
     const next = await runComplaintAlerts(db, send, { now: on("2026-10-17") });
     expect(next.sent.map((s) => s.complaintId)).toEqual([failedId]);
+  });
+
+  it("limits every lock wait to 5 seconds", async () => {
+    await setup();
+    // The in-memory database has one connection, so nothing can really contend
+    // for a lock. Read the limit in force in each transaction instead.
+    const limits: unknown[] = [];
+    const recording = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return ((fn, config) =>
+          target.transaction(async (tx) => {
+            const value = await fn(tx);
+            const [row] = await tx
+              .select({ limit: sql`current_setting('lock_timeout')` })
+              .from(sql`(select 1) as one`);
+            limits.push(row.limit);
+            return value;
+          }, config)) as Db["transaction"];
+      },
+    });
+    const failing = async () => {
+      throw new Error("smtp down");
+    };
+
+    // Claim, recheck, release.
+    expect((await runComplaintAlerts(recording, failing, { now: on("2026-10-17") })).failed).toHaveLength(1);
+    expect(limits).toEqual(["5s", "5s", "5s"]);
+
+    // Claim, recheck, mark sent.
+    limits.length = 0;
+    expect((await runComplaintAlerts(recording, send, { now: on("2026-10-17") })).sent).toHaveLength(1);
+    expect(limits).toEqual(["5s", "5s", "5s"]);
   });
 
   it("releases the claim when sending fails, so the next run retries", async () => {
