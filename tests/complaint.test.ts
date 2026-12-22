@@ -72,10 +72,14 @@ describe("dueOnAfterEdit", () => {
     expect(dueOnAfterEdit(fromLetter, { ...fromLetter, receivedOn: "2026-09-28" })).toBe("2026-10-15");
   });
 
-  it("keeps the date when the kind has no default", () => {
-    expect(dueOnAfterEdit(before, { ...before, kind: "enforcement_notice" })).toBe("2026-10-22");
+  it("keeps a manual date when the kind has no legal default", () => {
     const notice = { kind: "information", receivedOn: "2026-10-01", dueOn: "2026-10-22" };
     expect(dueOnAfterEdit(notice, { ...notice, receivedOn: "2026-09-28" })).toBe("2026-10-22");
+  });
+
+  it("clears an untouched default when the kind changes to one with no legal default", () => {
+    expect(dueOnAfterEdit(before, { ...before, kind: "enforcement_notice" })).toBeNull();
+    expect(dueOnAfterEdit(before, { ...before, kind: "penalty_notice" })).toBeNull();
   });
 
   it("keeps a default explicitly re-entered unchanged", () => {
@@ -174,6 +178,13 @@ describe("parseComplaintForm", () => {
   it("needs the notice's own date for anything but a complaint", () => {
     expect(errors(form({ kind: "enforcement_notice" }))).toHaveProperty("dueOn");
     expect(form({ kind: "enforcement_notice", dueOn: "2026-10-30" }).success).toBe(true);
+  });
+
+  it("asks for the notice's date when an edit changes a complaint to a kind with no legal default", () => {
+    const before = complaint();
+    const r = formAt("2026-10-05", { kind: "enforcement_notice", receivedOn: before.receivedOn, dueOn: before.dueOn }, before);
+    expect(r.success).toBe(false);
+    if (!r.success) expect(errors(r)).toHaveProperty("dueOn");
   });
 
   it("requires the received date and rejects future dates", () => {
