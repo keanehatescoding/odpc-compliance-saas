@@ -8,10 +8,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 apt-get install -y -qq --no-install-recommends postgresql nodejs apache2 curl > /dev/null
+command -v certbot > /dev/null || apt-get install -y -qq --no-install-recommends certbot > /dev/null
+# Older Ubuntu releases package a Node that's too old (see "engines" in package.json).
+node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
+  { echo "Kinga needs Node 22.12 or later, and this server has $(node -v). Install a newer one and run this again." >&2; exit 1; }
 
 id kinga > /dev/null 2>&1 || useradd --system --home-dir /srv/kinga --shell /usr/sbin/nologin kinga
 install -d /srv/kinga
-install -d -o kinga -g kinga /srv/kinga/releases
+install -d -o root -g root /srv/kinga/releases
 install -d -m 750 -g kinga /etc/kinga
 
 # The app connects over the local socket as its own user, so there's no password.
@@ -25,7 +29,8 @@ if [ ! -e /etc/kinga/kinga.env ]; then
 DATABASE_URL=postgres://kinga@/kinga?host=/var/run/postgresql
 APP_URL=https://kinga.bidii.online
 CRON_SECRET=$(openssl rand -hex 32)
-# Prints emails to the log. Remove it once SMTP_URL and EMAIL_FROM are set.
+# Prints emails to the log. Replace it with SMTP_URL and EMAIL_FROM before anyone
+# signs up: an alert printed to the log counts as sent, so it isn't sent again.
 EMAIL_LOG_ONLY=true
 ENV
   )
@@ -36,6 +41,7 @@ fi
 install -m 755 kinga-deploy kinga-backup /usr/local/sbin/
 install -m 644 kinga.service kinga-backup.service kinga-backup.timer /etc/systemd/system/
 systemctl daemon-reload
+systemctl try-restart kinga
 systemctl enable -q kinga
 systemctl enable -q --now kinga-backup.timer
 

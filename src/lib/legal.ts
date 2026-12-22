@@ -27,9 +27,9 @@ export const SUBPROCESSORS = [
     where: "United Arab Emirates",
   },
   {
-    name: "Our email provider",
-    what: "Delivers reminders, alerts, invitations, receipts and sign-in emails.",
-    where: "Outside Kenya",
+    name: "Resend",
+    what: "Delivers reminders, alerts, invitations, receipts and sign-in emails, and keeps a log of them.",
+    where: "Ireland (sending) and the United States (records)",
   },
   {
     name: "Paystack",

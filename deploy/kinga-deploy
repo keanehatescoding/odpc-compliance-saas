@@ -18,7 +18,8 @@ root=/srv/kinga
 release="$root/releases/$(date -u +%Y%m%dT%H%M%SZ)-$sha"
 previous="$(readlink "$root/current" || true)"
 live=0
-trap '[ "$live" = 1 ] || rm -rf "$release"' EXIT
+# Remove a release that didn't go live, unless a failed rollback left it selected.
+trap '[ "$live" = 1 ] || [ "$(readlink "$root/current")" = "$release" ] || rm -rf "$release"' EXIT
 
 switch_to() {
   ln -sfn "$1" "$root/current.new" &&
@@ -39,6 +40,10 @@ runuser -u kinga -- tar -xz -C "$release"
 
 echo "Migrating the database"
 runuser -u kinga -- env -C "$release" node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts
+
+# The app can write only its cache, so it can't alter the releases kept for going back to.
+chown -R root:root "$release"
+install -d -o kinga -g kinga "$release/.next/cache"
 
 echo "Starting $sha"
 if ! { switch_to "$release" && healthy; }; then

@@ -145,11 +145,11 @@ Server errors are logged as one JSON line with `"event":"server_error"`, and the
 
 Kinga runs on an Ubuntu server with Postgres and Apache on the same machine. The files are in `deploy/`:
 
-- `setup.sh` prepares the server: packages, the `kinga` user, database and services, and the Apache site. Copy the folder over and run it with `sudo`. It is safe to run again after changing a file there; deploys don't update them.
+- `setup.sh` prepares the server: packages, the `kinga` user, database and services, and the Apache site. Copy the folder over and run it with `sudo`. It is safe to run again after changing a file there, and restarts the app; deploys don't update them.
 - `kinga-deploy` installs a release. It migrates the database, switches over and checks `/api/health`, and goes back to the previous release if that fails. Migrations aren't undone, so each one has to work with the release before it too.
 - `kinga-backup` dumps the database to `/var/backups/kinga` every night and keeps 14 days. The dumps are on the same machine as the database, so copy them elsewhere before holding real customers' data.
 
-Settings are in `/etc/kinga/kinga.env`; run `sudo systemctl restart kinga` after a change. `setup.sh` creates it with a new `CRON_SECRET` and `EMAIL_LOG_ONLY=true`, which prints emails to the log. Logs are in `journalctl -u kinga`.
+Settings are in `/etc/kinga/kinga.env`; run `sudo systemctl restart kinga` after a change. `setup.sh` creates it with a new `CRON_SECRET` and `EMAIL_LOG_ONLY=true`, which prints emails to the log. Replace that with `SMTP_URL` and `EMAIL_FROM` before anyone signs up: an alert printed to the log counts as sent, so it isn't sent again later. Logs are in `journalctl -u kinga`.
 
 For HTTPS, point the domain's DNS at the server, then fetch the certificate. The Apache site starts using it on reload:
 
@@ -166,7 +166,7 @@ sudo certbot certonly --webroot -w /var/www/html -d kinga.bidii.online --deploy-
 To run a script such as `npm run refunds` on the server, use the app's user and settings:
 
 ```bash
-sudo -u kinga env -C /srv/kinga/current node --env-file=/etc/kinga/kinga.env --import tsx scripts/refunds.ts
+sudo -u kinga env -C /srv/kinga/current node --env-file=/etc/kinga/kinga.env --import tsx scripts/refunds.ts <receipt number>
 ```
 
 The health check, `/api/health`, asks Postgres as well as the app itself: `/login` renders without a database, so a deploy with the wrong `DATABASE_URL` would otherwise be called healthy and then 500 on every request. Migrations run `tsx`, which is a dependency rather than a devDependency because releases leave devDependencies out.
@@ -231,5 +231,5 @@ This is an MVP, not legal advice. Check these against current ODPC guidance:
 - **Automatic renewal** depends on the card's bank allowing charges without the payer present. Some banks ask for approval (Paystack reports the charge as `paused`), which counts as a failure here, so try it with a live card from your customers' main banks before relying on it. Paystack has no way to charge M-Pesa again.
 - **Service prices** in `src/lib/services.ts` are placeholders. Set them, and the turnaround times, before launch.
 - **eTIMS** follows KRA's OSCU API specification v2.0. The sale fields, the tax type D treatment for a seller not registered for VAT, the payment method codes and the QR code's link (`…/common/link/etims/receipt/indexEtimsReceiptData?Data=<PIN><branch><signature>`) need checking against the sandbox and KRA's vetting. Register for VAT once turnover passes KSh 5M a year, and then the tax type and prices must change. Credit notes are sent as `rcptTyCd` R with the refunded amount as a positive figure and `salesSttsCd` 02, since the spec says nothing about signs or the credit note's own status; check both in the sandbox.
-- **Kinga's legal pages** in `src/app/(legal)/` are a starting draft, not reviewed by a lawyer. Have them reviewed, in particular the liability cap, the refund terms and the transfer safeguards. Set `SELLER_NAME`, `SELLER_ADDRESS` and `SELLER_EMAIL` so the pages name the real business and a contact. Update `SUBPROCESSORS` in `src/lib/legal.ts` with the email provider's name and each provider's actual locations, and keep it in step with the deployment. For a change that matters, send `npm run legal-notice` at least 30 days ahead, as the Terms promise. The pages change as soon as they're deployed, so deploy the new text, and bump `TERMS_VERSION`, on the date the notice gives. Until then the summary in the email is all owners see of the change, so make it say everything that matters. Kinga needs its own ODPC registration as a controller and processor. The Privacy Notice says deleted data lingers in backups until overwritten, so make sure your backups do expire.
+- **Kinga's legal pages** in `src/app/(legal)/` are a starting draft, not reviewed by a lawyer. Have them reviewed, in particular the liability cap, the refund terms and the transfer safeguards. Set `SELLER_NAME`, `SELLER_ADDRESS` and `SELLER_EMAIL` so the pages name the real business and a contact. Update `SUBPROCESSORS` in `src/lib/legal.ts` when a provider or its location changes, and keep it in step with the deployment. For a change that matters, send `npm run legal-notice` at least 30 days ahead, as the Terms promise. The pages change as soon as they're deployed, so deploy the new text, and bump `TERMS_VERSION`, on the date the notice gives. Until then the summary in the email is all owners see of the change, so make it say everything that matters. Kinga needs its own ODPC registration as a controller and processor. The Privacy Notice says deleted data lingers in backups until overwritten, so make sure your backups do expire.
 - **Payments that arrive after deletion.** A checkout started before an organisation was deleted and paid afterwards isn't credited. The webhook logs `arrived after its organisation was deleted`, and you refund it in the Paystack dashboard.
