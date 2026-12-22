@@ -4,7 +4,9 @@
 # app then fails its health check, goes back to the previous release; migrations
 # aren't undone, so they have to work with the release before them.
 #
-# Runs as root, but unpacks and runs the release only as the kinga user.
+# Runs as root, but unpacks the release as the kinga-deploy user and runs it as
+# kinga. The files are root's before any of it runs, so neither the running app
+# nor the release's own migration can alter them.
 set -euo pipefail
 umask 022
 
@@ -28,21 +30,22 @@ switch_to() {
 }
 
 healthy() {
-  for _ in $(seq 30); do
+  local deadline=$((SECONDS + 30)) left
+  while left=$((deadline - SECONDS)); [ "$left" -gt 0 ]; do
+    curl -fsS -m "$((left < 5 ? left : 5))" -o /dev/null http://127.0.0.1:3000/api/health 2> /dev/null && return 0
     sleep 1
-    curl -fsS -m 5 -o /dev/null http://127.0.0.1:3000/api/health 2> /dev/null && return 0
   done
   return 1
 }
 
-install -d -o kinga -g kinga "$release"
-runuser -u kinga -- tar -xz -C "$release"
+install -d -o kinga-deploy -g kinga-deploy "$release"
+runuser -u kinga-deploy -- tar -xz -C "$release"
+chown -R root:root "$release"
 
 echo "Migrating the database"
 runuser -u kinga -- env -C "$release" node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts
 
-# The app can write only its cache, so it can't alter the releases kept for going back to.
-chown -R root:root "$release"
+# The only part of a release the app can write.
 install -d -o kinga -g kinga "$release/.next/cache"
 
 echo "Starting $sha"

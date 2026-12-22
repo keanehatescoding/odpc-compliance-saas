@@ -14,6 +14,8 @@ node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.ex
   { echo "Kinga needs Node 22.12 or later, and this server has $(node -v). Install a newer one and run this again." >&2; exit 1; }
 
 id kinga > /dev/null 2>&1 || useradd --system --home-dir /srv/kinga --shell /usr/sbin/nologin kinga
+# Unpacks releases, and is the login GitHub Actions deploys with if a key is given.
+id kinga-deploy > /dev/null 2>&1 || useradd --system --create-home --shell /bin/bash kinga-deploy
 install -d /srv/kinga
 install -d -o root -g root /srv/kinga/releases
 install -d -m 750 -g kinga /etc/kinga
@@ -46,7 +48,6 @@ systemctl enable -q kinga
 systemctl enable -q --now kinga-backup.timer
 
 if [ -n "${1:-}" ]; then
-  id kinga-deploy > /dev/null 2>&1 || useradd --system --create-home --shell /bin/bash kinga-deploy
   echo 'kinga-deploy ALL=(root) NOPASSWD: /usr/local/sbin/kinga-deploy *' > /etc/sudoers.d/kinga-deploy
   chmod 440 /etc/sudoers.d/kinga-deploy
   visudo -cqf /etc/sudoers.d/kinga-deploy
