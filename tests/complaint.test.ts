@@ -414,6 +414,35 @@ describe("runComplaintAlerts", () => {
     expect(await db.select().from(schema.complaintAlertLog)).toEqual([]);
   });
 
+  it("reports a complaint whose lock wait times out and carries on with the rest", async () => {
+    const { complaint: a } = await setup();
+    const { complaint: b } = await setup();
+    // The first claim transaction fails as Postgres does when lock_timeout runs
+    // out behind an edit left open.
+    let calls = 0;
+    const timingOut = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return (...args: Parameters<Db["transaction"]>) =>
+          calls++ === 0 ? Promise.reject(new Error("canceling statement due to lock timeout")) : target.transaction(...args);
+      },
+    });
+
+    const r = await runComplaintAlerts(timingOut, send, { now: on("2026-10-17") });
+
+    expect(r.checked).toBe(2);
+    expect(r.failed).toEqual([{ complaintId: expect.any(String), error: "canceling statement due to lock timeout" }]);
+    expect(r.sent).toHaveLength(1);
+    const failedId = r.failed[0].complaintId;
+    expect([a.id, b.id]).toContain(failedId);
+    expect(r.sent[0].complaintId).not.toBe(failedId);
+    expect(outbox).toHaveLength(1);
+    // Nothing was claimed for the one that timed out, so the next run sends it.
+    expect((await db.select().from(schema.complaintAlertLog)).map((l) => l.complaintId)).toEqual([r.sent[0].complaintId]);
+    const next = await runComplaintAlerts(db, send, { now: on("2026-10-17") });
+    expect(next.sent.map((s) => s.complaintId)).toEqual([failedId]);
+  });
+
   it("releases the claim when sending fails, so the next run retries", async () => {
     await setup();
     const failing = async () => {
