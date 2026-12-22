@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Dumps the database and keeps 14 days of dumps. They stay on this server, so
+# copy them elsewhere before relying on them. Restore one with:
+#   sudo -u kinga pg_restore --clean --if-exists --no-owner -d kinga < FILE
+set -euo pipefail
+umask 077
+dir=/var/backups/kinga
+mkdir -p "$dir"
+out="$dir/kinga-$(date -u +%Y%m%dT%H%M%SZ).dump"
+trap 'rm -f "$out.tmp"' EXIT
+runuser -u kinga -- pg_dump -Fc kinga > "$out.tmp"
+pg_restore --list "$out.tmp" > /dev/null
+mv "$out.tmp" "$out"
+find "$dir" -type f -name 'kinga-*.dump' -mtime +14 -delete

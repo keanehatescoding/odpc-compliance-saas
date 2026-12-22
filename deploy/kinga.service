@@ -1,0 +1,30 @@
+[Unit]
+Description=Kinga web app
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=kinga
+Group=kinga
+WorkingDirectory=/srv/kinga/current
+EnvironmentFile=/etc/kinga/kinga.env
+Environment=NODE_ENV=production
+# The server has under 1 GB of memory, shared with Postgres and Apache.
+Environment=NODE_OPTIONS=--max-old-space-size=384
+# Only Apache can reach it: clients that connect directly could forge X-Forwarded-For.
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Next.js writes its cache under .next.
+ReadWritePaths=/srv/kinga/releases
+
+[Install]
+WantedBy=multi-user.target

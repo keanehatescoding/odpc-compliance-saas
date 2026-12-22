@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Installs a release: kinga-deploy <commit sha> < release.tar.gz
+# Migrates the database, switches to the release and restarts the app. If the
+# app then fails its health check, goes back to the previous release; migrations
+# aren't undone, so they have to work with the release before them.
+#
+# Runs as root, but unpacks and runs the release only as the kinga user.
+set -euo pipefail
+umask 022
+
+sha="${1:-}"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "usage: kinga-deploy <40-character commit sha> < release.tar.gz" >&2; exit 2; }
+
+exec 9> /run/lock/kinga-deploy.lock
+flock -n 9 || { echo "Another deploy is running." >&2; exit 1; }
+
+root=/srv/kinga
+release="$root/releases/$(date -u +%Y%m%dT%H%M%SZ)-$sha"
+previous="$(readlink "$root/current" || true)"
+live=0
+trap '[ "$live" = 1 ] || rm -rf "$release"' EXIT
+
+switch_to() {
+  ln -sfn "$1" "$root/current.new" &&
+    mv -T "$root/current.new" "$root/current" &&
+    systemctl restart kinga
+}
+
+healthy() {
+  for _ in $(seq 30); do
+    sleep 1
+    curl -fsS -m 5 -o /dev/null http://127.0.0.1:3000/api/health 2> /dev/null && return 0
+  done
+  return 1
+}
+
+install -d -o kinga -g kinga "$release"
+runuser -u kinga -- tar -xz -C "$release"
+
+echo "Migrating the database"
+runuser -u kinga -- env -C "$release" node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts
+
+echo "Starting $sha"
+if ! { switch_to "$release" && healthy; }; then
+  echo "The app failed its health check. Its last log lines are in: journalctl -u kinga" >&2
+  if [ -n "$previous" ] && [ -d "$previous" ]; then
+    if switch_to "$previous" && healthy; then
+      echo "Went back to $previous" >&2
+    else
+      echo "The previous release isn't healthy either." >&2
+    fi
+  else
+    systemctl stop kinga
+    rm -f "$root/current"
+  fi
+  exit 1
+fi
+live=1
+echo "Live: $sha"
+
+# Keep this release and the two before it.
+find "$root/releases" -mindepth 1 -maxdepth 1 -type d | sort -r | tail -n +4 | while read -r old; do
+  [ "$old" = "$(readlink "$root/current")" ] || rm -rf "$old"
+done

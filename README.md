@@ -127,9 +127,9 @@ Forms work before JavaScript loads (progressive enhancement). Record IDs travel 
 
 Run the app behind a reverse proxy. Rate limiting reads the client IP from a header that the proxy sets, so tell the app which header to trust:
 
-- **Default (`TRUST_IP_HEADER=x-forwarded-for`, `TRUSTED_PROXY_HOPS=1`):** the app uses the rightmost `X-Forwarded-For` entry. This fits one proxy that appends the client address, such as Vercel, Caddy's `reverse_proxy`, or nginx with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`.
+- **Default (`TRUST_IP_HEADER=x-forwarded-for`, `TRUSTED_PROXY_HOPS=1`):** the app uses the rightmost `X-Forwarded-For` entry. This fits one proxy that appends the client address, such as Apache's `mod_proxy_http`, Vercel, Caddy's `reverse_proxy`, or nginx with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for`.
 - **More than one proxy** (for example a CDN in front of nginx): set `TRUSTED_PROXY_HOPS` to the number of proxies that append an entry. With the default of 1, every client would share the CDN's address and one bucket.
-- **`TRUST_IP_HEADER=x-real-ip`:** use this only if your proxy overwrites `X-Real-IP` on every request (nginx: `proxy_set_header X-Real-IP $remote_addr`; Railway's edge does). Caddy and nginx pass a client-supplied `X-Real-IP` through unchanged unless configured to overwrite it, so a client could pick a new address on each request.
+- **`TRUST_IP_HEADER=x-real-ip`:** use this only if your proxy overwrites `X-Real-IP` on every request (nginx: `proxy_set_header X-Real-IP $remote_addr`). Caddy and nginx pass a client-supplied `X-Real-IP` through unchanged unless configured to overwrite it, so a client could pick a new address on each request.
 
 If `next start` is exposed directly, clients can send their own `X-Forwarded-For` and dodge the per-IP limits. The per-email login limit still applies.
 
@@ -137,32 +137,41 @@ If `next start` is exposed directly, clients can send their own `X-Forwarded-For
 
 In production, missing `APP_URL` or `SMTP_URL` makes every request fail with a 500, so the deploy fails its health check instead of going live and silently not sending breach alerts or reset links.
 
-Server errors are logged as one JSON line with `"event":"server_error"`, and the error page shows the user that line's `digest` as a reference. Set up a log alert on `server_error` in your host (Railway: Observability → Log alerts), or add an error tracker such as Sentry in `src/instrumentation.ts`.
+Server errors are logged as one JSON line with `"event":"server_error"`, and the error page shows the user that line's `digest` as a reference. Set up a log alert on `server_error` on the server's log (`journalctl -u kinga`), or add an error tracker such as Sentry in `src/instrumentation.ts`.
 
 `next.config.ts` sets a Content Security Policy (no third-party scripts, styles, frames or form targets apart from Paystack checkout), HSTS and other security headers. Allow any new third-party origin there before using it.
 
-### Railway
+### The server
 
-`.railway/railway.ts` describes the environment with Railway's Infrastructure as Code: it builds the app with Railpack, runs `npm run db:migrate` before each deploy, starts it with `npm start`, and health-checks `/api/health`. Install the SDK (`npm install railway`) and apply it:
+Kinga runs on an Ubuntu server with Postgres and Apache on the same machine. The files are in `deploy/`:
+
+- `setup.sh` prepares the server: packages, the `kinga` user, database and services, and the Apache site. Copy the folder over and run it with `sudo`. It is safe to run again after changing a file there; deploys don't update them.
+- `kinga-deploy` installs a release. It migrates the database, switches over and checks `/api/health`, and goes back to the previous release if that fails. Migrations aren't undone, so each one has to work with the release before it too.
+- `kinga-backup` dumps the database to `/var/backups/kinga` every night and keeps 14 days. The dumps are on the same machine as the database, so copy them elsewhere before holding real customers' data.
+
+Settings are in `/etc/kinga/kinga.env`; run `sudo systemctl restart kinga` after a change. `setup.sh` creates it with a new `CRON_SECRET` and `EMAIL_LOG_ONLY=true`, which prints emails to the log. Logs are in `journalctl -u kinga`.
+
+For HTTPS, point the domain's DNS at the server, then fetch the certificate. The Apache site starts using it on reload:
 
 ```bash
-railway link      # to the project holding the app service and its Postgres
-railway config plan    # safe: prints what would change
-railway config apply
+sudo certbot certonly --webroot -w /var/www/html -d kinga.bidii.online --deploy-hook 'systemctl reload apache2'
 ```
 
-Secrets aren't in that file. Set them on the service and declare them there as `preserve()` so an apply keeps them: `APP_URL` (its public domain), `CRON_SECRET`, `SMTP_URL`, `PAYSTACK_SECRET_KEY`, `SELLER_*` and the others above.
+`.github/workflows/deploy.yml` builds `master` and installs it on every push, once these are set in the repository's Actions settings. The server has too little memory to build on.
 
-`railway.json` (Config as Code) has been removed. Railway only reads it for legacy services, so for a service created after a given date it's ignored **silently**: the service deploys with no pre-deploy command, no health check and an auto-detected start command, and reports a successful deploy while serving nothing. Verify `preDeployCommand` and `healthcheckPath` are really set after migrating — `railway config plan` shows them as `null → …` when they were never applied. Railway stopped reading `railway.json` entirely on 2026-12-01.
+- Variable `DEPLOY_HOST`: the server's address.
+- Variable `DEPLOY_KNOWN_HOSTS`: its host key, as `ssh-keyscan` prints it. Compare it with `/etc/ssh/ssh_host_ed25519_key.pub` on the server.
+- Secret `DEPLOY_SSH_KEY`: a private key made for this. Pass its public key to `setup.sh`, which limits it to running `kinga-deploy`.
 
-Two things about Railway's edge are worth knowing:
+To run a script such as `npm run refunds` on the server, use the app's user and settings:
 
-- **Set `TRUST_IP_HEADER=x-real-ip`.** The edge overwrites `X-Forwarded-For` with `[client, its own hop]`, so the default rightmost-entry rule reads Railway's address: the same one for every visitor, which puts the whole company in one rate-limit bucket and lets anyone lock everyone else out. `X-Real-IP` is overwritten at the same point, so it holds the client and cannot be forged.
-- **Keep `DATABASE_URL` as the reference variable.** It is the address on Railway's private network, where no TLS is needed. The pool sets no `ssl` option, so if you ever point it at Postgres's public proxy endpoint instead, the URL itself needs `?sslmode=require`.
+```bash
+sudo -u kinga env -C /srv/kinga/current node --env-file=/etc/kinga/kinga.env --import tsx scripts/refunds.ts
+```
 
-The health check is `/api/health`, which asks Postgres as well as the app itself: `/login` renders without a database, so a deploy with the wrong `DATABASE_URL` would otherwise be called healthy and then 500 on every request. `preDeployCommand` runs `tsx`, which is a dependency rather than a devDependency so it is still there if the build prunes devDependencies.
+The health check, `/api/health`, asks Postgres as well as the app itself: `/login` renders without a database, so a deploy with the wrong `DATABASE_URL` would otherwise be called healthy and then 500 on every request. Migrations run `tsx`, which is a dependency rather than a devDependency because releases leave devDependencies out.
 
-`.github/workflows/reminders.yml` runs the hourly job by calling `/api/cron/reminders`. In the repository's Actions settings, add a variable `APP_URL` and a secret `CRON_SECRET` with the same value as the service's. GitHub can start scheduled runs a few minutes late, which the job allows for.
+`.github/workflows/reminders.yml` runs the hourly job by calling `/api/cron/reminders`. In the repository's Actions settings, add a variable `APP_URL` and a secret `CRON_SECRET` with the same value as the server's. GitHub can start scheduled runs a few minutes late, which the job allows for.
 
 ### Payments
 

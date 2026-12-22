@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the Kinga database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kinga-backup

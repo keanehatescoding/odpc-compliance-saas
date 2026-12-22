@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Prepares an Ubuntu server for Kinga, or updates one after a change in this
+# folder. Safe to run again: it keeps the database and /etc/kinga/kinga.env.
+# Run from a copy of this folder: sudo ./setup.sh ["ssh-ed25519 AAAA..."]
+# The optional public key is the one GitHub Actions deploys with. It can only
+# run kinga-deploy.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+apt-get install -y -qq --no-install-recommends postgresql nodejs apache2 curl > /dev/null
+
+id kinga > /dev/null 2>&1 || useradd --system --home-dir /srv/kinga --shell /usr/sbin/nologin kinga
+install -d /srv/kinga
+install -d -o kinga -g kinga /srv/kinga/releases
+install -d -m 750 -g kinga /etc/kinga
+
+# The app connects over the local socket as its own user, so there's no password.
+pg() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
+[ "$(pg -c "select 1 from pg_roles where rolname = 'kinga'")" = 1 ] || pg -c "create role kinga login"
+[ "$(pg -c "select 1 from pg_database where datname = 'kinga'")" = 1 ] || pg -c "create database kinga owner kinga"
+pg -c "revoke connect on database kinga from public"
+
+if [ ! -e /etc/kinga/kinga.env ]; then
+  (umask 077; cat > /etc/kinga/kinga.env <<ENV
+DATABASE_URL=postgres://kinga@/kinga?host=/var/run/postgresql
+APP_URL=https://kinga.bidii.online
+CRON_SECRET=$(openssl rand -hex 32)
+# Prints emails to the log. Remove it once SMTP_URL and EMAIL_FROM are set.
+EMAIL_LOG_ONLY=true
+ENV
+  )
+  chown root:kinga /etc/kinga/kinga.env
+  chmod 640 /etc/kinga/kinga.env
+fi
+
+install -m 755 kinga-deploy kinga-backup /usr/local/sbin/
+install -m 644 kinga.service kinga-backup.service kinga-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable -q kinga
+systemctl enable -q --now kinga-backup.timer
+
+if [ -n "${1:-}" ]; then
+  id kinga-deploy > /dev/null 2>&1 || useradd --system --create-home --shell /bin/bash kinga-deploy
+  echo 'kinga-deploy ALL=(root) NOPASSWD: /usr/local/sbin/kinga-deploy *' > /etc/sudoers.d/kinga-deploy
+  chmod 440 /etc/sudoers.d/kinga-deploy
+  visudo -cqf /etc/sudoers.d/kinga-deploy
+  install -d /home/kinga-deploy/.ssh
+  printf 'restrict,command="sudo -n /usr/local/sbin/kinga-deploy \\"$SSH_ORIGINAL_COMMAND\\"" %s\n' "$1" > /home/kinga-deploy/.ssh/authorized_keys
+fi
+
+install -m 644 apache-kinga.conf /etc/apache2/sites-available/kinga.conf
+a2enmod -q proxy_http headers ssl
+a2ensite -q kinga
+apache2ctl configtest
+systemctl restart apache2
+echo "Server ready."
