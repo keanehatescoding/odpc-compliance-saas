@@ -18,8 +18,8 @@ flock -n 9 || { echo "Another deploy is running." >&2; exit 1; }
 
 root=/srv/kinga
 release="$root/releases/$(date -u +%Y%m%dT%H%M%SZ)-$sha"
-# "current" can be a release that was never checked, if a deploy was interrupted.
-previous="$(readlink "$root/verified" || readlink "$root/current" || true)"
+# Not "current": that was never checked if a deploy was interrupted.
+previous="$(readlink "$root/verified" || true)"
 live=0
 # Remove a release that didn't go live, unless a failed rollback left it selected.
 trap '[ "$live" = 1 ] || [ "$(readlink "$root/current")" = "$release" ] || rm -rf "$release"' EXIT

@@ -148,6 +148,7 @@ Kinga runs on an Ubuntu server with Postgres and Apache on the same machine. The
 - `setup.sh` prepares the server: packages, the `kinga` user, database and services, and the Apache site. Copy the folder over and run it with `sudo`. It is safe to run again after changing a file there, and restarts the app; deploys don't update them.
 - `kinga-deploy` installs a release. It migrates the database, switches over and checks `/api/health`, and if that fails, goes back to the last release that passed. Migrations aren't undone, so each one has to work with the release before it too.
 - `kinga-backup` dumps the database to `/var/backups/kinga` every night and keeps 14 days. The dumps are on the same machine as the database, so copy them elsewhere before holding real customers' data.
+- `kinga-restore` restores one of those dumps (see "Restoring a backup" below).
 
 Settings are in `/etc/kinga/kinga.env`; run `sudo systemctl restart kinga` after a change. `setup.sh` creates it with a new `CRON_SECRET` and `EMAIL_LOG_ONLY=true`, which prints emails to the log. Replace that with `SMTP_URL` and `EMAIL_FROM` before anyone signs up: an alert printed to the log counts as sent, so it isn't sent again later. Logs are in `journalctl -u kinga`.
 
@@ -175,25 +176,20 @@ The health check, `/api/health`, asks Postgres as well as the app itself: `/logi
 
 #### Restoring a backup
 
-This loads the dump into a new database and swaps it in only once it has loaded completely. Anything saved since the dump was made is left behind in `kinga_old`. Don't deploy while doing this. Start a root shell with `sudo -i`, since only root can read the dumps, and set `dump` to the file to restore:
+Don't deploy until you've finished. This stops the app and prepares the dump in a separate database, `kinga_restore`, migrated to the current release:
 
 ```bash
-dump=/var/backups/kinga/kinga-20261222T000000Z.dump
-systemctl stop kinga
-runuser -u postgres -- createdb -O kinga kinga_restore &&
-  runuser -u postgres -- psql -c 'revoke connect on database kinga_restore from public' &&
-  runuser -u kinga -- pg_restore --exit-on-error --single-transaction --no-owner -d kinga_restore < "$dump"
+sudo kinga-restore load /var/backups/kinga/kinga-20261222T000000Z.dump
 ```
 
-If that failed, run `systemctl start kinga` to carry on with the old database, and `runuser -u postgres -- dropdb kinga_restore` before trying again. If it worked, check the data with `runuser -u kinga -- psql kinga_restore`, then swap the databases, apply any migrations newer than the dump, and start the app:
+A dump doesn't know what happened after it was made. So that nothing revoked since comes back, `load` signs everyone out, makes them choose a new password through "forgot password" (check email works first), drops pending invitations and turns automatic renewal off for every organisation. Tell owners to turn it on again. It also lists what else has changed. Settle that in `kinga_restore` with `sudo -u kinga psql kinga_restore`, then run `sudo kinga-restore finish` to swap it in and start the app:
 
-```bash
-runuser -u postgres -- psql -v ON_ERROR_STOP=1 --single-transaction -c 'alter database kinga rename to kinga_old' -c 'alter database kinga_restore rename to kinga' &&
-  runuser -u kinga -- env -C /srv/kinga/current node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts &&
-  systemctl start kinga
-```
+- **Members, accounts and organisations** only in the dump (`>`) were removed since, or had their role or email changed. Remove or correct them again, or the people concerned get their access back. An organisation that was deleted needs its records deleted too, as `deleteOrganization` in `src/lib/account.ts` does.
+- **Payments** only in the old database (`<`) are missing from the dump, and Kinga ignores Paystack's webhook for a payment it doesn't have. Copy them over with their service orders, refunds and eTIMS invoices, and correct the organisation's `paid_until`. Check pending ones in the Paystack dashboard.
 
-Once everything works, delete the old copy with `runuser -u postgres -- dropdb kinga_old`.
+If the old database can't be read, `load` warns you instead. Before `finish`, ask each owner to confirm their team, compare payments with the Paystack dashboard, and set the two number sequences it names.
+
+`sudo kinga-restore cancel` drops the prepared copy and starts the app on the old database. After `finish`, the old database is kept as `kinga_old`, and `sudo kinga-restore undo` goes back to it, without anything saved since. Once everything works, delete it with `sudo -u postgres dropdb kinga_old`.
 
 ### Payments
 

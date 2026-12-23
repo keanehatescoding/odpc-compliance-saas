@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Restores a dump made by kinga-backup, in two steps (README, "Restoring a backup"):
+#   kinga-restore load FILE   stop the app, prepare the dump as the database
+#                             kinga_restore, and list what has changed since
+#   kinga-restore finish      swap it in and start the app; keeps kinga_old
+#   kinga-restore cancel      instead of finish: drop it and start the app
+#   kinga-restore undo        after finish: swap the old database back
+set -euo pipefail
+
+usage() { sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+fail() { echo "$1" >&2; exit 1; }
+pg() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
+app() { runuser -u kinga -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
+exists() { [ "$(pg -c "select 1 from pg_database where datname = '$1'")" = 1 ]; }
+start() {
+  systemctl start kinga
+  curl -fsS --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 30 -m 5 -o /dev/null http://127.0.0.1:3000/api/health 2> /dev/null ||
+    fail "The app isn't healthy. Its last log lines are in: journalctl -u kinga"
+}
+
+# What a restore can bring back or lose, one line each.
+summary() {
+  app "$1" <<'SQL'
+select 'member', o.id, o.name, u.email, m.role from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id order by 2, 4;
+select 'account', id, email from users order by 2;
+select 'organisation', id, name, case when deleted_at is null then 'active' else 'deleted' end from organizations order by 2;
+select 'payment', p.reference, p.org_id, p.amount, p.currency, p.status, 'receipt ' || p.receipt_number, 'refunded ' || (select sum(amount) from refunds r where r.payment_id = p.id) from payments p order by 2;
+SQL
+}
+
+load() {
+  [ -r "$1" ] || fail "Can't read $1."
+  ! exists kinga_restore || fail "A restore is already prepared. Finish or cancel it first."
+  ! exists kinga_old || fail "kinga_old is left from an earlier restore. Drop it first if it's no longer needed."
+  release="$(readlink /srv/kinga/verified)" || fail "No release has passed its health check, so there's none to restore for."
+  [ "$release" = "$(readlink /srv/kinga/current)" ] || fail "The current release never passed its health check. Deploy a working one first."
+
+  # Left by a load that was killed; one that finished is called kinga_restore.
+  ! exists kinga_loading || pg -c "drop database kinga_loading"
+  trap 'pg -c "drop database if exists kinga_loading"; systemctl start kinga; echo "Nothing was restored. The app is running on the old database." >&2' EXIT
+  systemctl stop kinga
+  pg -c "create database kinga_loading owner kinga"
+  pg -c "revoke connect on database kinga_loading from public"
+  runuser -u kinga -- pg_restore --exit-on-error --single-transaction --no-owner -d kinga_loading < "$1"
+  # The variable wins over the one in the file.
+  runuser -u kinga -- env -C "$release" "DATABASE_URL=postgres://kinga@/kinga_loading?host=/var/run/postgresql" \
+    node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts
+
+  # Sessions, passwords and invitations may have been revoked since the dump, and
+  # automatic renewal turned off, so everyone sets a new password and opts in again.
+  app --single-transaction kinga_loading <<'SQL'
+delete from sessions;
+delete from password_reset_tokens;
+delete from email_verification_tokens;
+delete from invitations;
+update users set password_hash = '!';
+update organizations set auto_renew_interval = null;
+update payments set save_card = false where status = 'pending';
+SQL
+
+  # Receipt and eTIMS invoice numbers carry on from the ones already issued.
+  local seq last
+  for seq in receipt_number_seq etims_invoice_seq; do
+    if last="$(app -c "select last_value from $seq where is_called" kinga)"; then
+      [ -z "$last" ] || app -c "select setval('$seq', greatest($last, (select last_value from $seq)))" kinga_loading > /dev/null
+    else
+      echo "WARNING: can't read $seq from the old database. Set it in kinga_restore to the last number issued." >&2
+    fi
+  done
+
+  local old new
+  new="$(summary kinga_loading)"
+  if old="$(summary kinga)"; then
+    echo "Changes since the dump (< only in the old database, > only in the dump):"
+    if [ "$old" = "$new" ]; then echo "none"; else diff <(echo "$old") <(echo "$new") | grep '^[<>]' || true; fi
+  else
+    echo "WARNING: can't read the old database, so changes since the dump aren't known." >&2
+  fi
+
+  pg -c "alter database kinga_loading rename to kinga_restore"
+  trap - EXIT
+  echo "The app is stopped and the dump is ready in kinga_restore. Settle the changes there, then run: kinga-restore finish (or cancel)"
+}
+
+[ $# -ge 1 ] || usage
+exec 9> /run/lock/kinga-deploy.lock
+flock -n 9 || fail "A deploy or restore is running."
+file="$(realpath -- "${2:-/}")"
+cd /
+
+case "$1:$#" in
+  load:2) load "$file" ;;
+  finish:1)
+    exists kinga_restore || fail "No restore is prepared."
+    systemctl stop kinga
+    pg --single-transaction -c "alter database kinga rename to kinga_old" -c "alter database kinga_restore rename to kinga"
+    start
+    echo "Restored. The old database is kinga_old."
+    ;;
+  cancel:1)
+    exists kinga_restore || fail "No restore is prepared."
+    pg -c "drop database kinga_restore"
+    start
+    echo "Cancelled. The app is running on the old database."
+    ;;
+  undo:1)
+    exists kinga_old || fail "There's no kinga_old to go back to."
+    ! exists kinga_restore || fail "kinga_restore is in the way. Drop it first."
+    systemctl stop kinga
+    pg --single-transaction -c "alter database kinga rename to kinga_restore" -c "alter database kinga_old rename to kinga"
+    start
+    echo "Back on the old database. The restored one is kinga_restore."
+    ;;
+  *) usage ;;
+esac

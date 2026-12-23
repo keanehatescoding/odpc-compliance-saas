@@ -10,8 +10,9 @@ cd "$(dirname "$0")"
 apt-get install -y -qq --no-install-recommends postgresql nodejs apache2 curl > /dev/null
 command -v certbot > /dev/null || apt-get install -y -qq --no-install-recommends certbot > /dev/null
 # Older Ubuntu releases package a Node that's too old (see "engines" in package.json).
-node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
-  { echo "Kinga needs Node 22.12 or later, and this server has $(node -v). Install a newer one and run this again." >&2; exit 1; }
+# The path is the one kinga.service runs.
+/usr/bin/node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)' ||
+  { echo "Kinga needs Node 22.12 or later, and /usr/bin/node is $(/usr/bin/node -v). Install a newer one there and run this again." >&2; exit 1; }
 
 id kinga > /dev/null 2>&1 || useradd --system --home-dir /srv/kinga --shell /usr/sbin/nologin kinga
 # Unpacks releases, and is the login GitHub Actions deploys with if a key is given.
@@ -40,7 +41,7 @@ ENV
   chmod 640 /etc/kinga/kinga.env
 fi
 
-install -m 755 kinga-deploy kinga-backup /usr/local/sbin/
+install -m 755 kinga-deploy kinga-backup kinga-restore /usr/local/sbin/
 install -m 644 kinga.service kinga-backup.service kinga-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl try-restart kinga
