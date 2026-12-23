@@ -193,7 +193,7 @@ A dump doesn't know what happened after it was made. So that nothing revoked sin
 
 If the live database can't be read, `load` warns you instead. Before `finish`, ask each owner to confirm their team, compare payments with the Paystack dashboard and invoices with the eTIMS portal, ask about open breaches and requests, and set the two number sequences it names.
 
-`sudo kinga-restore cancel` drops the prepared copy and starts the app on the live database again. If `finish` is interrupted, or the app isn't healthy afterwards, run `finish` again; once the databases are swapped, `cancel` refuses and says how to go back.
+`sudo kinga-restore cancel` drops the prepared copy and starts the app on the live database again. If `finish` is interrupted, or the app isn't healthy afterwards, run `finish` again; once the databases are swapped, `cancel` refuses and says how to go back. Until `finish` succeeds, a `load` to go back that fails or is cancelled leaves the app off rather than start it on the database you were leaving.
 
 `finish` keeps the database it replaced and prints its name, such as `kinga_old_20261223081500`. To go back to it, run `sudo kinga-restore load` with that name and then `finish`, the same way as for a dump: people may have paid or lost access in the meantime. Once everything works, delete it with `sudo -u postgres dropdb` and the name.
 

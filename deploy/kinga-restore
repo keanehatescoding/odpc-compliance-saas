@@ -45,6 +45,8 @@ swapped() {
   [ "$mark" = "restored, not started" ]
 }
 
+go_back() { echo "To start the app on it, run: kinga-restore finish. To go back instead, load the newest of: $(pg -c "select string_agg(datname, ' ' order by datname) from pg_database where datname ~ '^kinga_old_'")"; }
+
 # Runs if load stops early.
 abandon() {
   local prepared
@@ -52,6 +54,8 @@ abandon() {
     fail "Can't reach Postgres, so the app is still off. Once Postgres is back, run: kinga-restore cancel"
   [ -z "$prepared" ] || fail "Interrupted, but kinga_restore is ready and the app is still off. Run: kinga-restore finish (or cancel)"
   pg -c "drop database if exists kinga_loading"
+  # This load may have been to get away from that database, so don't start the app on it.
+  ! swapped || fail "Nothing was loaded, and the app wasn't started: the restored database swapped in before is still there. $(go_back)"
   unblock
   echo "Nothing was restored. The app is running on the live database." >&2
 }
@@ -181,7 +185,8 @@ case "$1:$#" in
   finish:1)
     if ! exists kinga_restore; then
       swapped || fail "No restore is prepared."
-      start
+      # Read-only if a load to go back was given up.
+      unblock
       pg -c "comment on database kinga is null"
       echo "The restored database was already swapped in. The app is running on it."
       exit
@@ -197,12 +202,12 @@ case "$1:$#" in
     pg -c "comment on database kinga is null"
     ;;
   cancel:1)
-    ! swapped || exists kinga_restore || exists kinga_loading ||
-      fail "The restored database is already swapped in, so it's too late to cancel. Run kinga-restore finish to start the app on it. To go back instead, load the newest of: $(pg -c "select string_agg(datname, ' ' order by datname) from pg_database where datname ~ '^kinga_old_'")"
     # Also clears up after a load that was killed.
     for db in kinga_loading kinga_restore; do
       ! exists "$db" || pg -c "drop database $db"
     done
+    # A second load was dropped, or there was none. Either way the first is swapped in.
+    ! swapped || fail "The restored database is already swapped in, so it's too late to cancel that, and the app wasn't started. $(go_back)"
     unblock
     echo "Cancelled. The app is running on the live database."
     ;;
