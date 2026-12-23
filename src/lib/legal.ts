@@ -24,7 +24,7 @@ export const SUBPROCESSORS = [
   {
     name: "Microsoft Azure",
     what: "Hosts the server that runs the app and its database, and keeps encrypted backups of the database.",
-    where: "United Arab Emirates (server) and South Africa (backups)",
+    where: "United Arab Emirates (server) and Italy (backups)",
   },
   {
     name: "Resend",

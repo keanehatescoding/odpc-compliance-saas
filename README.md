@@ -184,10 +184,10 @@ Make the encryption key on your own computer with [age](https://age-encryption.o
 age-keygen -pq=false -o kinga-backup.key   # before age 1.3, leave out -pq=false
 ```
 
-Create the storage in [Azure Cloud Shell](https://shell.azure.com) (Bash). Pick a region other than the server's, and an account name of your own (3 to 24 lowercase letters and digits, unique across Azure). `VM_GROUP` and `VM` are the server's resource group and name:
+Create the storage in [Azure Cloud Shell](https://shell.azure.com) (Bash). Pick a region other than the server's (student subscriptions allow only a few, listed under Policy in the portal), and an account name of your own (3 to 24 lowercase letters and digits, unique across Azure). `VM_GROUP` and `VM` are the server's resource group and name:
 
 ```bash
-VM_GROUP=vm_group VM=vm1 REGION=southafricanorth ACCOUNT=<name>
+VM_GROUP=vm_group VM=vm1 REGION=italynorth ACCOUNT=<name>
 az group create -n kinga-backups -l $REGION
 az storage account create -n $ACCOUNT -g kinga-backups -l $REGION --sku Standard_LRS --kind StorageV2 \
   --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false
