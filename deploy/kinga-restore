@@ -92,7 +92,7 @@ load() {
   if [[ "$1" =~ ^kinga_old_[0-9]+$ ]] && exists "$1"; then from_db=1; else [ -f "$1" ] || fail "There's no file or kept database $1."; fi
   ! exists kinga_restore || fail "A restore is already prepared. Finish or cancel it first."
   release="$(readlink /srv/kinga/verified)" || fail "No release has passed its health check, so there's none to restore for."
-  [ "$release" = "$(readlink /srv/kinga/current)" ] || fail "The current release never passed its health check. Deploy a working one first."
+  [ -d "$release" ] || fail "The last release that passed its health check, $release, is gone."
 
   # Left by a load that was killed; one that finished is called kinga_restore.
   ! exists kinga_loading || pg -c "drop database kinga_loading"
@@ -105,6 +105,13 @@ load() {
   fi
   pg -c "revoke connect on database kinga_loading from public"
   block
+  # An interrupted deploy can leave a release selected that was never checked. Go
+  # back to the one that was, as kinga-deploy does, so the app matches the copy.
+  if [ "$release" != "$(readlink /srv/kinga/current || true)" ]; then
+    ln -sfn "$release" /srv/kinga/current.new
+    mv -T /srv/kinga/current.new /srv/kinga/current
+    echo "The selected release never passed its health check, so the app goes back to $release."
+  fi
   # A script that was already connected can still write.
   local tries=0
   while [ "$(pg -c "select count(*) from pg_stat_activity where datname = 'kinga' and backend_type = 'client backend'")" != 0 ]; do
