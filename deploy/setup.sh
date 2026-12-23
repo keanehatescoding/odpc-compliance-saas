@@ -45,7 +45,8 @@ install -m 755 kinga-deploy kinga-backup kinga-restore /usr/local/sbin/
 install -m 644 kinga.service kinga-backup.service kinga-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl try-restart kinga
-systemctl enable -q kinga
+# kinga-restore disables it until the restore is finished or cancelled.
+[ -n "$(runuser -u postgres -- psql -qAtc "select 1 from pg_database where datname in ('kinga_loading', 'kinga_restore')")" ] || systemctl enable -q kinga
 systemctl enable -q --now kinga-backup.timer
 
 if [ -n "${1:-}" ]; then

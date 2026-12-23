@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
 # Restores a dump made by kinga-backup, in two steps (README, "Restoring a backup"):
 #   kinga-restore load FILE   stop the app, prepare the dump as the database
-#                             kinga_restore, and list what has changed since
-#   kinga-restore finish      swap it in and start the app; keeps kinga_old
+#                             kinga_restore, and list what differs from the live one
+#   kinga-restore finish      swap it in and start the app; the database it
+#                             replaces is kept as kinga_old_<time>
 #   kinga-restore cancel      instead of finish: drop it and start the app
-#   kinga-restore undo        after finish: swap the old database back
+# To go back after finish, load the kept database: kinga-restore load kinga_old_<time>
 set -euo pipefail
 
-usage() { sed -n '2,8s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 fail() { echo "$1" >&2; exit 1; }
 pg() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
 app() { runuser -u kinga -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
 exists() { [ "$(pg -c "select 1 from pg_database where datname = '$1'")" = 1 ]; }
+# Disabled too, so that a reboot or a deploy can't start it before finish or cancel.
+block() { systemctl disable -q kinga; systemctl stop kinga; }
 start() {
+  systemctl enable -q kinga
   systemctl start kinga
   curl -fsS --retry 30 --retry-delay 1 --retry-all-errors --retry-max-time 30 -m 5 -o /dev/null http://127.0.0.1:3000/api/health 2> /dev/null ||
     fail "The app isn't healthy. Its last log lines are in: journalctl -u kinga"
@@ -29,24 +33,28 @@ SQL
 }
 
 load() {
-  [ -r "$1" ] || fail "Can't read $1."
+  local from_db=0
+  if [[ "$1" =~ ^kinga_old_[0-9]+$ ]] && exists "$1"; then from_db=1; else [ -f "$1" ] || fail "There's no file or kept database $1."; fi
   ! exists kinga_restore || fail "A restore is already prepared. Finish or cancel it first."
-  ! exists kinga_old || fail "kinga_old is left from an earlier restore. Drop it first if it's no longer needed."
   release="$(readlink /srv/kinga/verified)" || fail "No release has passed its health check, so there's none to restore for."
   [ "$release" = "$(readlink /srv/kinga/current)" ] || fail "The current release never passed its health check. Deploy a working one first."
 
   # Left by a load that was killed; one that finished is called kinga_restore.
   ! exists kinga_loading || pg -c "drop database kinga_loading"
-  trap 'pg -c "drop database if exists kinga_loading"; systemctl start kinga; echo "Nothing was restored. The app is running on the old database." >&2' EXIT
-  systemctl stop kinga
-  pg -c "create database kinga_loading owner kinga"
+  trap 'pg -c "drop database if exists kinga_loading"; systemctl enable -q kinga; systemctl start kinga; echo "Nothing was restored. The app is running on the live database." >&2' EXIT
+  block
+  if [ "$from_db" = 1 ]; then
+    pg -c "create database kinga_loading owner kinga template $1"
+  else
+    pg -c "create database kinga_loading owner kinga"
+  fi
   pg -c "revoke connect on database kinga_loading from public"
-  runuser -u kinga -- pg_restore --exit-on-error --single-transaction --no-owner -d kinga_loading < "$1"
+  [ "$from_db" = 1 ] || runuser -u kinga -- pg_restore --exit-on-error --single-transaction --no-owner -d kinga_loading < "$1"
   # The variable wins over the one in the file.
   runuser -u kinga -- env -C "$release" "DATABASE_URL=postgres://kinga@/kinga_loading?host=/var/run/postgresql" \
     node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts
 
-  # Sessions, passwords and invitations may have been revoked since the dump, and
+  # Sessions, passwords and invitations may have been revoked since, and
   # automatic renewal turned off, so everyone sets a new password and opts in again.
   app --single-transaction kinga_loading <<'SQL'
 delete from sessions;
@@ -64,52 +72,48 @@ SQL
     if last="$(app -c "select last_value from $seq where is_called" kinga)"; then
       [ -z "$last" ] || app -c "select setval('$seq', greatest($last, (select last_value from $seq)))" kinga_loading > /dev/null
     else
-      echo "WARNING: can't read $seq from the old database. Set it in kinga_restore to the last number issued." >&2
+      echo "WARNING: can't read $seq from the live database. Set it in kinga_restore to the last number issued." >&2
     fi
   done
 
   local old new
   new="$(summary kinga_loading)"
   if old="$(summary kinga)"; then
-    echo "Changes since the dump (< only in the old database, > only in the dump):"
+    echo "Differences (< only in the live database, > only in the one being restored):"
     if [ "$old" = "$new" ]; then echo "none"; else diff <(echo "$old") <(echo "$new") | grep '^[<>]' || true; fi
   else
-    echo "WARNING: can't read the old database, so changes since the dump aren't known." >&2
+    echo "WARNING: can't read the live database, so the differences aren't known." >&2
   fi
 
   pg -c "alter database kinga_loading rename to kinga_restore"
   trap - EXIT
-  echo "The app is stopped and the dump is ready in kinga_restore. Settle the changes there, then run: kinga-restore finish (or cancel)"
+  echo "The app is stopped, and kinga_restore is ready. Settle the differences there, then run: kinga-restore finish (or cancel)"
 }
 
 [ $# -ge 1 ] || usage
 exec 9> /run/lock/kinga-deploy.lock
 flock -n 9 || fail "A deploy or restore is running."
-file="$(realpath -- "${2:-/}")"
+source="${2:-}"
+[ ! -f "$source" ] || source="$(realpath -- "$source")"
 cd /
 
 case "$1:$#" in
-  load:2) load "$file" ;;
+  load:2) load "$source" ;;
   finish:1)
     exists kinga_restore || fail "No restore is prepared."
-    systemctl stop kinga
-    pg --single-transaction -c "alter database kinga rename to kinga_old" -c "alter database kinga_restore rename to kinga"
+    old="kinga_old_$(date -u +%Y%m%d%H%M%S)"
+    block
+    pg --single-transaction -c "alter database kinga rename to $old" -c "alter database kinga_restore rename to kinga"
+    echo "Restored. The database it replaced is $old. To go back to it: kinga-restore load $old"
     start
-    echo "Restored. The old database is kinga_old."
     ;;
   cancel:1)
-    exists kinga_restore || fail "No restore is prepared."
-    pg -c "drop database kinga_restore"
+    # Also clears up after a load that was killed.
+    for db in kinga_loading kinga_restore; do
+      ! exists "$db" || pg -c "drop database $db"
+    done
     start
-    echo "Cancelled. The app is running on the old database."
-    ;;
-  undo:1)
-    exists kinga_old || fail "There's no kinga_old to go back to."
-    ! exists kinga_restore || fail "kinga_restore is in the way. Drop it first."
-    systemctl stop kinga
-    pg --single-transaction -c "alter database kinga rename to kinga_restore" -c "alter database kinga_old rename to kinga"
-    start
-    echo "Back on the old database. The restored one is kinga_restore."
+    echo "Cancelled. The app is running on the live database."
     ;;
   *) usage ;;
 esac

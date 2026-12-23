@@ -176,20 +176,22 @@ The health check, `/api/health`, asks Postgres as well as the app itself: `/logi
 
 #### Restoring a backup
 
-Don't deploy until you've finished. This stops the app and prepares the dump in a separate database, `kinga_restore`, migrated to the current release:
+This stops the app and prepares the dump in a separate database, `kinga_restore`, migrated to the current release. The app stays off, even after a reboot, and deploys are refused until you finish or cancel:
 
 ```bash
 sudo kinga-restore load /var/backups/kinga/kinga-20261222T000000Z.dump
 ```
 
-A dump doesn't know what happened after it was made. So that nothing revoked since comes back, `load` signs everyone out, makes them choose a new password through "forgot password" (check email works first), drops pending invitations and turns automatic renewal off for every organisation. Tell owners to turn it on again. It also lists what else has changed. Settle that in `kinga_restore` with `sudo -u kinga psql kinga_restore`, then run `sudo kinga-restore finish` to swap it in and start the app:
+A dump doesn't know what happened after it was made. So that nothing revoked since comes back, `load` signs everyone out, makes them choose a new password through "forgot password" (check email works first), drops pending invitations and turns automatic renewal off for every organisation. Tell owners to turn it on again. It also lists what else differs from the live database. Settle that in `kinga_restore` with `sudo -u kinga psql kinga_restore`, then run `sudo kinga-restore finish` to swap it in and start the app:
 
 - **Members, accounts and organisations** only in the dump (`>`) were removed since, or had their role or email changed. Remove or correct them again, or the people concerned get their access back. An organisation that was deleted needs its records deleted too, as `deleteOrganization` in `src/lib/account.ts` does.
-- **Payments** only in the old database (`<`) are missing from the dump, and Kinga ignores Paystack's webhook for a payment it doesn't have. Copy them over with their service orders, refunds and eTIMS invoices, and correct the organisation's `paid_until`. Check pending ones in the Paystack dashboard.
+- **Payments** only in the live database (`<`) are missing from the dump, and Kinga ignores Paystack's webhook for a payment it doesn't have. One listed on both sides has changed, such as a payment credited since that the dump has as pending. Paystack won't report either again. Copy the live versions over with their service orders, refunds and eTIMS invoices, and correct the organisation's `paid_until`. Check pending ones in the Paystack dashboard.
 
-If the old database can't be read, `load` warns you instead. Before `finish`, ask each owner to confirm their team, compare payments with the Paystack dashboard, and set the two number sequences it names.
+If the live database can't be read, `load` warns you instead. Before `finish`, ask each owner to confirm their team, compare payments with the Paystack dashboard, and set the two number sequences it names.
 
-`sudo kinga-restore cancel` drops the prepared copy and starts the app on the old database. After `finish`, the old database is kept as `kinga_old`, and `sudo kinga-restore undo` goes back to it, without anything saved since. Once everything works, delete it with `sudo -u postgres dropdb kinga_old`.
+`sudo kinga-restore cancel` drops the prepared copy and starts the app on the live database again.
+
+`finish` keeps the database it replaced and prints its name, such as `kinga_old_20261223081500`. To go back to it, run `sudo kinga-restore load` with that name and then `finish`, the same way as for a dump: people may have paid or lost access in the meantime. Once everything works, delete it with `sudo -u postgres dropdb` and the name.
 
 ### Payments
 
