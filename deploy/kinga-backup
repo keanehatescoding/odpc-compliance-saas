@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Dumps the database and keeps 14 days of dumps. They stay on this server, so
-# copy them elsewhere before relying on them. To restore one, see "Restoring a
-# backup" in the README.
+# Dumps the database and keeps 14 days of dumps. If /etc/kinga/backup.env exists,
+# also uploads each one, encrypted, to Azure Blob Storage (README, "Backups off
+# the server"). To restore one, see "Restoring a backup" in the README.
 set -euo pipefail
 umask 077
 dir=/var/backups/kinga
@@ -18,3 +18,25 @@ trap 'rm -f "$out.tmp"' EXIT
 runuser -u kinga -- pg_dump -Fc kinga > "$out.tmp"
 pg_restore --list "$out.tmp" > /dev/null
 mv "$out.tmp" "$out"
+
+[ -e /etc/kinga/backup.env ] || exit 0
+# BACKUP_URL is the container's address, and BACKUP_KEY the age public key to
+# encrypt to. The private key isn't on this server.
+. /etc/kinga/backup.env
+age -r "$BACKUP_KEY" -o "$out.tmp" "$out"
+# The server signs in as itself, so there's no storage key to keep here.
+token="$(curl -fsS --noproxy '*' --retry 5 --retry-all-errors -m 30 -H Metadata:true \
+  'http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://storage.azure.com/' |
+  sed -n 's/.*"access_token" *: *"\([^"]*\)".*/\1/p')" || token=
+[ -n "$token" ] || { echo "Azure gave this server no token, so the backup is only on this server." >&2; exit 1; }
+# Azure refuses the upload if it doesn't match the checksum. The token goes in
+# on stdin to keep it out of the process list.
+curl -fsS --retry 5 --retry-all-errors -m 600 -o /dev/null -T "$out.tmp" -H @- "$BACKUP_URL/$(basename "$out").age" <<HEADERS ||
+Authorization: Bearer $token
+x-ms-version: 2023-11-03
+x-ms-blob-type: BlockBlob
+Content-Type: application/octet-stream
+Content-MD5: $(openssl md5 -binary "$out.tmp" | base64)
+HEADERS
+  { echo "The upload failed, so the backup is only on this server." >&2; exit 1; }
+echo "Uploaded $(basename "$out").age"

@@ -147,7 +147,7 @@ Kinga runs on an Ubuntu server with Postgres and Apache on the same machine. The
 
 - `setup.sh` prepares the server: packages, the `kinga` user, database and services, and the Apache site. Copy the folder over and run it with `sudo`. It is safe to run again after changing a file there, and restarts the app; deploys don't update them.
 - `kinga-deploy` installs a release. It migrates the database, switches over and checks `/api/health`, and if that fails, goes back to the last release that passed. Migrations aren't undone, so each one has to work with the release before it too.
-- `kinga-backup` dumps the database to `/var/backups/kinga` every night and keeps 14 days. The dumps are on the same machine as the database, so copy them elsewhere before holding real customers' data.
+- `kinga-backup` dumps the database to `/var/backups/kinga` every night and keeps 14 days. Those are on the same machine as the database, so set up "Backups off the server" below before holding real customers' data.
 - `kinga-restore` restores one of those dumps (see "Restoring a backup" below).
 
 Settings are in `/etc/kinga/kinga.env`; run `sudo systemctl restart kinga` after a change. `setup.sh` creates it with a new `CRON_SECRET` and `EMAIL_LOG_ONLY=true`, which prints emails to the log. Replace that with `SMTP_URL` and `EMAIL_FROM` before anyone signs up: an alert printed to the log counts as sent, so it isn't sent again later. Logs are in `journalctl -u kinga`.
@@ -173,6 +173,54 @@ sudo -u kinga env -C /srv/kinga/current node --env-file=/etc/kinga/kinga.env --i
 The health check, `/api/health`, asks Postgres as well as the app itself: `/login` renders without a database, so a deploy with the wrong `DATABASE_URL` would otherwise be called healthy and then 500 on every request. Migrations run `tsx`, which is a dependency rather than a devDependency because releases leave devDependencies out.
 
 `.github/workflows/reminders.yml` runs the hourly job by calling `/api/cron/reminders`. In the repository's Actions settings, add a variable `APP_URL` and a secret `CRON_SECRET` with the same value as the server's. GitHub can start scheduled runs a few minutes late, which the job allows for.
+
+#### Backups off the server
+
+Once `/etc/kinga/backup.env` exists, `kinga-backup` also encrypts each dump and uploads it to Azure Blob Storage. The server signs in with its own Azure identity, so it holds no storage key, and it only has the public half of the encryption key, so it can't read what it uploaded.
+
+Make the encryption key on your own computer with [age](https://age-encryption.org). It prints the public key, which starts with `age1`. Keep the file in a password manager and in one other place, neither of them this server: without it the uploaded backups can't be read by anyone.
+
+```bash
+age-keygen -o kinga-backup.key
+```
+
+Create the storage in [Azure Cloud Shell](https://shell.azure.com) (Bash). Pick a region other than the server's, and an account name of your own (3 to 24 lowercase letters and digits, unique across Azure). `VM_GROUP` and `VM` are the server's resource group and name:
+
+```bash
+VM_GROUP=vm_group VM=vm1 REGION=southafricanorth ACCOUNT=<name>
+az group create -n kinga-backups -l $REGION
+az storage account create -n $ACCOUNT -g kinga-backups -l $REGION --sku Standard_LRS --kind StorageV2 \
+  --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false
+az storage container-rm create -n backups --storage-account $ACCOUNT -g kinga-backups
+# Deletes a backup after 14 days. A deleted or replaced one can be recovered for 7 more.
+az storage account blob-service-properties update --account-name $ACCOUNT -g kinga-backups \
+  --enable-delete-retention true --delete-retention-days 7
+az storage account management-policy create --account-name $ACCOUNT -g kinga-backups --policy '{"rules":[{"enabled":true,"name":"expire","type":"Lifecycle","definition":{"filters":{"blobTypes":["blockBlob"],"prefixMatch":["backups/"]},"actions":{"baseBlob":{"delete":{"daysAfterCreationGreaterThan":14}}}}}]}'
+SCOPE=$(az storage account show -n $ACCOUNT -g kinga-backups --query id -o tsv)/blobServices/default/containers/backups
+# The server may write here, and you may read.
+az role assignment create --role "Storage Blob Data Contributor" --scope $SCOPE --assignee-principal-type ServicePrincipal \
+  --assignee-object-id $(az vm identity assign -g $VM_GROUP -n $VM --query systemAssignedIdentity -o tsv)
+az role assignment create --role "Storage Blob Data Reader" --scope $SCOPE --assignee-principal-type User \
+  --assignee-object-id $(az ad signed-in-user show --query id -o tsv)
+```
+
+Then, on the server, write `/etc/kinga/backup.env` and run a backup. The roles can take a few minutes to work:
+
+```bash
+sudo tee /etc/kinga/backup.env <<'ENV'
+BACKUP_URL=https://<name>.blob.core.windows.net/backups
+BACKUP_KEY=age1...
+ENV
+sudo systemctl start kinga-backup && journalctl -u kinga-backup -n 5
+```
+
+If an upload fails, the dump stays on the server and `systemctl status kinga-backup` shows the failure. Nothing sends an alert, so look at the container now and then. Keep the region in `SUBPROCESSORS` in `src/lib/legal.ts`.
+
+To use one, download it from the container in the Azure portal, decrypt it on your own computer, and copy it to the server for `kinga-restore`:
+
+```bash
+age -d -i kinga-backup.key kinga-20261222T000000Z.dump.age > kinga-20261222T000000Z.dump
+```
 
 #### Restoring a backup
 
