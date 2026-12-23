@@ -176,7 +176,7 @@ The health check, `/api/health`, asks Postgres as well as the app itself: `/logi
 
 #### Backups off the server
 
-Once `/etc/kinga/backup.env` exists, `kinga-backup` also encrypts each dump and uploads it to Azure Blob Storage. The server signs in with its own Azure identity, so it holds no storage key, and it only has the public half of the encryption key, so it can't read what it uploaded.
+Once `/etc/kinga/backup.env` exists, `kinga-backup` also encrypts each dump and uploads it to Azure Blob Storage. The server signs in with its own Azure identity, so it holds no storage key, and it only has the public half of the encryption key, so it can't read what it uploaded. Its role lets it add backups but not replace, delete or download them, so someone who breaks into the server can't destroy the earlier ones.
 
 Make the encryption key on your own computer with [age](https://age-encryption.org). It prints the public key, which starts with `age1`. `-pq=false` makes the older kind of key, because Ubuntu's `age` (1.2) can't encrypt to the post-quantum ones that newer versions make by default. Keep the file in a password manager and in one other place, neither of them this server: without it the uploaded backups can't be read by anyone.
 
@@ -192,13 +192,15 @@ az group create -n kinga-backups -l $REGION
 az storage account create -n $ACCOUNT -g kinga-backups -l $REGION --sku Standard_LRS --kind StorageV2 \
   --min-tls-version TLS1_2 --allow-blob-public-access false --allow-shared-key-access false
 az storage container-rm create -n backups --storage-account $ACCOUNT -g kinga-backups
-# Deletes a backup after 14 days. A deleted or replaced one can be recovered for 7 more.
+# Deletes a backup after 14 days. A deleted one, or the whole container, can be recovered for 7 more.
 az storage account blob-service-properties update --account-name $ACCOUNT -g kinga-backups \
-  --enable-delete-retention true --delete-retention-days 7
+  --enable-delete-retention true --delete-retention-days 7 \
+  --enable-container-delete-retention true --container-delete-retention-days 7
 az storage account management-policy create --account-name $ACCOUNT -g kinga-backups --policy '{"rules":[{"enabled":true,"name":"expire","type":"Lifecycle","definition":{"filters":{"blobTypes":["blockBlob"],"prefixMatch":["backups/"]},"actions":{"baseBlob":{"delete":{"daysAfterCreationGreaterThan":14}}}}}]}'
 SCOPE=$(az storage account show -n $ACCOUNT -g kinga-backups --query id -o tsv)/blobServices/default/containers/backups
-# The server may write here, and you may read.
-az role assignment create --role "Storage Blob Data Contributor" --scope $SCOPE --assignee-principal-type ServicePrincipal \
+# The server may only add new backups, and you may read them. If the new role isn't found, wait a minute and try again.
+az role definition create --role-definition '{"Name":"Kinga Backup Uploader","Description":"Add new blobs, without replacing, deleting or reading any","Actions":[],"DataActions":["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action"],"AssignableScopes":["'$(az group show -n kinga-backups --query id -o tsv)'"]}'
+az role assignment create --role "Kinga Backup Uploader" --scope $SCOPE --assignee-principal-type ServicePrincipal \
   --assignee-object-id $(az vm identity assign -g $VM_GROUP -n $VM --query systemAssignedIdentity -o tsv)
 az role assignment create --role "Storage Blob Data Reader" --scope $SCOPE --assignee-principal-type User \
   --assignee-object-id $(az ad signed-in-user show --query id -o tsv)
@@ -220,6 +222,12 @@ To use one, download it from the container in the Azure portal, decrypt it on yo
 
 ```bash
 age -d -i kinga-backup.key kinga-20261222T000000Z.dump.age > kinga-20261222T000000Z.dump
+```
+
+To recover a deleted one, sign in as the subscription's owner, not as the server. For a deleted container, first run `az storage container-rm list --include-deleted` and `az storage container-rm restore`. For a deleted backup, give yourself "Storage Blob Data Contributor" on the container, wait a few minutes, run the command below, then remove the role again:
+
+```bash
+az storage blob undelete --auth-mode login --account-name <name> -c backups -n kinga-20261222T000000Z.dump.age
 ```
 
 #### Restoring a backup
