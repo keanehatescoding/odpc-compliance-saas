@@ -6,6 +6,8 @@
 # run kinga-deploy.
 set -euo pipefail
 cd "$(dirname "$0")"
+exec 9> /run/lock/kinga-deploy.lock
+flock -n 9 || { echo "A deploy or restore is running." >&2; exit 1; }
 
 apt-get install -y -qq --no-install-recommends postgresql nodejs apache2 curl > /dev/null
 command -v certbot > /dev/null || apt-get install -y -qq --no-install-recommends certbot > /dev/null
@@ -46,7 +48,8 @@ install -m 644 kinga.service kinga-backup.service kinga-backup.timer /etc/system
 systemctl daemon-reload
 systemctl try-restart kinga
 # kinga-restore disables it until the restore is finished or cancelled.
-[ -n "$(runuser -u postgres -- psql -qAtc "select 1 from pg_database where datname in ('kinga_loading', 'kinga_restore')")" ] || systemctl enable -q kinga
+restoring="$(pg -c "select 1 from pg_database where datname in ('kinga_loading', 'kinga_restore')")"
+[ -n "$restoring" ] || systemctl enable -q kinga
 systemctl enable -q --now kinga-backup.timer
 
 if [ -n "${1:-}" ]; then

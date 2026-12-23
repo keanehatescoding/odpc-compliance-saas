@@ -14,7 +14,17 @@ pg() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
 app() { runuser -u kinga -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
 exists() { [ "$(pg -c "select 1 from pg_database where datname = '$1'")" = 1 ]; }
 # Disabled too, so that a reboot or a deploy can't start it before finish or cancel.
-block() { systemctl disable -q kinga; systemctl stop kinga; }
+# The live database is read-only meanwhile, so a script can't save anything there
+# that finish would leave behind. The setting stays with it when it's renamed.
+block() {
+  systemctl disable -q kinga
+  systemctl stop kinga
+  pg -c "alter database kinga set default_transaction_read_only = on"
+}
+unblock() {
+  pg -c "alter database kinga reset default_transaction_read_only"
+  start
+}
 start() {
   systemctl enable -q kinga
   systemctl start kinga
@@ -22,14 +32,43 @@ start() {
     fail "The app isn't healthy. Its last log lines are in: journalctl -u kinga"
 }
 
+# Runs if load stops early.
+abandon() {
+  local prepared
+  prepared="$(pg -c "select 1 from pg_database where datname = 'kinga_restore'")" ||
+    fail "Can't reach Postgres, so the app is still off. Once Postgres is back, run: kinga-restore cancel"
+  [ -z "$prepared" ] || fail "Interrupted, but kinga_restore is ready and the app is still off. Run: kinga-restore finish (or cancel)"
+  pg -c "drop database if exists kinga_loading"
+  unblock
+  echo "Nothing was restored. The app is running on the live database." >&2
+}
+
 # What a restore can bring back or lose, one line each.
 summary() {
   app "$1" <<'SQL'
 select 'member', o.id, o.name, u.email, m.role from memberships m join users u on u.id = m.user_id join organizations o on o.id = m.org_id order by 2, 4;
 select 'account', id, email from users order by 2;
-select 'organisation', id, name, case when deleted_at is null then 'active' else 'deleted' end from organizations order by 2;
+select 'organisation', id, name, case when deleted_at is null then 'active' else 'deleted' end, 'paid until ' || paid_until from organizations order by 2;
 select 'payment', p.reference, p.org_id, p.amount, p.currency, p.status, 'receipt ' || p.receipt_number, 'refunded ' || (select sum(amount) from refunds r where r.payment_id = p.id) from payments p order by 2;
+select 'order', p.reference, s.id, s.status from service_orders s join payments p on p.id = s.payment_id order by 2;
+select 'invoice', e.invc_no, p.reference, case when e.refund_id is null then 'sale' else 'credit note' end, e.status from etims_invoices e join payments p on p.id = e.payment_id order by 2;
+select 'breach', b.id, o.name, 'notified ' || b.notified_at, 'closed ' || b.closed_at from breaches b join organizations o on o.id = b.org_id order by 2;
 SQL
+}
+
+# A checksum of every row, without what load clears.
+rows() {
+  app "$1" <<'SQL' | LC_ALL=C sort
+select format('select %L, md5((to_jsonb(t) - array[''password_hash'', ''auto_renew_interval'', ''save_card''])::text) from %I t', tablename, tablename)
+from pg_tables where schemaname = 'public'
+  and tablename not in ('sessions', 'password_reset_tokens', 'email_verification_tokens', 'invitations', 'rate_limits') \gexec
+SQL
+}
+
+# A pending payment made with save_card would turn renewal on when it's credited.
+renewals_off() {
+  app --single-transaction "$1" -c "update organizations set auto_renew_interval = null" \
+    -c "update payments set save_card = false where status = 'pending'"
 }
 
 load() {
@@ -41,14 +80,21 @@ load() {
 
   # Left by a load that was killed; one that finished is called kinga_restore.
   ! exists kinga_loading || pg -c "drop database kinga_loading"
-  trap 'pg -c "drop database if exists kinga_loading"; systemctl enable -q kinga; systemctl start kinga; echo "Nothing was restored. The app is running on the live database." >&2' EXIT
-  block
+  trap abandon EXIT
+  # Created before the app is stopped: setup.sh takes it as the sign to leave the app off.
   if [ "$from_db" = 1 ]; then
     pg -c "create database kinga_loading owner kinga template $1"
   else
     pg -c "create database kinga_loading owner kinga"
   fi
   pg -c "revoke connect on database kinga_loading from public"
+  block
+  # A script that was already connected can still write.
+  local tries=0
+  while [ "$(pg -c "select count(*) from pg_stat_activity where datname = 'kinga' and backend_type = 'client backend'")" != 0 ]; do
+    [ $((tries += 1)) -le 10 ] || fail "Something else is using the live database, such as a script or psql. Try again when it's done."
+    sleep 1
+  done
   [ "$from_db" = 1 ] || runuser -u kinga -- pg_restore --exit-on-error --single-transaction --no-owner -d kinga_loading < "$1"
   # The variable wins over the one in the file.
   runuser -u kinga -- env -C "$release" "DATABASE_URL=postgres://kinga@/kinga_loading?host=/var/run/postgresql" \
@@ -62,9 +108,8 @@ delete from password_reset_tokens;
 delete from email_verification_tokens;
 delete from invitations;
 update users set password_hash = '!';
-update organizations set auto_renew_interval = null;
-update payments set save_card = false where status = 'pending';
 SQL
+  renewals_off kinga_loading
 
   # Receipt and eTIMS invoice numbers carry on from the ones already issued.
   local seq last
@@ -76,14 +121,23 @@ SQL
     fi
   done
 
-  local old new
+  local old new old_rows new_rows
   new="$(summary kinga_loading)"
-  if old="$(summary kinga)"; then
+  new_rows="$(rows kinga_loading)"
+  if old="$(summary kinga)" && old_rows="$(rows kinga)"; then
     echo "Differences (< only in the live database, > only in the one being restored):"
     if [ "$old" = "$new" ]; then echo "none"; else diff <(echo "$old") <(echo "$new") | grep '^[<>]' || true; fi
+    echo "Rows that differ in each table (a changed row counts on both sides):"
+    if [ "$old_rows" = "$new_rows" ]; then echo "none"; else
+      LC_ALL=C comm -3 --output-delimiter='>' <(echo "$old_rows") <(echo "$new_rows") |
+        awk -F'|' '{ side = sub(/^>/, "", $1); n[$1, side]++; seen[$1] } END { for (t in seen) printf "%s: %d live, %d restored\n", t, n[t, 0], n[t, 1] }' | sort
+    fi
   else
     echo "WARNING: can't read the live database, so the differences aren't known." >&2
   fi
+
+  echo "Payments still pending in the one being restored:"
+  app kinga_loading -c "select coalesce(string_agg(reference, E'\n' order by created_at), 'none') from payments where status = 'pending'"
 
   pg -c "alter database kinga_loading rename to kinga_restore"
   trap - EXIT
@@ -102,6 +156,8 @@ case "$1:$#" in
   finish:1)
     exists kinga_restore || fail "No restore is prepared."
     old="kinga_old_$(date -u +%Y%m%d%H%M%S)"
+    # Again, in case payments or organisations were copied over from the live database.
+    renewals_off kinga_restore
     block
     pg --single-transaction -c "alter database kinga rename to $old" -c "alter database kinga_restore rename to kinga"
     echo "Restored. The database it replaced is $old. To go back to it: kinga-restore load $old"
@@ -112,7 +168,7 @@ case "$1:$#" in
     for db in kinga_loading kinga_restore; do
       ! exists "$db" || pg -c "drop database $db"
     done
-    start
+    unblock
     echo "Cancelled. The app is running on the live database."
     ;;
   *) usage ;;
