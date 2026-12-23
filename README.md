@@ -178,10 +178,10 @@ The health check, `/api/health`, asks Postgres as well as the app itself: `/logi
 
 Once `/etc/kinga/backup.env` exists, `kinga-backup` also encrypts each dump and uploads it to Azure Blob Storage. The server signs in with its own Azure identity, so it holds no storage key, and it only has the public half of the encryption key, so it can't read what it uploaded.
 
-Make the encryption key on your own computer with [age](https://age-encryption.org). It prints the public key, which starts with `age1`. Keep the file in a password manager and in one other place, neither of them this server: without it the uploaded backups can't be read by anyone.
+Make the encryption key on your own computer with [age](https://age-encryption.org). It prints the public key, which starts with `age1`. `-pq=false` makes the older kind of key, because Ubuntu's `age` (1.2) can't encrypt to the post-quantum ones that newer versions make by default. Keep the file in a password manager and in one other place, neither of them this server: without it the uploaded backups can't be read by anyone.
 
 ```bash
-age-keygen -o kinga-backup.key
+age-keygen -pq=false -o kinga-backup.key   # before age 1.3, leave out -pq=false
 ```
 
 Create the storage in [Azure Cloud Shell](https://shell.azure.com) (Bash). Pick a region other than the server's, and an account name of your own (3 to 24 lowercase letters and digits, unique across Azure). `VM_GROUP` and `VM` are the server's resource group and name:
