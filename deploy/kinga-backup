@@ -6,6 +6,9 @@ set -euo pipefail
 umask 077
 dir=/var/backups/kinga
 mkdir -p "$dir"
+# Wait for one that's already running, as two started together would share a file.
+exec 9> /run/lock/kinga-backup.lock
+flock 9
 out="$dir/kinga-$(date -u +%Y%m%dT%H%M%SZ).dump"
 trap 'rm -f "$out.tmp"' EXIT
 runuser -u kinga -- pg_dump -Fc kinga > "$out.tmp"
