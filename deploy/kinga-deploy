@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Installs a release: kinga-deploy <commit sha> < release.tar.gz
 # Migrates the database, switches to the release and restarts the app. If the
-# app then fails its health check, goes back to the previous release; migrations
-# aren't undone, so they have to work with the release before them.
+# app then fails its health check, goes back to the last release that passed;
+# migrations aren't undone, so they have to work with the release before them.
 #
 # Runs as root, but unpacks the release as the kinga-deploy user and runs it as
 # kinga. The files are root's before any of it runs, so neither the running app
@@ -18,22 +18,25 @@ flock -n 9 || { echo "Another deploy is running." >&2; exit 1; }
 
 root=/srv/kinga
 release="$root/releases/$(date -u +%Y%m%dT%H%M%SZ)-$sha"
-previous="$(readlink "$root/current" || true)"
+# "current" can be a release that was never checked, if a deploy was interrupted.
+previous="$(readlink "$root/verified" || readlink "$root/current" || true)"
 live=0
 # Remove a release that didn't go live, unless a failed rollback left it selected.
 trap '[ "$live" = 1 ] || [ "$(readlink "$root/current")" = "$release" ] || rm -rf "$release"' EXIT
 
+point() { # <link name> <release>
+  ln -sfn "$2" "$root/$1.new" && mv -T "$root/$1.new" "$root/$1"
+}
+
 switch_to() {
-  ln -sfn "$1" "$root/current.new" &&
-    mv -T "$root/current.new" "$root/current" &&
-    systemctl restart kinga
+  point current "$1" && systemctl restart kinga
 }
 
 healthy() {
   local deadline=$((SECONDS + 30)) left
   while left=$((deadline - SECONDS)); [ "$left" -gt 0 ]; do
     curl -fsS -m "$((left < 5 ? left : 5))" -o /dev/null http://127.0.0.1:3000/api/health 2> /dev/null && return 0
-    sleep 1
+    [ "$SECONDS" -ge "$deadline" ] || sleep 1
   done
   return 1
 }
@@ -41,6 +44,10 @@ healthy() {
 install -d -o kinga-deploy -g kinga-deploy "$release"
 runuser -u kinga-deploy -- tar -xz -C "$release"
 chown -R root:root "$release"
+# Making the cache writable below would follow a link out of the release.
+for dir in .next .next/cache; do
+  [ ! -L "$release/$dir" ] || { echo "The release has a symlink at $dir." >&2; exit 1; }
+done
 
 echo "Migrating the database"
 runuser -u kinga -- env -C "$release" node --env-file=/etc/kinga/kinga.env --import tsx scripts/migrate.ts
@@ -64,6 +71,7 @@ if ! { switch_to "$release" && healthy; }; then
   exit 1
 fi
 live=1
+point verified "$release"
 echo "Live: $sha"
 
 # Keep this release and the two before it.

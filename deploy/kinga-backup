@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dumps the database and keeps 14 days of dumps. They stay on this server, so
-# copy them elsewhere before relying on them. Restore one with:
-#   sudo -u kinga pg_restore --clean --if-exists --no-owner -d kinga < FILE
+# copy them elsewhere before relying on them. To restore one, see "Restoring a
+# backup" in the README.
 set -euo pipefail
 umask 077
 dir=/var/backups/kinga
