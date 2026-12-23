@@ -32,6 +32,10 @@ start() {
     fail "The app isn't healthy. Its last log lines are in: journalctl -u kinga"
 }
 
+# finish marks the database it swaps in until the app is healthy on it, so that
+# finish can carry on and cancel doesn't pass it off as the original.
+swapped() { [ "$(pg -c "select shobj_description(oid, 'pg_database') from pg_database where datname = 'kinga'")" = "restored, not started" ]; }
+
 # Runs if load stops early.
 abandon() {
   local prepared
@@ -61,13 +65,16 @@ rows() {
   app "$1" <<'SQL' | LC_ALL=C sort
 select format('select %L, md5((to_jsonb(t) - array[''password_hash'', ''auto_renew_interval'', ''save_card''])::text) from %I t', tablename, tablename)
 from pg_tables where schemaname = 'public'
-  and tablename not in ('sessions', 'password_reset_tokens', 'email_verification_tokens', 'invitations', 'rate_limits') \gexec
+  and tablename not in ('sessions', 'password_reset_tokens', 'email_verification_tokens', 'invitations', 'rate_limits', 'saved_cards') \gexec
 SQL
 }
 
-# A pending payment made with save_card would turn renewal on when it's credited.
+# Cards go too: one may have been removed since, and an owner who turns renewal on
+# again would be charged on it. A pending payment made with save_card would turn
+# renewal on when it's credited.
 renewals_off() {
   app --single-transaction "$1" -c "update organizations set auto_renew_interval = null" \
+    -c "delete from saved_cards" \
     -c "update payments set save_card = false where status = 'pending'"
 }
 
@@ -132,6 +139,8 @@ SQL
       LC_ALL=C comm -3 --output-delimiter='>' <(echo "$old_rows") <(echo "$new_rows") |
         awk -F'|' '{ side = sub(/^>/, "", $1); n[$1, side]++; seen[$1] } END { for (t in seen) printf "%s: %d live, %d restored\n", t, n[t, 0], n[t, 1] }' | sort
     fi
+    echo "Breaches in the live database that haven't been notified. No alerts go out until the app is back:"
+    app kinga -c "select coalesce(string_agg(concat_ws('|', o.name, b.title, 'discovered ' || b.discovered_at), E'\n' order by b.discovered_at), 'none') from breaches b join organizations o on o.id = b.org_id where b.notified_at is null and b.closed_at is null"
   else
     echo "WARNING: can't read the live database, so the differences aren't known." >&2
   fi
@@ -154,16 +163,26 @@ cd /
 case "$1:$#" in
   load:2) load "$source" ;;
   finish:1)
-    exists kinga_restore || fail "No restore is prepared."
+    if ! exists kinga_restore; then
+      swapped || fail "No restore is prepared."
+      start
+      pg -c "comment on database kinga is null"
+      echo "The restored database was already swapped in. The app is running on it."
+      exit
+    fi
     old="kinga_old_$(date -u +%Y%m%d%H%M%S)"
     # Again, in case payments or organisations were copied over from the live database.
     renewals_off kinga_restore
     block
-    pg --single-transaction -c "alter database kinga rename to $old" -c "alter database kinga_restore rename to kinga"
+    pg --single-transaction -c "alter database kinga rename to $old" -c "alter database kinga_restore rename to kinga" \
+      -c "comment on database kinga is 'restored, not started'"
     echo "Restored. The database it replaced is $old. To go back to it: kinga-restore load $old"
     start
+    pg -c "comment on database kinga is null"
     ;;
   cancel:1)
+    ! swapped || exists kinga_restore || exists kinga_loading ||
+      fail "The restored database is already swapped in, so it's too late to cancel. Run kinga-restore finish to start the app on it. To go back instead, load the newest of: $(pg -c "select string_agg(datname, ' ' order by datname) from pg_database where datname ~ '^kinga_old_'")"
     # Also clears up after a load that was killed.
     for db in kinga_loading kinga_restore; do
       ! exists "$db" || pg -c "drop database $db"
