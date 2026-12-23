@@ -5,7 +5,7 @@ import { z } from "zod";
  * whenever the Terms or the DPA change in substance; each account records the
  * version it agreed to at signup.
  */
-export const TERMS_VERSION = "2026-10-07";
+export const TERMS_VERSION = "2026-12-22";
 
 /** How many days ahead the Terms and DPA promise to email owners about a change (see lib/legal-notices). */
 export const LEGAL_NOTICE_DAYS = 30;
@@ -22,14 +22,14 @@ export const TAX_RECORD_YEARS = 5;
  */
 export const SUBPROCESSORS = [
   {
-    name: "Railway",
-    what: "Hosts the app and its database.",
-    where: "Outside Kenya",
+    name: "Microsoft Azure",
+    what: "Hosts the server that runs the app and its database.",
+    where: "United Arab Emirates",
   },
   {
-    name: "Our email provider",
-    what: "Delivers reminders, alerts, invitations, receipts and sign-in emails.",
-    where: "Outside Kenya",
+    name: "Resend",
+    what: "Delivers reminders, alerts, invitations, receipts and sign-in emails, and keeps a log of them.",
+    where: "Ireland (sending) and the United States (records)",
   },
   {
     name: "Paystack",

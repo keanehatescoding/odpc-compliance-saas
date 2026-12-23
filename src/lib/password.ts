@@ -20,11 +20,11 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [algo, n, r, p, saltB64, hashB64] = stored.split("$");
-  if (algo !== "scrypt" || !saltB64 || !hashB64) return false;
+  if (algo !== "scrypt" || !saltB64 || !hashB64) return rejectSlowly(password);
   const expected = Buffer.from(hashB64, "base64");
   const [N, R, P] = [n, r, p].map(Number);
   // A malformed row should fail the login, not crash it.
-  if (expected.length !== KEYLEN || ![N, R, P].every((x) => Number.isInteger(x) && x > 0)) return false;
+  if (expected.length !== KEYLEN || ![N, R, P].every((x) => Number.isInteger(x) && x > 0)) return rejectSlowly(password);
   try {
     const actual = await scryptAsync(password.normalize("NFKC"), Buffer.from(saltB64, "base64"), KEYLEN, {
       N,
@@ -36,6 +36,12 @@ export async function verifyPassword(password: string, stored: string): Promise<
   } catch {
     return false;
   }
+}
+
+/** For a hash no password matches, such as the "!" a restore sets. Takes as long as a real check, so login timing doesn't reveal that the account exists. */
+async function rejectSlowly(password: string): Promise<false> {
+  await verifyPassword(password, await getDummyHash());
+  return false;
 }
 
 /** A precomputed hash to verify against when the user doesn't exist, so login timing doesn't reveal which emails are registered. */

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Dumps the database and keeps 14 days of dumps. They stay on this server, so
+# copy them elsewhere before relying on them. To restore one, see "Restoring a
+# backup" in the README.
+set -euo pipefail
+umask 077
+dir=/var/backups/kinga
+mkdir -p "$dir"
+# Wait for one that's already running, as two started together would share a file.
+exec 9> /run/lock/kinga-backup.lock
+flock 9
+# Before the dump, which may need the space. The newest stays whatever its age, in
+# case backups keep failing. The .tmp ones are from backups that were killed.
+newest="$(find "$dir" -type f -name 'kinga-*.dump' | sort | tail -n 1)"
+find "$dir" -type f \( -name 'kinga-*.dump' -o -name 'kinga-*.dump.tmp' \) -mtime +14 ! -path "$newest" -delete
+out="$dir/kinga-$(date -u +%Y%m%dT%H%M%SZ).dump"
+trap 'rm -f "$out.tmp"' EXIT
+runuser -u kinga -- pg_dump -Fc kinga > "$out.tmp"
+pg_restore --list "$out.tmp" > /dev/null
+mv "$out.tmp" "$out"
