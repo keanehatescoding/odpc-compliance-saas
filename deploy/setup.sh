@@ -47,7 +47,7 @@ install -m 755 kinga-deploy kinga-backup kinga-restore /usr/local/sbin/
 install -m 644 kinga.service kinga-backup.service kinga-backup.timer /etc/systemd/system/
 systemctl daemon-reload
 # kinga-restore keeps the app off until the restore is finished or cancelled.
-restoring="$(pg -c "select 1 from pg_database where datname in ('kinga_loading', 'kinga_restore')")"
+restoring="$(pg -c "select 1 from pg_database where datname in ('kinga_loading', 'kinga_restore') or (datname = 'kinga' and shobj_description(oid, 'pg_database') = 'restored, not started') limit 1")"
 if [ -n "$restoring" ]; then
   echo "A restore is under way, so the app is left as it is. Run kinga-restore finish or cancel." >&2
 else

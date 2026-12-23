@@ -12,7 +12,12 @@ usage() { sed -n '2,9s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 fail() { echo "$1" >&2; exit 1; }
 pg() { runuser -u postgres -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
 app() { runuser -u kinga -- psql -v ON_ERROR_STOP=1 -qAt "$@"; }
-exists() { [ "$(pg -c "select 1 from pg_database where datname = '$1'")" = 1 ]; }
+# These stop the script if the query fails, rather than take that for a no.
+exists() {
+  local found
+  found="$(pg -c "select 1 from pg_database where datname = '$1'")" || fail "Can't reach Postgres. Run this again once it's back."
+  [ -n "$found" ]
+}
 # Disabled too, so that a reboot or a deploy can't start it before finish or cancel.
 # The live database is read-only meanwhile, so a script can't save anything there
 # that finish would leave behind. The setting stays with it when it's renamed.
@@ -34,7 +39,11 @@ start() {
 
 # finish marks the database it swaps in until the app is healthy on it, so that
 # finish can carry on and cancel doesn't pass it off as the original.
-swapped() { [ "$(pg -c "select shobj_description(oid, 'pg_database') from pg_database where datname = 'kinga'")" = "restored, not started" ]; }
+swapped() {
+  local mark
+  mark="$(pg -c "select shobj_description(oid, 'pg_database') from pg_database where datname = 'kinga'")" || fail "Can't reach Postgres. Run this again once it's back."
+  [ "$mark" = "restored, not started" ]
+}
 
 # Runs if load stops early.
 abandon() {
