@@ -493,16 +493,28 @@ export async function runBillingAlerts(
           setWhere: abandoned(billingAlertLog, claimedAt),
         })
         .returning({ id: billingAlertLog.id });
-      return claimed ? { id: claimed.id, org, card: card ?? null, kind, access, claimedAt, owed: owed !== undefined } : null;
+      return claimed ? { id: claimed.id, org, card: card ?? null, kind, endsAt: access.endsAt, renewing, claimedAt, owed: owed !== undefined } : null;
     });
     if (!claim) continue;
 
     const mine = ownClaim(billingAlertLog, eq(billingAlertLog.id, claim.id), claim.claimedAt);
+    const email = (recipients: string[], org: typeof claim.org, card: SavedCard | null) =>
+      billingEmail(recipients, org, claim.kind, claim.endsAt, org.paidUntil !== null, `${appUrl}/billing`, card);
     const delivery = await deliverClaimed(
       sendEmail,
-      billingEmail(to, claim.org, claim.kind, claim.access.endsAt, claim.org.paidUntil !== null, `${appUrl}/billing`, claim.card),
+      email(to, claim.org, claim.card),
       {
         label: "billing alert",
+        // Which email is due depends on the end date and whether it will renew. If either has
+        // changed since the claim, say because someone paid, this one no longer applies.
+        current: async () => {
+          const [org] = await db.select().from(organizations).where(eq(organizations.id, id));
+          const [card] = await db.select().from(savedCards).where(eq(savedCards.orgId, id));
+          if (!org || accessFor(org, now).endsAt.getTime() !== claim.endsAt.getTime()) return null;
+          if (willAutoRenew(org, card ?? null, claim.endsAt) !== claim.renewing) return null;
+          const owners = await ownerEmails(db, id);
+          return owners.length > 0 ? email(owners, org, card ?? null) : null;
+        },
         markSent: (recipients) =>
           db.update(billingAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: billingAlertLog.id }),
         // One already owed keeps its row, or nothing would say so once the usual 14 days are up.

@@ -633,6 +633,25 @@ describe("settling a charge after renewal has stopped", () => {
     expect(r).toMatchObject({ declined: [{ orgId, renewalOff: true }], failed: [] });
     expect(sent).toEqual([]);
   });
+
+  it("doesn't email someone who stops being an owner just before the email goes", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    const { sent, send } = inbox();
+    // Their role changes once the decline is saved, as its email is about to go.
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          const done = await target.transaction(...args);
+          await target.update(memberships).set({ role: "admin" }).where(eq(memberships.orgId, orgId));
+          return done;
+        };
+      },
+    });
+    const r = await runAutoRenewals(racing, paystack, send, { now: at(8 * DAY) });
+    expect(r).toMatchObject({ declined: [{ orgId, renewalOff: true }], failed: [] });
+    expect(sent).toEqual([]);
+  });
 });
 
 describe("billing emails with renewal on", () => {
