@@ -13,7 +13,8 @@ from="${EMAIL_FROM:-Kinga <kinga@localhost>}"
 address="${from##*<}"
 address="${address%>}"
 # The email matters more than the log, so it goes without one that can't be read.
-log="$(journalctl -q --no-pager -o short-iso --no-hostname -n 20 "_SYSTEMD_INVOCATION_ID=$run" + "INVOCATION_ID=$run")" || log=
+# Any program can log an INVOCATION_ID, so only systemd's own (_PID=1) count.
+log="$(journalctl -q --no-pager -o short-iso --no-hostname -n 20 "_SYSTEMD_INVOCATION_ID=$run" + _PID=1 "INVOCATION_ID=$run")" || log=
 [ -n "$log" ] || log="(The log couldn't be read.)"
 
 # Without a port, curl would use 25 where the app uses 587.
@@ -37,7 +38,7 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: 8bit
 
-A backup of Kinga's database failed.
+A backup of Kinga's database failed. Its systemd invocation ID is $run.
 
 What it logged:
 
