@@ -1,0 +1,22 @@
+[Unit]
+Description=Email that the Kinga backup failed
+# Enough tries for a day without a network, which may be why the backup failed.
+StartLimitIntervalSec=2d
+StartLimitBurst=150
+
+[Service]
+Type=oneshot
+User=kinga
+Group=kinga
+# To read the backup's log.
+SupplementaryGroups=systemd-journal
+EnvironmentFile=/etc/kinga/kinga.env
+ExecStart=/usr/local/sbin/kinga-backup-alert
+Restart=on-failure
+RestartSec=10min
+RestartPreventExitStatus=78
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

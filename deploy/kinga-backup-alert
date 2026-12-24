@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Emails ALERT_EMAIL (or else SELLER_EMAIL) that the last backup failed, with its
+# log. kinga-backup-alert.service runs it, with the settings in kinga.env. It
+# doesn't use the app, so it works whatever state that's in.
+set -euo pipefail
+to="${ALERT_EMAIL:-${SELLER_EMAIL:-}}"
+# 78 tells the service not to try again, as that wouldn't help.
+[ -n "${SMTP_URL:-}" ] && [ -n "$to" ] ||
+  { echo "A backup failed, but nobody was told: set SMTP_URL and ALERT_EMAIL in /etc/kinga/kinga.env." >&2; exit 78; }
+from="${EMAIL_FROM:-Kinga <kinga@localhost>}"
+address="${from##*<}"
+address="${address%>}"
+# The email matters more than these details, so it goes without any that can't be read.
+run="$(systemctl show kinga-backup -p InvocationID --value)" || run=
+started="$(systemctl show kinga-backup -p ExecMainStartTimestamp --value)" || started=
+[ -z "$run" ] || log="$(journalctl -q --no-pager -o cat -n 20 "_SYSTEMD_INVOCATION_ID=$run" + "INVOCATION_ID=$run")" || log=
+[ -n "${log:-}" ] || log="(The log couldn't be read.)"
+
+# The address of the mail server has the password in it, so it goes in through a
+# file descriptor to keep it out of the process list.
+curl -sS -m 60 -K <(printf 'url = "%s"\n' "$SMTP_URL") --ssl-reqd --crlf --mail-from "$address" --mail-rcpt "$to" -T - <<MAIL
+From: $from
+To: $to
+Subject: Kinga's backup failed on $(hostname)
+Date: $(date -R)
+Message-ID: <$(cat /proc/sys/kernel/random/uuid)@${address##*@}>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+The backup of Kinga's database that started on ${started:-an unknown date} failed.
+
+What it logged:
+
+$log
+
+If the log says the backup is only on this server, it was made but not uploaded.
+Otherwise there may be no new backup at all.
+
+Once you've fixed the cause, run a backup on the server and check that it works:
+
+sudo systemctl start kinga-backup && journalctl -u kinga-backup -n 5
+
+The next one runs by itself at 02:30, and you'll get another email if it fails.
+MAIL
+echo "Told $to that the backup failed."

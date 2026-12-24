@@ -1,7 +1,10 @@
 [Unit]
 Description=Back up the Kinga database
 After=postgresql.service
+OnFailure=kinga-backup-alert.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/kinga-backup
+# One that hangs counts as failed. The upload's retries can take an hour.
+TimeoutStartSec=2h

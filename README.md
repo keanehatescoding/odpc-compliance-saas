@@ -89,6 +89,7 @@ Open http://localhost:3000. The seed creates a school, "Sunrise Academy", whose 
 | `STAFF_EMAILS`                                                                                | no                               | Comma-separated addresses that can open the staff pages at `/staff`, once each has signed up and confirmed its address                                                                                                                                                                                                |
 | `EMAIL_LOG_ONLY`                                                                              | no                               | `true` lets a production server (say, a demo) print emails to the log instead of sending them                                                                                                                                                                                                                         |
 | `EMAIL_FROM`                                                                                  | no                               | Sender address                                                                                                                                                                                                                                                                                                        |
+| `ALERT_EMAIL`                                                                                 | no                               | Who to email when a backup on [the server](#the-server) fails. Defaults to `SELLER_EMAIL`, which the legal pages show to everyone                                                                                                                                                                                     |
 | `TRUST_IP_HEADER`                                                                             | no                               | `x-forwarded-for` (default) or `x-real-ip`. Which header rate limiting reads the client IP from                                                                                                                                                                                                                       |
 | `TRUSTED_PROXY_HOPS`                                                                          | no                               | Number of proxies that append to `X-Forwarded-For` (default 1)                                                                                                                                                                                                                                                        |
 
@@ -148,6 +149,7 @@ Kinga runs on an Ubuntu server with Postgres and Apache on the same machine. The
 - `setup.sh` prepares the server: packages, the `kinga` user, database and services, and the Apache site. Copy the folder over and run it with `sudo`. It is safe to run again after changing a file there, and restarts the app; deploys don't update them.
 - `kinga-deploy` installs a release. It migrates the database, switches over and checks `/api/health`, and if that fails, goes back to the last release that passed. Migrations aren't undone, so each one has to work with the release before it too.
 - `kinga-backup` dumps the database to `/var/backups/kinga` every night and keeps 14 days. Those are on the same machine as the database, so set up "Backups off the server" below before holding real customers' data.
+- `kinga-backup-alert` emails `ALERT_EMAIL` if a backup or its upload fails, and tries again every 10 minutes for about a day if the email can't be sent. It can't tell you about a backup that never started, for example because the server was off, so look at the newest backup now and then.
 - `kinga-restore` restores one of those dumps (see "Restoring a backup" below).
 
 Settings are in `/etc/kinga/kinga.env`; run `sudo systemctl restart kinga` after a change. `setup.sh` creates it with a new `CRON_SECRET` and `EMAIL_LOG_ONLY=true`, which prints emails to the log. Replace that with `SMTP_URL` and `EMAIL_FROM` before anyone signs up: an alert printed to the log counts as sent, so it isn't sent again later. Logs are in `journalctl -u kinga`.
@@ -216,7 +218,7 @@ ENV
 sudo systemctl start kinga-backup && journalctl -u kinga-backup -n 5
 ```
 
-If an upload fails, the dump stays on the server and `systemctl status kinga-backup` shows the failure. Nothing sends an alert, so look at the container now and then. Keep the region in `SUBPROCESSORS` in `src/lib/legal.ts`.
+If an upload fails, the dump stays on the server and `systemctl status kinga-backup` shows the failure. Keep the region in `SUBPROCESSORS` in `src/lib/legal.ts`.
 
 To use one, download it from the container in the Azure portal, decrypt it on your own computer, and copy it to the server for `kinga-restore`:
 
