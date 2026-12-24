@@ -3,7 +3,7 @@ import type { Db } from "@/db";
 import { billingAlertLog, organizations, payments, renewalAttempts, savedCards, type Organization, type SavedCard } from "@/db/schema";
 import { recordActivity } from "./activity";
 import { afterPaymentCredited } from "./after-payment";
-import { abandoned, deliverClaimed, ownClaim, rejectedRecipients } from "./alert-delivery";
+import { abandoned, deliverClaimed, ownClaim, rejectedRecipients, RELEASED } from "./alert-delivery";
 import { CURRENCY, recordPayment } from "./billing";
 import { formatDate, todayInKenya } from "./dates";
 import { formatKsh, type OrgSize } from "./dpa";
@@ -334,8 +334,9 @@ async function settleCharge(
  * A renewal charge failed: marks it so, tells the owners, and after the last
  * attempt turns automatic renewal off (the card stays saved). That last email
  * also says access has ended, so it stands in for the usual "ended" email: it
- * claims that one, and if it can't be sent, releases it, so the billing job
- * sends the "ended" email instead (see alert-delivery.ts).
+ * claims that one, and if it can't be sent, leaves the claim for the billing
+ * job, which sends the "ended" email instead, however long ago access ended.
+ * If someone pays before the email goes, it isn't sent.
  *
  * If renewal has been turned off since, or the period paid for another way,
  * it's only marked failed: nothing was charged, no other try is coming, and the
@@ -386,13 +387,20 @@ async function declineRenewal(
   if (!card || to.length === 0) return;
 
   const mine = endedId ? ownClaim(billingAlertLog, eq(billingAlertLog.id, endedId), claimedAt) : null;
-  const delivery = await deliverClaimed(sendEmail, renewalFailedEmail(to, { ...claim, card }, reason, next, `${appUrl}/billing`), {
+  const message = renewalFailedEmail(to, { ...claim, card }, reason, next, `${appUrl}/billing`);
+  const delivery = await deliverClaimed(sendEmail, message, {
     label: "renewal failure email",
+    current: async () => {
+      const [org] = await db.select().from(organizations).where(eq(organizations.id, claim.orgId));
+      if (!org || accessFor(org, now).endsAt.getTime() !== claim.endsAt.getTime()) return null;
+      // Another try is promised only while renewal is on. After the last one, it's off because we turned it off.
+      return next && !org.autoRenewInterval ? null : message;
+    },
     markSent: async (recipients) =>
       mine
         ? db.update(billingAlertLog).set({ sentAt: new Date(), recipients }).where(mine).returning({ id: billingAlertLog.id })
         : null, // nothing was claimed, so there is nothing to record
-    release: async () => mine && db.delete(billingAlertLog).where(mine),
+    release: async () => mine && db.update(billingAlertLog).set(RELEASED).where(mine),
   });
   if (delivery.error) result.failed.push({ orgId: claim.orgId, error: `The renewal failure email: ${delivery.error}` });
 }

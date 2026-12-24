@@ -5,7 +5,7 @@ import * as schema from "@/db/schema";
 import { deleteOrganization } from "@/lib/account";
 import { CLAIM_LEASE_MS } from "@/lib/alert-delivery";
 import { deauthorizeSavedCards, removeSavedCard, renewalReference, runAutoRenewals, setAutoRenew } from "@/lib/auto-renew";
-import { dueBillingAlert, recordPayment, runBillingAlerts, startCheckout } from "@/lib/billing";
+import { dueBillingAlert, PENDING_PAYMENT_KEEP_MS, prunePayments, recordPayment, runBillingAlerts, startCheckout } from "@/lib/billing";
 import type { EmailMessage, SendEmail } from "@/lib/email";
 import { createPaystack, PaystackError, type Paystack, type PaystackTransaction } from "@/lib/paystack";
 import { addPeriod, cardLabel, cardUsable, dueRenewalAttempt, TRIAL_DAYS } from "@/lib/plans";
@@ -309,7 +309,7 @@ describe("charging the saved card", () => {
     });
     expect(third.declined[0]).toMatchObject({ attempt: 3, renewalOff: true });
     expect(third.failed).toEqual([{ orgId, error: "The renewal failure email: SMTP down" }]);
-    expect((await db.select().from(billingAlertLog)).map((l) => l.kind)).not.toContain("ended");
+    expect(await db.select().from(billingAlertLog)).toContainEqual(expect.objectContaining({ kind: "ended", sentAt: null }));
 
     const { sent, send } = inbox();
     expect((await runBillingAlerts(db, send, { now: at(3 * DAY) })).sent).toEqual([{ orgId, kind: "ended", to: ["owner@sunrise.ke"] }]);
@@ -554,6 +554,84 @@ describe("settling a charge after renewal has stopped", () => {
     expect(sent.map((m) => m.subject)).toEqual(["Sunrise Academy: your Kinga subscription has ended"]);
     expect((await org()).autoRenewInterval).toBeNull();
     expect(charges).toHaveLength(1);
+  });
+
+  it("keeps a charge past the clean-up of unpaid checkouts until its outcome is known, then credits it", async () => {
+    const { paystack } = await leavePending([new Error("Paystack is down"), { status: "success", paidAt: at(-HOUR) }]);
+    const old = at(PENDING_PAYMENT_KEEP_MS + DAY);
+    // The cleanup goes by when the payment was recorded, which the claim leaves to the database's clock.
+    await db.update(payments).set({ createdAt: at(-HOUR) }).where(eq(payments.reference, reference()));
+    expect((await runAutoRenewals(db, paystack, quiet, { now: old })).failed).toEqual([{ orgId, error: "Paystack is down" }]);
+    await prunePayments(db, old);
+    expect((await charge()).status).toBe("pending");
+    const { id } = await charge();
+    const r = await runAutoRenewals(db, paystack, quiet, { now: new Date(old.getTime() + HOUR) });
+    expect(r.renewed).toContainEqual({ orgId, paymentId: id });
+    expect((await charge()).status).toBe("succeeded");
+  });
+
+  it("clears a charge that failed once it's old enough", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    const old = at(PENDING_PAYMENT_KEEP_MS + DAY);
+    await db.update(payments).set({ createdAt: at(-HOUR) }).where(eq(payments.reference, reference()));
+    await runAutoRenewals(db, paystack, quiet, { now: old });
+    await prunePayments(db, old);
+    expect(await charge()).toBeUndefined();
+  });
+
+  it("keeps trying to say access ended, however long ago, until the email goes", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    const down: SendEmail = async () => {
+      throw new Error("SMTP down");
+    };
+    const r = await runAutoRenewals(db, paystack, down, { now: at(20 * DAY) });
+    expect(r.failed).toEqual([{ orgId, error: "The renewal failure email: SMTP down" }]);
+    // The billing job fails too, and still has it to send at its next run.
+    expect((await runBillingAlerts(db, down, { now: at(20 * DAY) })).failed).toEqual([{ orgId, error: "SMTP down" }]);
+    const { sent, send } = inbox();
+    expect((await runBillingAlerts(db, send, { now: at(20 * DAY + HOUR) })).sent).toEqual([{ orgId, kind: "ended", to: ["owner@sunrise.ke"] }]);
+    expect((await runBillingAlerts(db, send, { now: at(20 * DAY + 2 * HOUR) })).sent).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends the late notice if the run died before sending it, once its claim has expired", async () => {
+    await pay();
+    await db.update(organizations).set({ autoRenewInterval: null }).where(eq(organizations.id, orgId));
+    const claimedAt = at(20 * DAY);
+    await db.insert(billingAlertLog).values({ orgId, kind: "ended", endsAt: ends, recipients: ["owner@sunrise.ke"], claimedAt, sentAt: null });
+    const { sent, send } = inbox();
+    await runBillingAlerts(db, send, { now: new Date(claimedAt.getTime() + CLAIM_LEASE_MS - 1) });
+    expect(sent).toEqual([]);
+    await runBillingAlerts(db, send, { now: new Date(claimedAt.getTime() + CLAIM_LEASE_MS + 1) });
+    expect(sent.map((m) => m.subject)).toEqual(["Sunrise Academy: your Kinga subscription has ended"]);
+  });
+
+  it("drops the late notice if someone pays before it can be sent", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    await runAutoRenewals(db, paystack, async () => Promise.reject(new Error("SMTP down")), { now: at(20 * DAY) });
+    await db.update(organizations).set({ paidUntil: at(50 * DAY) }).where(eq(organizations.id, orgId));
+    const { sent, send } = inbox();
+    await runBillingAlerts(db, send, { now: at(20 * DAY + HOUR) });
+    expect(sent).toEqual([]);
+  });
+
+  it("doesn't say access has ended if someone pays just before the email goes", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    const { sent, send } = inbox();
+    // The payment lands once the decline is saved, as its email is about to go.
+    const racing = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          const done = await target.transaction(...args);
+          await target.update(organizations).set({ paidUntil: addPeriod(ends, "month") }).where(eq(organizations.id, orgId));
+          return done;
+        };
+      },
+    });
+    const r = await runAutoRenewals(racing, paystack, send, { now: at(8 * DAY) });
+    expect(r).toMatchObject({ declined: [{ orgId, renewalOff: true }], failed: [] });
+    expect(sent).toEqual([]);
   });
 });
 

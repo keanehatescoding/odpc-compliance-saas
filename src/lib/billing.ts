@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, exists, isNull, lt, ne, notExists, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   billingAlertLog,
   etimsInvoices,
   organizations,
   payments,
+  renewalAttempts,
   savedCards,
   serviceOrders,
   users,
@@ -13,7 +14,7 @@ import {
   type Payment,
   type SavedCard,
 } from "@/db/schema";
-import { abandoned, deliverClaimed, ownClaim } from "./alert-delivery";
+import { abandoned, deliverClaimed, ownClaim, RELEASED } from "./alert-delivery";
 import { formatDate, todayInKenya } from "./dates";
 import { formatKsh, type OrgSize } from "./dpa";
 import type { SendEmail } from "./email";
@@ -358,11 +359,24 @@ export async function sendReceipt(
   }
 }
 
-/** Drops checkouts that were never paid. */
+/**
+ * Drops checkouts that were never paid. A renewal charge still pending is kept
+ * however old it is: it may have gone through, and the renewal job needs it to
+ * find out and credit it.
+ */
 export async function prunePayments(db: Db, now: Date = new Date()): Promise<void> {
   await db
     .delete(payments)
-    .where(and(ne(payments.status, "succeeded"), lt(payments.createdAt, new Date(now.getTime() - PENDING_PAYMENT_KEEP_MS))));
+    .where(
+      and(
+        ne(payments.status, "succeeded"),
+        lt(payments.createdAt, new Date(now.getTime() - PENDING_PAYMENT_KEEP_MS)),
+        or(
+          ne(payments.status, "pending"),
+          notExists(db.select({ id: renewalAttempts.id }).from(renewalAttempts).where(eq(renewalAttempts.paymentId, payments.id))),
+        ),
+      ),
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -403,7 +417,9 @@ export interface BillingAlertRunResult {
  * Emails owners when their trial or paid period is about to end or has ended.
  * Each (organisation, kind, end date) is claimed in billing_alert_log before
  * sending, so it's safe to run often, and paying (which moves the end date)
- * starts a fresh set.
+ * starts a fresh set. An "ended" email claimed but never sent is owed however
+ * long ago access ended: the renewal job claims one when it finds out late that
+ * a charge failed.
  */
 export async function runBillingAlerts(
   db: Db,
@@ -421,8 +437,23 @@ export async function runBillingAlerts(
     .select({ id: organizations.id })
     .from(organizations)
     .where(
-      sql`${endsAt} between ${new Date(now.getTime() - ENDED_NOTICE_DAYS * DAY).toISOString()}::timestamptz
-        and ${new Date(now.getTime() + ENDING_SOON_DAYS * DAY).toISOString()}::timestamptz`,
+      or(
+        sql`${endsAt} between ${new Date(now.getTime() - ENDED_NOTICE_DAYS * DAY).toISOString()}::timestamptz
+          and ${new Date(now.getTime() + ENDING_SOON_DAYS * DAY).toISOString()}::timestamptz`,
+        exists(
+          db
+            .select({ id: billingAlertLog.id })
+            .from(billingAlertLog)
+            .where(
+              and(
+                eq(billingAlertLog.orgId, organizations.id),
+                eq(billingAlertLog.kind, "ended"),
+                isNull(billingAlertLog.sentAt),
+                sql`${billingAlertLog.endsAt} = ${endsAt}`,
+              ),
+            ),
+        ),
+      ),
     );
 
   for (const { id } of candidates) {
@@ -437,7 +468,19 @@ export async function runBillingAlerts(
       if (!org) return null;
       const [card] = await tx.select().from(savedCards).where(eq(savedCards.orgId, id));
       const access = accessFor(org, now);
-      const kind = dueBillingAlert(org, now, willAutoRenew(org, card ?? null, access.endsAt));
+      const renewing = willAutoRenew(org, card ?? null, access.endsAt);
+      const [owed] = await tx
+        .select({ id: billingAlertLog.id })
+        .from(billingAlertLog)
+        .where(
+          and(
+            eq(billingAlertLog.orgId, id),
+            eq(billingAlertLog.kind, "ended"),
+            eq(billingAlertLog.endsAt, access.endsAt),
+            isNull(billingAlertLog.sentAt),
+          ),
+        );
+      const kind = dueBillingAlert(org, now, renewing) ?? (owed && access.state === "lapsed" && !renewing ? "ended" : null);
       if (!kind) return null;
       const claimedAt = clock();
       const [claimed] = await tx
@@ -450,7 +493,7 @@ export async function runBillingAlerts(
           setWhere: abandoned(billingAlertLog, claimedAt),
         })
         .returning({ id: billingAlertLog.id });
-      return claimed ? { id: claimed.id, org, card: card ?? null, kind, access, claimedAt } : null;
+      return claimed ? { id: claimed.id, org, card: card ?? null, kind, access, claimedAt, owed: owed !== undefined } : null;
     });
     if (!claim) continue;
 
@@ -462,7 +505,9 @@ export async function runBillingAlerts(
         label: "billing alert",
         markSent: (recipients) =>
           db.update(billingAlertLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: billingAlertLog.id }),
-        release: () => db.delete(billingAlertLog).where(mine),
+        // One already owed keeps its row, or nothing would say so once the usual 14 days are up.
+        release: () =>
+          claim.owed ? db.update(billingAlertLog).set(RELEASED).where(mine) : db.delete(billingAlertLog).where(mine),
       },
     );
     if (delivery.sent) result.sent.push({ orgId: id, kind: claim.kind, to: delivery.sent });
