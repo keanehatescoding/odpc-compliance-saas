@@ -468,6 +468,95 @@ describe("charging the saved card", () => {
   });
 });
 
+describe("settling a charge after renewal has stopped", () => {
+  const by = { id: "", name: "Wanjiku", email: "owner@sunrise.ke" };
+  const quiet: SendEmail = async () => {};
+  const reference = () => renewalReference(orgId, ends, 1);
+  const charge = async () => (await db.select().from(payments).where(eq(payments.reference, reference())))[0];
+
+  /** Leaves the first renewal charge pending, as Paystack reports it. */
+  async function leavePending(verifies: Parameters<typeof fakePaystack>[1]) {
+    await pay();
+    by.id = ownerId;
+    const fake = fakePaystack([{ status: "pending" }], verifies);
+    await runAutoRenewals(db, fake.paystack, quiet, { now: at(-HOUR) });
+    expect((await charge()).status).toBe("pending");
+    return fake;
+  }
+
+  it("credits it if renewal was turned off, and leaves renewal off", async () => {
+    const { paystack, charges } = await leavePending([{ status: "success", paidAt: at(-HOUR) }]);
+    await setAutoRenew(db, quiet, orgId, null, by, { now: at(-HOUR / 2) });
+    const r = await runAutoRenewals(db, paystack, quiet, { now: at(DAY) });
+    expect(r.renewed).toHaveLength(1);
+    expect((await charge()).status).toBe("succeeded");
+    expect(await org()).toMatchObject({ autoRenewInterval: null, paidUntil: addPeriod(ends, "month") });
+    expect(charges).toHaveLength(1);
+  });
+
+  it("credits it if the card was removed", async () => {
+    const { paystack, charges } = await leavePending([{ status: "success", paidAt: at(-HOUR) }]);
+    await removeSavedCard(db, null, quiet, orgId, by, { now: at(-HOUR / 2) });
+    const r = await runAutoRenewals(db, paystack, quiet, { now: at(DAY) });
+    expect(r.renewed).toHaveLength(1);
+    expect((await org()).paidUntil).toEqual(addPeriod(ends, "month"));
+    expect(charges).toHaveLength(1);
+  });
+
+  it("credits it if someone paid for the period meanwhile", async () => {
+    const { paystack, charges } = await leavePending([{ status: "success", paidAt: at(-HOUR) }]);
+    const paidUntil = addPeriod(ends, "month");
+    await db.update(organizations).set({ paidUntil }).where(eq(organizations.id, orgId));
+    const r = await runAutoRenewals(db, paystack, quiet, { now: at(DAY) });
+    expect(r.renewed).toHaveLength(1);
+    expect((await org()).paidUntil).toEqual(addPeriod(paidUntil, "month"));
+    expect(charges).toHaveLength(1);
+  });
+
+  it("marks it failed without promising another try, and leaves the billing job to say access ended", async () => {
+    const { paystack, charges } = await leavePending([{ status: "failed" }]);
+    await setAutoRenew(db, quiet, orgId, null, by, { now: at(-HOUR / 2) });
+    const { sent, send } = inbox();
+    const r = await runAutoRenewals(db, paystack, send, { now: at(DAY) });
+    expect(r).toMatchObject({ declined: [{ orgId, attempt: 1, renewalOff: false }], failed: [] });
+    expect((await charge()).status).toBe("failed");
+    expect(sent).toEqual([]);
+    expect(charges).toHaveLength(1);
+    expect((await runBillingAlerts(db, send, { now: at(DAY) })).sent).toMatchObject([{ orgId, kind: "ended" }]);
+    // Settled, so it isn't looked at again.
+    expect((await runAutoRenewals(db, paystack, send, { now: at(DAY + HOUR) })).checked).toBe(0);
+  });
+
+  it("marks it failed without an email if someone paid for the period meanwhile, keeping renewal on", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    await db.update(organizations).set({ paidUntil: addPeriod(ends, "month") }).where(eq(organizations.id, orgId));
+    const { sent, send } = inbox();
+    await runAutoRenewals(db, paystack, send, { now: at(DAY) });
+    expect((await charge()).status).toBe("failed");
+    expect(sent).toEqual([]);
+    expect((await org()).autoRenewInterval).toBe("month");
+  });
+
+  it("forgets it if Paystack never saw it, without charging again", async () => {
+    const { paystack, charges } = await leavePending([new PaystackError("not found", 404, "Transaction reference not found")]);
+    await removeSavedCard(db, null, quiet, orgId, by, { now: at(-HOUR / 2) });
+    const r = await runAutoRenewals(db, paystack, quiet, { now: at(DAY) });
+    expect(r).toMatchObject({ checked: 1, pending: [], failed: [] });
+    expect(await charge()).toBeUndefined();
+    expect(charges).toHaveLength(1);
+  });
+
+  it("turns renewal off and says so if it fails once it's too late to try again", async () => {
+    const { paystack, charges } = await leavePending([{ status: "failed" }]);
+    const { sent, send } = inbox();
+    const r = await runAutoRenewals(db, paystack, send, { now: at(8 * DAY) });
+    expect(r.declined).toMatchObject([{ attempt: 1, renewalOff: true }]);
+    expect(sent.map((m) => m.subject)).toEqual(["Sunrise Academy: your Kinga subscription has ended"]);
+    expect((await org()).autoRenewInterval).toBeNull();
+    expect(charges).toHaveLength(1);
+  });
+});
+
 describe("billing emails with renewal on", () => {
   it("announces the charge instead of asking for payment", async () => {
     await pay();
