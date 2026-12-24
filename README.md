@@ -224,6 +224,14 @@ To use one, download it from the container in the Azure portal, decrypt it on yo
 age -d -i kinga-backup.key kinga-20261222T000000Z.dump.age > kinga-20261222T000000Z.dump
 ```
 
+If someone may have broken into the server, they could have uploaded false backups, and loading one runs whatever SQL is in it. Set up a new server, and only use a backup Azure received before the break-in. Go by the time Azure recorded, which the server can't change, and not by the time in the file name:
+
+```bash
+az storage blob list --auth-mode login --account-name <name> -c backups --query "sort_by([].{created:properties.creationTime, name:name}, &created)" -o table
+```
+
+If you can't tell when the break-in happened, use the oldest one. Backups go after 14 days, so download the ones you may need straight away.
+
 To recover a deleted backup or container, sign in as the subscription's owner, not as the server. Give yourself access to the storage account and wait a few minutes for it to work:
 
 ```bash
