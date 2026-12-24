@@ -218,7 +218,7 @@ ENV
 sudo systemctl start kinga-backup && journalctl -u kinga-backup -n 5
 ```
 
-If an upload fails, the dump stays on the server and `systemctl status kinga-backup` shows the failure. Keep the region in `SUBPROCESSORS` in `src/lib/legal.ts`.
+If an upload fails, the dump stays on the server and `systemctl status kinga-backup` shows the failure. The alert email can fail too, and nothing is uploaded or reported if `backup.env` is missing, so check now and then that the container has last night's backup. Keep the region in `SUBPROCESSORS` in `src/lib/legal.ts`.
 
 To use one, download it from the container in the Azure portal, decrypt it on your own computer, and copy it to the server for `kinga-restore`:
 
