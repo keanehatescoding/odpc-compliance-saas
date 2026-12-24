@@ -387,14 +387,16 @@ async function declineRenewal(
   if (!card || to.length === 0) return;
 
   const mine = endedId ? ownClaim(billingAlertLog, eq(billingAlertLog.id, endedId), claimedAt) : null;
-  const message = renewalFailedEmail(to, { ...claim, card }, reason, next, `${appUrl}/billing`);
-  const delivery = await deliverClaimed(sendEmail, message, {
+  const email = (recipients: string[]) => renewalFailedEmail(recipients, { ...claim, card }, reason, next, `${appUrl}/billing`);
+  const delivery = await deliverClaimed(sendEmail, email(to), {
     label: "renewal failure email",
     current: async () => {
       const [org] = await db.select().from(organizations).where(eq(organizations.id, claim.orgId));
       if (!org || accessFor(org, now).endsAt.getTime() !== claim.endsAt.getTime()) return null;
       // Another try is promised only while renewal is on. After the last one, it's off because we turned it off.
-      return next && !org.autoRenewInterval ? null : message;
+      if (next && !org.autoRenewInterval) return null;
+      const owners = await ownerEmails(db, claim.orgId);
+      return owners.length > 0 ? email(owners) : null;
     },
     markSent: async (recipients) =>
       mine
