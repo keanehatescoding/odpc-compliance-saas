@@ -224,10 +224,32 @@ To use one, download it from the container in the Azure portal, decrypt it on yo
 age -d -i kinga-backup.key kinga-20261222T000000Z.dump.age > kinga-20261222T000000Z.dump
 ```
 
-To recover a deleted one, sign in as the subscription's owner, not as the server. For a deleted container, first run `az storage container-rm list --include-deleted` and `az storage container-rm restore`. For a deleted backup, give yourself "Storage Blob Data Contributor" on the container, wait a few minutes, run the command below, then remove the role again:
+To recover a deleted backup or container, sign in as the subscription's owner, not as the server. Give yourself access to the storage account and wait a few minutes for it to work:
 
 ```bash
-az storage blob undelete --auth-mode login --account-name <name> -c backups -n kinga-20261222T000000Z.dump.age
+ACCOUNT=<name>
+SCOPE=$(az storage account show -n $ACCOUNT -g kinga-backups --query id -o tsv)
+ME=$(az ad signed-in-user show --query id -o tsv)
+az role assignment create --role "Storage Blob Data Contributor" --scope $SCOPE --assignee-principal-type User --assignee-object-id $ME
+```
+
+If the container was deleted, restore it first. This brings back the backups in it, and the server can still add to it:
+
+```bash
+VERSION=$(az storage container list --include-deleted --auth-mode login --account-name $ACCOUNT --query "[?name=='backups' && deleted].version | [0]" -o tsv)
+az storage container restore -n backups --deleted-version $VERSION --auth-mode login --account-name $ACCOUNT
+```
+
+If a backup was deleted:
+
+```bash
+az storage blob undelete --auth-mode login --account-name $ACCOUNT -c backups -n kinga-20261222T000000Z.dump.age
+```
+
+Then take the access away again:
+
+```bash
+az role assignment delete --role "Storage Blob Data Contributor" --scope $SCOPE --assignee $ME
 ```
 
 #### Restoring a backup
