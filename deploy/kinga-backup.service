@@ -5,3 +5,7 @@ After=postgresql.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/kinga-backup
+# Not OnFailure=, which can't say which run failed.
+ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || systemctl start --no-block "kinga-backup-alert@$$INVOCATION_ID"'
+# One that hangs counts as failed. The upload's retries can take an hour.
+TimeoutStartSec=2h
