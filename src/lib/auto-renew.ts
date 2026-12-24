@@ -307,9 +307,12 @@ async function settleCharge(
 ): Promise<void> {
   if (txn.status === "success" && !paused) {
     // Credit as of when it was paid, so a charge made before the period ended
-    // but confirmed after still runs on from the end, without a gap.
-    const paidAt = txn.paidAt && txn.paidAt < now ? txn.paidAt : now;
-    const recorded = await recordPayment(db, txn, paidAt);
+    // but confirmed after still runs on from the end, without a gap. Found out
+    // later than renewals are tried, that could use up most of the period, or all
+    // of it, while access was off, so credit it from now, as a late webhook does.
+    const late = now.getTime() - claim.endsAt.getTime() > RENEWAL_GIVE_UP_MS;
+    const creditFrom = !late && txn.paidAt && txn.paidAt < now ? txn.paidAt : now;
+    const recorded = await recordPayment(db, txn, creditFrom);
     if (recorded.result === "credited") {
       await afterPaymentCredited(db, sendEmail, recorded);
       result.renewed.push({ orgId: claim.orgId, paymentId: recorded.paymentId });

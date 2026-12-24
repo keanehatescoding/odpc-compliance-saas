@@ -494,6 +494,17 @@ describe("settling a charge after renewal has stopped", () => {
     expect(charges).toHaveLength(1);
   });
 
+  it.each([
+    ["from the end of the period if it's settled while renewals are still tried", 3 * DAY, ends],
+    ["from when it's settled if that's much later, so the time paid for isn't already gone", 37 * DAY, at(37 * DAY)],
+  ])("credits it %s", async (_, settledAt, from) => {
+    const { paystack } = await leavePending([{ status: "success", paidAt: at(-HOUR) }]);
+    await setAutoRenew(db, quiet, orgId, null, by, { now: at(-HOUR / 2) });
+    await runAutoRenewals(db, paystack, quiet, { now: at(settledAt) });
+    expect(await charge()).toMatchObject({ status: "succeeded", paidAt: at(-HOUR), periodStart: from });
+    expect((await org()).paidUntil).toEqual(addPeriod(from, "month"));
+  });
+
   it("credits it if the card was removed", async () => {
     const { paystack, charges } = await leavePending([{ status: "success", paidAt: at(-HOUR) }]);
     await removeSavedCard(db, null, quiet, orgId, by, { now: at(-HOUR / 2) });
