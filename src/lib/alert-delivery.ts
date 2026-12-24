@@ -42,6 +42,12 @@ export function ownClaim(t: ClaimColumns, row: SQL, now: Date): SQL {
   return and(row, isNull(t.sentAt), eq(t.claimedAt, now))!;
 }
 
+/**
+ * What releasing a claim sets when its row has to outlive the failed send, as
+ * the only record that the email is owed: unsent, and free to be taken over at once.
+ */
+export const RELEASED = { claimedAt: new Date(0) } as const;
+
 /** Which of the recipients the mail server turned away, as reported by the sender. */
 export function rejectedRecipients(to: string[], rejected: readonly string[] = []): string[] {
   const turnedAway = new Set(rejected.map((a) => a.trim().toLowerCase()));
