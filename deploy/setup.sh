@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 exec 9> /run/lock/kinga-deploy.lock
 flock -n 9 || { echo "A deploy or restore is running." >&2; exit 1; }
 
-apt-get install -y -qq --no-install-recommends postgresql nodejs apache2 curl > /dev/null
+apt-get install -y -qq --no-install-recommends postgresql nodejs apache2 curl age > /dev/null
 command -v certbot > /dev/null || apt-get install -y -qq --no-install-recommends certbot > /dev/null
 # Older Ubuntu releases package a Node that's too old (see "engines" in package.json).
 # The path is the one kinga.service runs.

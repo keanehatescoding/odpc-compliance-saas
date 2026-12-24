@@ -5,7 +5,7 @@ import { z } from "zod";
  * whenever the Terms or the DPA change in substance; each account records the
  * version it agreed to at signup.
  */
-export const TERMS_VERSION = "2026-12-22";
+export const TERMS_VERSION = "2026-12-23";
 
 /** How many days ahead the Terms and DPA promise to email owners about a change (see lib/legal-notices). */
 export const LEGAL_NOTICE_DAYS = 30;
@@ -23,8 +23,8 @@ export const TAX_RECORD_YEARS = 5;
 export const SUBPROCESSORS = [
   {
     name: "Microsoft Azure",
-    what: "Hosts the server that runs the app and its database.",
-    where: "United Arab Emirates",
+    what: "Hosts the server that runs the app and its database, and keeps encrypted backups of the database.",
+    where: "United Arab Emirates (server) and Italy (backups)",
   },
   {
     name: "Resend",
