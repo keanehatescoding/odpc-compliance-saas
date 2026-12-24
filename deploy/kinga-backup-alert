@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Emails ALERT_EMAIL (or else SELLER_EMAIL) that the last backup failed, with its
-# log. kinga-backup-alert.service runs it, with the settings in kinga.env. It
-# doesn't use the app, so it works whatever state that's in.
+# Emails ALERT_EMAIL (or else SELLER_EMAIL) that a backup failed, with its log.
+# kinga-backup-alert@.service runs it with the settings in kinga.env and the
+# failed run's systemd invocation ID, so that a late email is still about that
+# run. It doesn't use the app, so it works whatever state that's in.
 set -euo pipefail
+run="${1:?Usage: kinga-backup-alert INVOCATION_ID}"
 to="${ALERT_EMAIL:-${SELLER_EMAIL:-}}"
 # 78 tells the service not to try again, as that wouldn't help.
 [ -n "${SMTP_URL:-}" ] && [ -n "$to" ] ||
@@ -10,15 +12,22 @@ to="${ALERT_EMAIL:-${SELLER_EMAIL:-}}"
 from="${EMAIL_FROM:-Kinga <kinga@localhost>}"
 address="${from##*<}"
 address="${address%>}"
-# The email matters more than these details, so it goes without any that can't be read.
-run="$(systemctl show kinga-backup -p InvocationID --value)" || run=
-started="$(systemctl show kinga-backup -p ExecMainStartTimestamp --value)" || started=
-[ -z "$run" ] || log="$(journalctl -q --no-pager -o cat -n 20 "_SYSTEMD_INVOCATION_ID=$run" + "INVOCATION_ID=$run")" || log=
-[ -n "${log:-}" ] || log="(The log couldn't be read.)"
+# The email matters more than the log, so it goes without one that can't be read.
+log="$(journalctl -q --no-pager -o short-iso --no-hostname -n 20 "_SYSTEMD_INVOCATION_ID=$run" + "INVOCATION_ID=$run")" || log=
+[ -n "$log" ] || log="(The log couldn't be read.)"
+
+# Without a port, curl would use 25 where the app uses 587.
+url="$SMTP_URL"
+if [[ "$url" =~ ^(smtp://(.*@)?[^:/?@]+)([/?].*)?$ ]]; then
+  url="${BASH_REMATCH[1]}:587${BASH_REMATCH[3]:-}"
+fi
+# curl's config needs these escaped.
+url="${url//\\/\\\\}"
+url="${url//\"/\\\"}"
 
 # The address of the mail server has the password in it, so it goes in through a
 # file descriptor to keep it out of the process list.
-curl -sS -m 60 -K <(printf 'url = "%s"\n' "$SMTP_URL") --ssl-reqd --crlf --mail-from "$address" --mail-rcpt "$to" -T - <<MAIL
+curl -sS -m 60 -K <(printf 'url = "%s"\n' "$url") --ssl-reqd --crlf --mail-from "$address" --mail-rcpt "$to" -T - <<MAIL
 From: $from
 To: $to
 Subject: Kinga's backup failed on $(hostname)
@@ -28,7 +37,7 @@ MIME-Version: 1.0
 Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: 8bit
 
-The backup of Kinga's database that started on ${started:-an unknown date} failed.
+A backup of Kinga's database failed.
 
 What it logged:
 

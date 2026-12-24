@@ -44,7 +44,7 @@ ENV
 fi
 
 install -m 755 kinga-deploy kinga-backup kinga-backup-alert kinga-restore /usr/local/sbin/
-install -m 644 kinga.service kinga-backup.service kinga-backup.timer kinga-backup-alert.service /etc/systemd/system/
+install -m 644 kinga.service kinga-backup.service kinga-backup.timer kinga-backup-alert@.service /etc/systemd/system/
 systemctl daemon-reload
 # kinga-restore keeps the app off until the restore is finished or cancelled. Its
 # signs are a prepared copy, the mark finish leaves, and a read-only live database.
