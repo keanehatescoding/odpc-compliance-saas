@@ -337,8 +337,9 @@ async function settleCharge(
  * A renewal charge failed: marks it so, tells the owners, and after the last
  * attempt turns automatic renewal off (the card stays saved). That last email
  * also says access has ended, so it stands in for the usual "ended" email: it
- * claims that one, and if it can't be sent, leaves the claim for the billing
- * job, which sends the "ended" email instead, however long ago access ended.
+ * claims that one, and if it can't be sent, or no owner has a confirmed
+ * address yet, leaves the claim for the billing job, which sends the "ended"
+ * email instead, however long ago access ended.
  * If someone pays before the email goes, it isn't sent.
  *
  * If renewal has been turned off since, or the period paid for another way,
@@ -370,19 +371,19 @@ async function declineRenewal(
     if (!renewing || !saved) return { card: null, endedId: null };
     if (!next) {
       await tx.update(organizations).set({ autoRenewInterval: null }).where(eq(organizations.id, claim.orgId));
-      if (to.length > 0) {
-        const [ended] = await tx
-          .insert(billingAlertLog)
-          .values({ orgId: claim.orgId, kind: "ended", endsAt: claim.endsAt, recipients: to, claimedAt, sentAt: null })
-          // A claim left by a billing run that died before sending is taken over, as that job would.
-          .onConflictDoUpdate({
-            target: [billingAlertLog.orgId, billingAlertLog.kind, billingAlertLog.endsAt],
-            set: { recipients: to, claimedAt },
-            setWhere: abandoned(billingAlertLog, claimedAt),
-          })
-          .returning({ id: billingAlertLog.id });
-        return { card: saved, endedId: ended?.id ?? null };
-      }
+      // With no confirmed owner to tell yet, the claim is left for the billing job to send once there is one.
+      const ours = { recipients: to, claimedAt, ...(to.length === 0 && RELEASED) };
+      const [ended] = await tx
+        .insert(billingAlertLog)
+        .values({ orgId: claim.orgId, kind: "ended", endsAt: claim.endsAt, sentAt: null, ...ours })
+        // A claim left by a billing run that died before sending is taken over, as that job would.
+        .onConflictDoUpdate({
+          target: [billingAlertLog.orgId, billingAlertLog.kind, billingAlertLog.endsAt],
+          set: ours,
+          setWhere: abandoned(billingAlertLog, claimedAt),
+        })
+        .returning({ id: billingAlertLog.id });
+      return { card: saved, endedId: ended?.id ?? null };
     }
     return { card: saved, endedId: null };
   });

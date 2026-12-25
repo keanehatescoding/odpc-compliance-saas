@@ -605,6 +605,20 @@ describe("settling a charge after renewal has stopped", () => {
     expect(sent).toHaveLength(1);
   });
 
+  it("sends the late notice once an owner confirms their address, if none had when the charge failed", async () => {
+    const { paystack } = await leavePending([{ status: "failed" }]);
+    const confirm = (emailVerifiedAt: Date | null) => db.update(users).set({ emailVerifiedAt }).where(eq(users.id, ownerId));
+    await confirm(null);
+    const { sent, send } = inbox();
+    await runAutoRenewals(db, paystack, send, { now: at(20 * DAY) });
+    await runBillingAlerts(db, send, { now: at(20 * DAY) });
+    expect(sent).toEqual([]);
+    await confirm(at(20 * DAY));
+    await runBillingAlerts(db, send, { now: at(20 * DAY + HOUR) });
+    await runBillingAlerts(db, send, { now: at(20 * DAY + 2 * HOUR) });
+    expect(sent.map((m) => m.subject)).toEqual(["Sunrise Academy: your Kinga subscription has ended"]);
+  });
+
   it("sends the late notice if the run died before sending it, once its claim has expired", async () => {
     await pay();
     await db.update(organizations).set({ autoRenewInterval: null }).where(eq(organizations.id, orgId));
