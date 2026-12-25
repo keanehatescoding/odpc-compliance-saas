@@ -1,9 +1,9 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, exists, or, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { billingAlertLog, organizations, payments, renewalAttempts, savedCards, type Organization, type SavedCard } from "@/db/schema";
 import { recordActivity } from "./activity";
 import { afterPaymentCredited } from "./after-payment";
-import { abandoned, deliverClaimed, ownClaim, rejectedRecipients } from "./alert-delivery";
+import { abandoned, deliverClaimed, ownClaim, rejectedRecipients, RELEASED } from "./alert-delivery";
 import { CURRENCY, recordPayment } from "./billing";
 import { formatDate, todayInKenya } from "./dates";
 import { formatKsh, type OrgSize } from "./dpa";
@@ -45,6 +45,7 @@ export function renewalReference(orgId: string, endsAt: Date, attempt: number): 
 export interface RenewalRunResult {
   checked: number;
   renewed: { orgId: string; paymentId: string }[];
+  /** `renewalOff`: this was the last attempt, so renewal was turned off. */
   declined: { orgId: string; attempt: number; reason: string; renewalOff: boolean }[];
   /** Charges whose outcome isn't known yet; the webhook or the next run settles them. */
   pending: { orgId: string; reference: string }[];
@@ -65,13 +66,18 @@ interface Claimed {
   card: SavedCard;
 }
 
+/** A charge already made. The card may have been removed since. */
+type Charged = Omit<Claimed, "card">;
+
 /**
  * Charges saved cards for organisations whose access is about to end, or has
  * just ended, and that have automatic renewal on. Each attempt is claimed in
  * renewal_attempts first, with its pending payment, so it's safe to run often
  * and from more than one place. A charge that goes through is credited as any
  * payment is; one that's declined emails the owners, and after the last
- * attempt turns renewal off.
+ * attempt turns renewal off. A charge still pending is settled whatever has
+ * happened since (renewal turned off, the card removed, the period paid for),
+ * as the customer may have been charged and its webhook lost.
  */
 export async function runAutoRenewals(
   db: Db,
@@ -87,11 +93,21 @@ export async function runAutoRenewals(
   const candidates = await db
     .select({ id: organizations.id })
     .from(organizations)
-    .innerJoin(savedCards, eq(savedCards.orgId, organizations.id))
+    .leftJoin(savedCards, eq(savedCards.orgId, organizations.id))
     .where(
-      sql`${organizations.autoRenewInterval} is not null and ${endsAt} between
-        ${new Date(now.getTime() - RENEWAL_GIVE_UP_MS).toISOString()}::timestamptz
-        and ${new Date(now.getTime() + DAY).toISOString()}::timestamptz`,
+      or(
+        sql`${savedCards.id} is not null and ${organizations.autoRenewInterval} is not null and ${endsAt} between
+          ${new Date(now.getTime() - RENEWAL_GIVE_UP_MS).toISOString()}::timestamptz
+          and ${new Date(now.getTime() + DAY).toISOString()}::timestamptz`,
+        // Only to settle the charge: claimRenewal checks again whether a new one is due.
+        exists(
+          db
+            .select({ id: renewalAttempts.id })
+            .from(renewalAttempts)
+            .innerJoin(payments, eq(payments.id, renewalAttempts.paymentId))
+            .where(and(eq(renewalAttempts.orgId, organizations.id), eq(payments.status, "pending"))),
+        ),
+      ),
     );
 
   for (const { id } of candidates) {
@@ -110,7 +126,7 @@ export async function runAutoRenewals(
         // A bad key (401, 403) or rate limiting (429) says nothing about the card. Those
         // are errors in the job: the payment stays pending, and the next run looks it up.
         if (err instanceof PaystackError && err.status >= 400 && err.status < 500 && ![401, 403, 429].includes(err.status)) {
-          await declineRenewal(db, sendEmail, claim, err.reason ?? "Paystack refused the charge", appUrl, result);
+          await declineRenewal(db, sendEmail, claim, err.reason ?? "Paystack refused the charge", now, appUrl, result);
           continue;
         }
         // It may or may not have gone through. The payment stays pending: the
@@ -181,10 +197,9 @@ async function claimDetails(
   db: Db,
   attempt: typeof renewalAttempts.$inferSelect,
   payment: typeof payments.$inferSelect,
-): Promise<Claimed | null> {
+): Promise<Charged | null> {
   const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, attempt.orgId));
-  const card = await savedCardFor(db, attempt.orgId);
-  if (!org || !card) return null;
+  if (!org) return null;
   return {
     orgId: attempt.orgId,
     orgName: org.name,
@@ -195,7 +210,6 @@ async function claimDetails(
     reference: payment.reference,
     amount: payment.amount,
     interval: payment.interval as BillingInterval,
-    card,
   };
 }
 
@@ -283,7 +297,7 @@ async function chargeClaimed(db: Db, paystack: Paystack, claim: Claimed) {
 async function settleCharge(
   db: Db,
   sendEmail: SendEmail,
-  claim: Claimed,
+  claim: Charged,
   txn: PaystackTransaction,
   paused: boolean,
   gatewayResponse: string | null,
@@ -293,9 +307,12 @@ async function settleCharge(
 ): Promise<void> {
   if (txn.status === "success" && !paused) {
     // Credit as of when it was paid, so a charge made before the period ended
-    // but confirmed after still runs on from the end, without a gap.
-    const paidAt = txn.paidAt && txn.paidAt < now ? txn.paidAt : now;
-    const recorded = await recordPayment(db, txn, paidAt);
+    // but confirmed after still runs on from the end, without a gap. Found out
+    // later than renewals are tried, that could use up most of the period, or all
+    // of it, while access was off, so credit it from now, as a late webhook does.
+    const late = now.getTime() - claim.endsAt.getTime() > RENEWAL_GIVE_UP_MS;
+    const creditFrom = !late && txn.paidAt && txn.paidAt < now ? txn.paidAt : now;
+    const recorded = await recordPayment(db, txn, creditFrom);
     if (recorded.result === "credited") {
       await afterPaymentCredited(db, sendEmail, recorded);
       result.renewed.push({ orgId: claim.orgId, paymentId: recorded.paymentId });
@@ -313,68 +330,83 @@ async function settleCharge(
   const reason = paused
     ? "your bank asked for the charge to be approved, which can't be done for an automatic payment"
     : (gatewayResponse ?? "the charge was declined");
-  await declineRenewal(db, sendEmail, claim, reason, appUrl, result);
+  await declineRenewal(db, sendEmail, claim, reason, now, appUrl, result);
 }
 
 /**
  * A renewal charge failed: marks it so, tells the owners, and after the last
  * attempt turns automatic renewal off (the card stays saved). That last email
  * also says access has ended, so it stands in for the usual "ended" email: it
- * claims that one, and if it can't be sent, releases it, so the billing job
- * sends the "ended" email instead (see alert-delivery.ts).
+ * claims that one, and if it can't be sent, or no owner has a confirmed
+ * address yet, leaves the claim for the billing job, which sends the "ended"
+ * email instead, however long ago access ended.
+ * If someone pays before the email goes, it isn't sent.
+ *
+ * If renewal has been turned off since, or the period paid for another way,
+ * it's only marked failed: nothing was charged, no other try is coming, and the
+ * billing job sends any "ended" email.
  */
 async function declineRenewal(
   db: Db,
   sendEmail: SendEmail,
-  claim: Claimed,
+  claim: Charged,
   reason: string,
+  now: Date,
   appUrl: string,
   result: RenewalRunResult,
 ): Promise<void> {
-  const next = nextRenewalAttemptAt(claim.endsAt, claim.attempt);
+  // Once it's too late to charge for the period, no attempt is left either.
+  const tooLate = now.getTime() - claim.endsAt.getTime() > RENEWAL_GIVE_UP_MS;
+  const next = tooLate ? null : nextRenewalAttemptAt(claim.endsAt, claim.attempt);
   const to = await ownerEmails(db, claim.orgId);
   const claimedAt = new Date();
-  const endedId = await db.transaction(async (tx) => {
+  const { card, endedId } = await db.transaction(async (tx) => {
+    // The organisation first, then the payment, as crediting one does.
+    const [org] = await tx.select().from(organizations).where(eq(organizations.id, claim.orgId)).for("update");
+    const [saved] = await tx.select().from(savedCards).where(eq(savedCards.orgId, claim.orgId));
     await tx.update(payments).set({ status: "failed" }).where(and(eq(payments.id, claim.paymentId), eq(payments.status, "pending")));
     await tx.update(renewalAttempts).set({ error: reason }).where(eq(renewalAttempts.id, claim.attemptId));
+    // Only if renewal is still on for the same period: a payment or a change since then wins.
+    const renewing = org?.autoRenewInterval && accessFor(org, now).endsAt.getTime() === claim.endsAt.getTime();
+    if (!renewing || !saved) return { card: null, endedId: null };
     if (!next) {
-      // Only if renewal is still on for the same period: a payment or a change since then wins.
-      await tx
-        .update(organizations)
-        .set({ autoRenewInterval: null })
-        .where(
-          and(
-            eq(organizations.id, claim.orgId),
-            sql`greatest(${organizations.trialEndsAt}, coalesce(${organizations.paidUntil}, ${organizations.trialEndsAt})) = ${claim.endsAt.toISOString()}::timestamptz`,
-          ),
-        );
-      if (to.length > 0) {
-        const [ended] = await tx
-          .insert(billingAlertLog)
-          .values({ orgId: claim.orgId, kind: "ended", endsAt: claim.endsAt, recipients: to, claimedAt, sentAt: null })
-          // A claim left by a billing run that died before sending is taken over, as that job would.
-          .onConflictDoUpdate({
-            target: [billingAlertLog.orgId, billingAlertLog.kind, billingAlertLog.endsAt],
-            set: { recipients: to, claimedAt },
-            setWhere: abandoned(billingAlertLog, claimedAt),
-          })
-          .returning({ id: billingAlertLog.id });
-        return ended?.id ?? null;
-      }
+      await tx.update(organizations).set({ autoRenewInterval: null }).where(eq(organizations.id, claim.orgId));
+      // With no confirmed owner to tell yet, the claim is left for the billing job to send once there is one.
+      const ours = { recipients: to, claimedAt, ...(to.length === 0 && RELEASED) };
+      const [ended] = await tx
+        .insert(billingAlertLog)
+        .values({ orgId: claim.orgId, kind: "ended", endsAt: claim.endsAt, sentAt: null, ...ours })
+        // A claim left by a billing run that died before sending is taken over, as that job would.
+        .onConflictDoUpdate({
+          target: [billingAlertLog.orgId, billingAlertLog.kind, billingAlertLog.endsAt],
+          set: ours,
+          setWhere: abandoned(billingAlertLog, claimedAt),
+        })
+        .returning({ id: billingAlertLog.id });
+      return { card: saved, endedId: ended?.id ?? null };
     }
-    return null;
+    return { card: saved, endedId: null };
   });
-  result.declined.push({ orgId: claim.orgId, attempt: claim.attempt, reason, renewalOff: !next });
-  if (to.length === 0) return;
+  result.declined.push({ orgId: claim.orgId, attempt: claim.attempt, reason, renewalOff: card !== null && !next });
+  if (!card || to.length === 0) return;
 
   const mine = endedId ? ownClaim(billingAlertLog, eq(billingAlertLog.id, endedId), claimedAt) : null;
-  const delivery = await deliverClaimed(sendEmail, renewalFailedEmail(to, claim, reason, next, `${appUrl}/billing`), {
+  const email = (recipients: string[]) => renewalFailedEmail(recipients, { ...claim, card }, reason, next, `${appUrl}/billing`);
+  const delivery = await deliverClaimed(sendEmail, email(to), {
     label: "renewal failure email",
+    current: async () => {
+      const [org] = await db.select().from(organizations).where(eq(organizations.id, claim.orgId));
+      if (!org || accessFor(org, now).endsAt.getTime() !== claim.endsAt.getTime()) return null;
+      // Another try is promised only while renewal is on. After the last one, it's off because we turned it off.
+      if (next && !org.autoRenewInterval) return null;
+      const owners = await ownerEmails(db, claim.orgId);
+      return owners.length > 0 ? email(owners) : null;
+    },
     markSent: async (recipients) =>
       mine
         ? db.update(billingAlertLog).set({ sentAt: new Date(), recipients }).where(mine).returning({ id: billingAlertLog.id })
         : null, // nothing was claimed, so there is nothing to record
-    release: async () => mine && db.delete(billingAlertLog).where(mine),
+    release: async () => mine && db.update(billingAlertLog).set(RELEASED).where(mine),
   });
   if (delivery.error) result.failed.push({ orgId: claim.orgId, error: `The renewal failure email: ${delivery.error}` });
 }
