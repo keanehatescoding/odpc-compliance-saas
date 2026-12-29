@@ -1,6 +1,8 @@
-# Runs the reminder, breach-alert, request-deadline and billing-email job every
-# hour by calling the app's cron endpoint. Set the APP_URL variable and the
-# CRON_SECRET secret in the repository's Actions settings.
+# A backup for the server's own hourly timer (deploy/kinga-reminders.timer): calls
+# the app's cron endpoint from outside, so a run that fails here also shows when
+# the site is down. GitHub can start scheduled runs hours late or skip them, so
+# don't rely on this alone. Set the APP_URL variable and the CRON_SECRET secret in
+# the repository's Actions settings.
 name: Hourly reminders
 
 on:
@@ -27,6 +29,8 @@ jobs:
           APP_URL: ${{ vars.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl --fail-with-body --silent --show-error --max-time 240 \
+          # The response lists who was emailed, and this log is public, so it isn't printed.
+          # Failures are in the server's log: journalctl -u kinga-reminders
+          curl --fail --silent --show-error --max-time 240 --output /dev/null \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$APP_URL/api/cron/reminders"
