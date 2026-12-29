@@ -176,14 +176,19 @@ async function settlePendingRenewal(
         return false;
       }
       // Paystack never saw it, so it wasn't charged. Forget the attempt so it's made
-      // again, unless it was credited or declined meanwhile (under the same lock).
+      // again, unless it was credited or declined meanwhile (under the same lock). If it's
+      // too late for that, renewal stops, and the billing job says access has ended.
       await db.transaction(async (tx) => {
-        await tx.select({ id: organizations.id }).from(organizations).where(eq(organizations.id, orgId)).for("update");
+        const [org] = await tx.select().from(organizations).where(eq(organizations.id, orgId)).for("update");
+        const [saved] = await tx.select({ id: savedCards.id }).from(savedCards).where(eq(savedCards.orgId, orgId));
         const [gone] = await tx
           .delete(payments)
           .where(and(eq(payments.id, row.payment.id), eq(payments.status, "pending")))
           .returning({ id: payments.id });
-        if (gone) await tx.delete(renewalAttempts).where(eq(renewalAttempts.id, row.attempt.id));
+        if (!gone) return;
+        await tx.delete(renewalAttempts).where(eq(renewalAttempts.id, row.attempt.id));
+        const tooLate = now.getTime() - claim.endsAt.getTime() > RENEWAL_GIVE_UP_MS;
+        if (tooLate && saved && renewingFor(org, claim.endsAt, now)) await stopRenewing(tx, claim, { recipients: [], ...RELEASED });
       });
       return true;
     }
@@ -333,6 +338,35 @@ async function settleCharge(
   await declineRenewal(db, sendEmail, claim, reason, now, appUrl, result);
 }
 
+/** Whether renewal is still on for the period that ended at `endsAt`: a payment or a change since then wins. */
+function renewingFor(org: typeof organizations.$inferSelect | undefined, endsAt: Date, now: Date): boolean {
+  return !!org?.autoRenewInterval && accessFor(org, now).endsAt.getTime() === endsAt.getTime();
+}
+
+/**
+ * Turns renewal off once no try is left for the period, and claims its "ended"
+ * email. Returns the claim's id, or null if that email was sent or another run
+ * is sending it. Call it with the organisation locked.
+ */
+async function stopRenewing(
+  tx: Pick<Db, "insert" | "update">,
+  { orgId, endsAt }: Pick<Charged, "orgId" | "endsAt">,
+  ours: { recipients: string[]; claimedAt: Date },
+): Promise<string | null> {
+  await tx.update(organizations).set({ autoRenewInterval: null }).where(eq(organizations.id, orgId));
+  const [ended] = await tx
+    .insert(billingAlertLog)
+    .values({ orgId, kind: "ended", endsAt, sentAt: null, ...ours })
+    // A claim left by a billing run that died before sending is taken over, as that job would.
+    .onConflictDoUpdate({
+      target: [billingAlertLog.orgId, billingAlertLog.kind, billingAlertLog.endsAt],
+      set: ours,
+      setWhere: abandoned(billingAlertLog, new Date()),
+    })
+    .returning({ id: billingAlertLog.id });
+  return ended?.id ?? null;
+}
+
 /**
  * A renewal charge failed: marks it so, tells the owners, and after the last
  * attempt turns automatic renewal off (the card stays saved). That last email
@@ -366,24 +400,11 @@ async function declineRenewal(
     const [saved] = await tx.select().from(savedCards).where(eq(savedCards.orgId, claim.orgId));
     await tx.update(payments).set({ status: "failed" }).where(and(eq(payments.id, claim.paymentId), eq(payments.status, "pending")));
     await tx.update(renewalAttempts).set({ error: reason }).where(eq(renewalAttempts.id, claim.attemptId));
-    // Only if renewal is still on for the same period: a payment or a change since then wins.
-    const renewing = org?.autoRenewInterval && accessFor(org, now).endsAt.getTime() === claim.endsAt.getTime();
-    if (!renewing || !saved) return { card: null, endedId: null };
+    if (!saved || !renewingFor(org, claim.endsAt, now)) return { card: null, endedId: null };
     if (!next) {
-      await tx.update(organizations).set({ autoRenewInterval: null }).where(eq(organizations.id, claim.orgId));
       // With no confirmed owner to tell yet, the claim is left for the billing job to send once there is one.
-      const ours = { recipients: to, claimedAt, ...(to.length === 0 && RELEASED) };
-      const [ended] = await tx
-        .insert(billingAlertLog)
-        .values({ orgId: claim.orgId, kind: "ended", endsAt: claim.endsAt, sentAt: null, ...ours })
-        // A claim left by a billing run that died before sending is taken over, as that job would.
-        .onConflictDoUpdate({
-          target: [billingAlertLog.orgId, billingAlertLog.kind, billingAlertLog.endsAt],
-          set: ours,
-          setWhere: abandoned(billingAlertLog, claimedAt),
-        })
-        .returning({ id: billingAlertLog.id });
-      return { card: saved, endedId: ended?.id ?? null };
+      const endedId = await stopRenewing(tx, claim, { recipients: to, claimedAt, ...(to.length === 0 && RELEASED) });
+      return { card: saved, endedId };
     }
     return { card: saved, endedId: null };
   });

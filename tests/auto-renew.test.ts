@@ -557,6 +557,31 @@ describe("settling a charge after renewal has stopped", () => {
     expect(charges).toHaveLength(1);
   });
 
+  const neverSeen = () => new PaystackError("not found", 404, "Transaction reference not found");
+
+  it.each([8, 20])("turns renewal off if Paystack never saw it and it's too late to charge again, and the billing job says so (day %i)", async (day) => {
+    const { paystack, charges } = await leavePending([neverSeen()]);
+    const { sent, send } = inbox();
+    const r = await runAutoRenewals(db, paystack, send, { now: at(day * DAY) });
+    expect(r).toMatchObject({ checked: 1, pending: [], failed: [] });
+    expect(await charge()).toBeUndefined();
+    expect((await org()).autoRenewInterval).toBeNull();
+    expect(charges).toHaveLength(1);
+    expect(sent).toEqual([]);
+    await runBillingAlerts(db, send, { now: at(day * DAY) });
+    await runBillingAlerts(db, send, { now: at(day * DAY + HOUR) });
+    expect(sent.map((m) => m.subject)).toEqual(["Sunrise Academy: your Kinga subscription has ended"]);
+  });
+
+  it("keeps renewal on if Paystack never saw it but the period has been paid for since", async () => {
+    const { paystack } = await leavePending([neverSeen()]);
+    await db.update(organizations).set({ paidUntil: addPeriod(ends, "month") }).where(eq(organizations.id, orgId));
+    await runAutoRenewals(db, paystack, quiet, { now: at(8 * DAY) });
+    expect(await charge()).toBeUndefined();
+    expect((await org()).autoRenewInterval).toBe("month");
+    expect((await db.select().from(billingAlertLog)).map((l) => l.kind)).not.toContain("ended");
+  });
+
   it("turns renewal off and says so if it fails once it's too late to try again", async () => {
     const { paystack, charges } = await leavePending([{ status: "failed" }]);
     const { sent, send } = inbox();
