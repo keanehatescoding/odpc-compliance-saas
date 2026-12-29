@@ -484,6 +484,40 @@ describe("billing emails", () => {
     expect(sent).toHaveLength(1);
   });
 
+  /** The database, with `change` made as soon as a claim is saved: just before its email goes. */
+  const changingAfterClaim = (change: () => Promise<unknown>) =>
+    new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== "transaction") return Reflect.get(target, prop, receiver);
+        return async (...args: Parameters<Db["transaction"]>) => {
+          const done = await target.transaction(...args);
+          await change();
+          return done;
+        };
+      },
+    });
+
+  it.each([
+    ["ending", 12],
+    ["ended", 15],
+  ])("doesn't send the %s email if someone pays just before it goes", async (_, day) => {
+    const paying = changingAfterClaim(() =>
+      db.update(organizations).set({ paidUntil: later(60 * DAY) }).where(eq(organizations.id, orgId)),
+    );
+    const r = await runBillingAlerts(paying, send, { now: later(day * DAY) });
+    expect(r).toMatchObject({ sent: [], failed: [] });
+    expect(sent).toEqual([]);
+  });
+
+  it("doesn't email someone who stops being an owner just before it goes, and tells the owners later", async () => {
+    const setRole = (role: "admin" | "owner") => db.update(memberships).set({ role }).where(eq(memberships.userId, ownerId));
+    await runBillingAlerts(changingAfterClaim(() => setRole("admin")), send, { now: later(15 * DAY) });
+    expect(sent).toEqual([]);
+    await setRole("owner");
+    await runBillingAlerts(db, send, { now: later(15 * DAY) });
+    expect(sent.map((m) => m.to)).toEqual([["owner@sunrise.ke"]]);
+  });
+
   it("emails only confirmed owners", async () => {
     await db.update(users).set({ emailVerifiedAt: null }).where(eq(users.id, ownerId));
     const r = await runBillingAlerts(db, send, { now: later(12 * DAY) });
