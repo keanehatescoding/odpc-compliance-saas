@@ -33,7 +33,8 @@ export function defaultExpiry(issuedOn: string): string {
 /**
  * The expiry to save on an edit. One that was the 24-month default and was
  * left as it was moves with a corrected issue date; a date taken from the
- * certificate, or changed in this edit, is kept.
+ * certificate, or changed in this edit, is kept. When the issue date is
+ * removed, an untouched default is cleared with it.
  */
 export function expiresOnAfterEdit(
   before: Pick<RegistrationLike, "issuedOn" | "expiresOn">,
@@ -41,7 +42,7 @@ export function expiresOnAfterEdit(
 ): string | null {
   const wasDefault = Boolean(before.issuedOn && before.expiresOn && before.expiresOn === defaultExpiry(before.issuedOn));
   if (!wasDefault || after.expiresOn !== before.expiresOn) return after.expiresOn;
-  return after.issuedOn ? defaultExpiry(after.issuedOn) : after.expiresOn;
+  return after.issuedOn ? defaultExpiry(after.issuedOn) : null;
 }
 
 /**
