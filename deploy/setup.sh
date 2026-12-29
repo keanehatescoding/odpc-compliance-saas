@@ -33,6 +33,7 @@ if [ ! -e /etc/kinga/kinga.env ]; then
   (umask 077; cat > /etc/kinga/kinga.env <<ENV
 DATABASE_URL=postgres://kinga@/kinga?host=/var/run/postgresql
 APP_URL=https://kinga.bidii.online
+BETTER_AUTH_SECRET=$(openssl rand -hex 32)
 CRON_SECRET=$(openssl rand -hex 32)
 # Prints emails to the log. Replace it with SMTP_URL and EMAIL_FROM before anyone
 # signs up: an alert printed to the log counts as sent, so it isn't sent again.
@@ -41,6 +42,11 @@ ENV
   )
   chown root:kinga /etc/kinga/kinga.env
   chmod 640 /etc/kinga/kinga.env
+fi
+
+# Upgrade existing installations without rotating a live signing secret.
+if ! grep -q '^BETTER_AUTH_SECRET=' /etc/kinga/kinga.env; then
+  printf '\nBETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" >> /etc/kinga/kinga.env
 fi
 
 install -m 755 kinga-deploy kinga-backup kinga-backup-alert kinga-restore /usr/local/sbin/

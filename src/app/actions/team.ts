@@ -162,7 +162,7 @@ export async function signupFromInvitation(_prev: FormState, formData: FormData)
   }
   if (!userId) return { message: "This invitation has expired or has already been used. Ask for a new one.", values };
 
-  await createSession(userId);
+  await createSession(userId, parsed.data.password);
   redirect("/dashboard");
 }
 
@@ -197,5 +197,5 @@ export async function createOrganization(_prev: FormState, formData: FormData): 
     await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "organization", subjectId: org.id, summary: "created the organisation" });
   });
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect("/setup");
 }

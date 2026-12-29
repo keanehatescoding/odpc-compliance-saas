@@ -254,6 +254,24 @@ export default async function DashboardPage() {
         </Card>
       )}
 
+      {(regs.length === 0 || activities.length === 0) && (
+        <Card className="mb-4 border-brand-200 bg-brand-50">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-brand-800">
+                Business setup &middot; {1 + Number(regs.length > 0) + Number(activities.length > 0)} of 3 complete
+              </p>
+              <h2 className="mt-1 text-lg font-semibold">Set up {org.name}</h2>
+              <p className="mt-1 text-sm text-stone-700">
+                {regs.length === 0 ? "Track your ODPC application or certificate. You can start without one." :
+                  "Choose the ways your business uses personal data from examples for your sector."}
+              </p>
+            </div>
+            <Link className={buttonClass.primary} href="/setup">Continue setup</Link>
+          </div>
+        </Card>
+      )}
+
       <div className="grid gap-4 md:grid-cols-3">
         <Card className="md:col-span-2">
           <div className="flex items-center justify-between">

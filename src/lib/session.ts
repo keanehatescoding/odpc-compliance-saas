@@ -1,61 +1,62 @@
 import "server-only";
-import { and, eq, gt, lt } from "drizzle-orm";
-import { cookies } from "next/headers";
+import { eq } from "drizzle-orm";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
-import { memberships, organizations, sessions, users } from "@/db/schema";
+import { memberships, organizations, users } from "@/db/schema";
 import { accessFor } from "./plans";
 import { isStaff } from "./staff";
-import { hashToken, newToken } from "./tokens";
+import { nextCookies } from "better-auth/next-js";
+import { APIError } from "better-auth/api";
+import { kingaAuth } from "./better-auth";
 
-const COOKIE = "session";
-const SESSION_DAYS = 30;
-
-export async function createSession(userId: string): Promise<void> {
-  const token = newToken();
-  const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
-  await db.insert(sessions).values({ id: hashToken(token), userId, expiresAt });
-  // Opportunistically clear out expired sessions for this user.
-  await db.delete(sessions).where(and(eq(sessions.userId, userId), lt(sessions.expiresAt, new Date())));
-
-  (await cookies()).set(COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    expires: expiresAt,
-  });
+let instance: ReturnType<typeof kingaAuth> | undefined;
+function auth() {
+  return instance ??= kingaAuth(db, process.env.APP_URL || "http://localhost:3000",
+    process.env.BETTER_AUTH_SECRET ?? "", [nextCookies()]);
 }
 
-export async function destroySession(): Promise<void> {
-  const store = await cookies();
-  const token = store.get(COOKIE)?.value;
-  if (token) await db.delete(sessions).where(eq(sessions.id, hashToken(token)));
-  store.delete(COOKIE);
+export async function signIn(email: string, password: string, expectedId?: string) {
+  try {
+    const result = await auth().api.signInEmail({ body: { email, password }, headers: await headers() });
+    if (expectedId && result.user.id !== expectedId) {
+      await destroySession();
+      return false;
+    }
+    return true;
+  } catch (error) {
+    if (error instanceof APIError && error.status === "UNAUTHORIZED") return false;
+    throw error;
+  }
 }
 
-/** The id of the session row for this request's cookie, or null if there's no cookie. */
-export async function currentSessionId(): Promise<string | null> {
-  const token = (await cookies()).get(COOKIE)?.value;
-  return token ? hashToken(token) : null;
+// Reauthenticate after a committed signup, invitation, or password reset.
+export async function createSession(userId: string, password: string) {
+  const [user] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId));
+  if (!user || !(await signIn(user.email, password, userId))) redirect("/login");
 }
 
-/** The signed-in user, or null. Cached per request. */
+export async function destroySession() {
+  await auth().api.signOut({ headers: await headers() });
+}
+
+const current = cache(async () => {
+  // Read request data before resolving runtime secrets during prerendering.
+  const requestHeaders = await headers();
+  return auth().api.getSession({ headers: requestHeaders });
+});
+
+export async function currentSessionId() {
+  return (await current())?.session.id ?? null;
+}
+
 export const getCurrentUser = cache(async () => {
-  const token = (await cookies()).get(COOKIE)?.value;
-  if (!token) return null;
-  const id = hashToken(token);
-  const [row] = await db
-    .select({ user: users })
-    .from(sessions)
-    .innerJoin(users, eq(users.id, sessions.userId))
-    .where(and(eq(sessions.id, id), gt(sessions.expiresAt, new Date())))
-    .limit(1);
+  const session = await current();
+  if (!session) return null;
+  const [row] = await db.select().from(users).where(eq(users.id, session.user.id));
   if (!row) return null;
-  // Sessions last a fixed SESSION_DAYS, matching the cookie's expiry. (Cookies
-  // can't be rewritten during render, so a DB-only sliding expiry would be moot.)
-  const { passwordHash: _omit, ...user } = row.user;
+  const { passwordHash: _omit, ...user } = row;
   return user;
 });
 

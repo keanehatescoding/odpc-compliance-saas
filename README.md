@@ -46,6 +46,8 @@ Next.js 16 (App Router, server actions), TypeScript, Tailwind 4, Postgres with D
 
 ```bash
 cp .env.example .env
+# Generate a secret and paste it into BETTER_AUTH_SECRET in .env
+openssl rand -hex 32
 docker compose up -d        # or point DATABASE_URL at any Postgres 14+
 npm install
 npm run db:migrate
@@ -74,6 +76,12 @@ Open http://localhost:3000. The seed creates a school, "Sunrise Academy", whose 
 | `npm run service-order`                          | List paid service orders not yet delivered. `npm run service-order -- <orderId> in_progress\|delivered\|cancelled` moves one on (delivering emails the owners; refund a cancelled order in the Paystack dashboard)                                                                                                        |
 | `npm run sessions:revoke` | Sign everyone out after a secret leak: `npm run sessions:revoke -- --all --yes`, or one user with `-- owner@example.com --yes`. Add `--force-password-reset` to make them go through "forgot password" as well (check SMTP first). Runs as a dry run without `--yes` |
 | `npm run cards:deauthorize` | Forget every saved card after a secret leak: `npm run cards:deauthorize -- --yes` deactivates each stored authorisation on Paystack (which rotating the key doesn't), forgets it here, turns automatic renewal off and emails the owners (check SMTP first). A card Paystack refuses is kept, so a later run can try again, or `--force` forgets it here anyway. Runs as a dry run without `--yes` |
+
+## Authentication rollout
+
+Set `BETTER_AUTH_SECRET` to a dedicated random value generated with `openssl rand -hex 32` before deploying. Keep it stable across instances and restarts. Existing servers can rerun the setup script to provision a missing secret. Check that APP_URL is the public HTTPS origin. Existing users sign in again once. No database migration or password reset is needed.
+
+Better Auth runs through server actions only. The adapter supports email/password sign-in, session lookup and logout against existing Kinga tables. Signup, invitation acceptance, email confirmation, password changes and resets remain application workflows. Keep the organisation and verification checks in the data access layer. Test adapter compatibility when updating Better Auth. Do not expose generic auth routes without implementing and reviewing their storage and access requirements.
 
 ## Environment
 

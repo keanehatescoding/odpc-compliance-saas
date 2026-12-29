@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
 
   let dest: string;
-  if (verifiedId) dest = user?.id === verifiedId ? "/dashboard" : "/login?verified=1";
+  if (verifiedId) dest = user?.id === verifiedId ? "/setup" : "/login?verified=1";
   else if (!user) dest = "/login?verify=invalid";
   else dest = user.emailVerifiedAt ? "/dashboard" : "/verify-email?invalid=1";
 

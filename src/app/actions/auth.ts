@@ -15,11 +15,11 @@ import { changeEmail, issueVerificationToken, verificationEmail } from "@/lib/em
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { termsAgreed, TERMS_VERSION } from "@/lib/legal";
 import { safeNextPath } from "@/lib/next-path";
-import { getDummyHash, hashPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, verifyPassword } from "@/lib/password";
 import { issueResetToken, passwordChangedEmail, resetEmail, resetPassword, updatePassword } from "@/lib/password-reset";
 import { clearRateLimit, hitRateLimit, RATE_LIMITS, tooManyAttempts, type RateLimitRule } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
-import { createSession, currentSessionId, destroySession, getCurrentUser, requireOrgContext } from "@/lib/session";
+import { signIn, createSession, currentSessionId, destroySession, getCurrentUser, requireOrgContext } from "@/lib/session";
 
 const email = z.email({ error: "Enter a valid email address." }).trim().toLowerCase();
 
@@ -55,7 +55,7 @@ const ipKey = (action: string, ip: string | null) => (ip ? `${action}:ip:${ip}` 
 
 async function findUserByEmail(address: string) {
   const [user] = await db
-    .select({ id: users.id, name: users.name, email: users.email, passwordHash: users.passwordHash })
+    .select({ id: users.id, name: users.name, email: users.email })
     .from(users)
     .where(eq(sql`lower(${users.email})`, address))
     .limit(1);
@@ -112,7 +112,7 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
   }
 
   sendVerificationEmail({ id: userId, name: d.name, email: d.email });
-  await createSession(userId);
+  await createSession(userId, parsed.data.password);
   redirect("/verify-email");
 }
 
@@ -173,13 +173,10 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   ]);
   if (limited) return { message: limited, values };
 
-  const user = await findUserByEmail(parsed.data.email);
-  // Always run a hash comparison so response time doesn't reveal whether the email exists.
-  const ok = await verifyPassword(parsed.data.password, user?.passwordHash ?? (await getDummyHash()));
-  if (!user || !ok) return { message: "Incorrect email or password.", values };
-
+  if (!(await signIn(parsed.data.email, parsed.data.password))) {
+    return { message: "Incorrect email or password.", values };
+  }
   await clearRateLimit(db, emailKey);
-  await createSession(user.id);
   redirect(safeNextPath(formData.get("next")));
 }
 
@@ -226,7 +223,7 @@ export async function completePasswordReset(_prev: FormState, formData: FormData
   const userId = await resetPassword(db, parsed.data.token, await hashPassword(parsed.data.password));
   if (!userId) return { message: RESET_LINK_INVALID };
 
-  await createSession(userId);
+  await createSession(userId, parsed.data.password);
   redirect("/dashboard");
 }
 

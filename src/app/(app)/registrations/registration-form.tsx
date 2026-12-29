@@ -7,13 +7,14 @@ import { Card, FormMessage, SelectField, TextArea, TextField } from "@/component
 import { REGISTRATION_ROLES } from "@/lib/dpa";
 import type { Registration } from "@/db/schema";
 
-export function RegistrationForm({ registration }: { registration?: Registration }) {
+export function RegistrationForm({ registration, setup }: { registration?: Registration; setup?: boolean }) {
   const [state, action] = useActionState(saveRegistration, undefined);
   const f = { errors: state?.errors, values: state?.values };
   return (
     <Card className="max-w-2xl">
       <form action={action} className="space-y-5">
         {registration && <input type="hidden" name="id" value={registration.id} />}
+        {setup && <input type="hidden" name="setup" value="1" />}
         <FormMessage message={state?.message} />
         <SelectField
           name="role"

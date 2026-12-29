@@ -25,6 +25,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.3",
     "nodemailer": "^10.6.6",

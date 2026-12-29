@@ -73,7 +73,7 @@ export async function saveRegistration(_prev: FormState, formData: FormData): Pr
   if (outcome.kind === "invalid") return outcome.state;
 
   revalidatePath("/", "layout");
-  redirect("/registrations");
+  redirect(!id && formData.get("setup") === "1" ? "/setup" : "/registrations");
 }
 
 export async function deleteRegistration(id: string): Promise<void> {
