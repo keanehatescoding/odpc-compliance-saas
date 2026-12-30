@@ -38,7 +38,7 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
       <PageHeader
         title={`Disposal on ${formatDate(disposal.disposedOn)}`}
         description={disposal.description}
-        actions={<DeleteButton action={deleteDisposal.bind(null, disposal.id)} />}
+
       />
 
       <Card className={cx("mb-6 max-w-3xl", status === "next_due" && "border-amber-300 bg-amber-50")}>
@@ -97,6 +97,9 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
       </Card>
 
       <DisposalForm disposal={disposal} activities={activities.map(retentionOf)} today={today} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete disposal record" action={deleteDisposal.bind(null, disposal.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={disposal.id} />
     </>
   );

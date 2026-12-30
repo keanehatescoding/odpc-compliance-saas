@@ -31,7 +31,7 @@ export default async function TransferPage({ params }: PageProps<"/transfers/[id
   return (
     <>
       <BackLink href="/transfers">Transfers outside Kenya</BackLink>
-      <PageHeader title={transfer.recipient} actions={<DeleteButton action={deleteTransfer.bind(null, transfer.id)} />} />
+      <PageHeader title={transfer.recipient} />
 
       <Card className={cx("mb-6 max-w-3xl", status === "review_due" && "border-amber-300 bg-amber-50")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -75,6 +75,9 @@ export default async function TransferPage({ params }: PageProps<"/transfers/[id
       </Card>
 
       <TransferForm transfer={transfer} activities={activities.map((a) => ({ id: a.id, name: a.name }))} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete transfer" action={deleteTransfer.bind(null, transfer.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={transfer.id} />
     </>
   );

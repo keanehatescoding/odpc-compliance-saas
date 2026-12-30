@@ -1,8 +1,10 @@
+import { Plus } from "lucide-react";
+import { ProtectionRecords } from "@/components/protection-records";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClass, Card, EmptyState, PageHeader, PolicyStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { missingKinds, POLICY_KINDS, policyStatus, type PolicyKind } from "@/lib/policy";
+import { POLICY_STATUS_LABEL, missingKinds, POLICY_KINDS, policyStatus, type PolicyKind } from "@/lib/policy";
 import { listPolicies } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 
@@ -19,9 +21,10 @@ export default async function PoliciesPage() {
     <>
       <PageHeader
         title="Policies"
-        description="A register of your written data protection policies and procedures: what each one is, who approved it, where it is kept and when it is next reviewed. It shows an auditor or the ODPC that the documents exist and are kept up to date."
+        description="Track policy versions, approvals, owners and review dates."
         actions={
           <Link href="/policies/new" className={buttonClass.primary}>
+            <Plus size={16} aria-hidden />
             Add a policy
           </Link>
         }
@@ -33,40 +36,39 @@ export default async function PoliciesPage() {
           is kept. Kinga records the document and doesn&apos;t hold it.
         </EmptyState>
       ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50 text-xs text-stone-600 uppercase">
-              <tr>
-                <th className="px-4 py-3 font-medium">Policy</th>
-                <th className="px-4 py-3 font-medium">Responsible</th>
-                <th className="px-4 py-3 font-medium">Approved</th>
-                <th className="px-4 py-3 font-medium">Review</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {rows.map((p) => (
-                <tr key={p.id} className="align-top hover:bg-stone-50">
-                  <td className="px-4 py-3">
-                    <Link href={`/policies/${p.id}`} className="font-medium hover:underline">
-                      {p.title}
-                    </Link>
-                    <p className="mt-0.5 text-stone-600">
-                      {POLICY_KINDS[p.kind as PolicyKind]}
-                      {p.version && <> · Version {p.version}</>}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3 text-stone-700">{p.owner || <span className="text-stone-500">—</span>}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-stone-700">{formatDate(p.approvedOn)}</td>
-                  <td className="px-4 py-3 whitespace-nowrap text-stone-700">{formatDate(p.reviewOn)}</td>
-                  <td className="px-4 py-3">
-                    <PolicyStatusBadge status={p.status} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <ProtectionRecords
+          title="Policy register"
+          placeholder="Search title or owner"
+          columns={["Policy", "Responsible", "Approved", "Review", "Status"]}
+          rows={rows.map((p) => ({
+            id: p.id,
+            search: [p.title, p.owner, POLICY_KINDS[p.kind as PolicyKind]].filter(Boolean).join(" "),
+            status: POLICY_STATUS_LABEL[p.status],
+            cells: [
+              <div key="0">
+                <Link href={`/policies/${p.id}`} className="font-bold text-brand-700 hover:underline">
+                  {p.title}
+                </Link>
+                <p className="mt-0.5 text-stone-600">
+                  {POLICY_KINDS[p.kind as PolicyKind]}
+                  {p.version && <> · Version {p.version}</>}
+                </p>
+              </div>,
+              <div key="1">
+                {p.owner || <span className="text-stone-500">—</span>}
+              </div>,
+              <div key="2">
+                {formatDate(p.approvedOn)}
+              </div>,
+              <div key="3">
+                {formatDate(p.reviewOn)}
+              </div>,
+              <div key="4">
+                <PolicyStatusBadge status={p.status} />
+              </div>,
+            ],
+          }))}
+        />
       )}
 
       {missing.length > 0 && (
@@ -76,12 +78,12 @@ export default async function PoliciesPage() {
             Documents an organisation that handles personal data usually has. One document can cover several of these: if
             yours does, record it once under the kind that fits best.
           </p>
-          <Card className="max-w-3xl p-0">
+          <Card className="max-w-3xl">
             <ul className="divide-y divide-stone-100">
               {missing.map((k) => (
-                <li key={k} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                <li key={k} className="flex items-center justify-between gap-4 py-1 text-sm">
                   <span>{POLICY_KINDS[k]}</span>
-                  <Link href={`/policies/new?kind=${k}`} className="font-medium text-brand-700 hover:underline">
+                  <Link href={`/policies/new?kind=${k}`} className="inline-flex min-h-11 shrink-0 items-center font-medium text-brand-700 hover:underline">
                     Add it
                   </Link>
                 </li>
