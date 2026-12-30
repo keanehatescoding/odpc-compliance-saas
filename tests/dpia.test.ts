@@ -91,6 +91,10 @@ describe("reviewOnAfterEdit", () => {
   it("keeps a default explicitly re-entered unchanged", () => {
     expect(reviewOnAfterEdit(before, { ...before, approvedOn: "2025-09-11" }, true)).toBe("2026-09-01");
   });
+
+  it("clears an untouched default when the approval date is removed", () => {
+    expect(reviewOnAfterEdit(before, { approvedOn: null, reviewOn: "2026-09-01" })).toBeNull();
+  });
 });
 
 describe("approvalBlockers", () => {
@@ -168,6 +172,13 @@ describe("parseDpiaForm", () => {
     );
     expect(r.success).toBe(true);
     expect(r.data!.reviewOn).toBe("2026-09-01");
+  });
+
+  it("clears an untouched default review date when approval is removed", () => {
+    const before = { approvedOn: "2025-09-01", reviewOn: "2026-09-01" };
+    const r = parseDpiaForm(form({ title: "CCTV", approvedOn: "", reviewOn: "2026-09-01" }, [{}]), "2026-10-03", before);
+    expect(r.success).toBe(true);
+    expect(r.data!.reviewOn).toBeNull();
   });
 
   it("reports approval blockers when a title error fails field validation first", () => {

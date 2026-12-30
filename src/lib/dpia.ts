@@ -98,6 +98,7 @@ export interface DpiaLike {
  * The review date to save on an edit. One that was the 12-month default and was
  * left untouched moves with a corrected approval date; a date the user edited
  * (even to the same value) or a stored date that was never the default is kept.
+ * When the approval date is removed, an untouched default is cleared with it.
  */
 export function reviewOnAfterEdit(
   before: Pick<DpiaLike, "approvedOn" | "reviewOn">,
@@ -106,7 +107,7 @@ export function reviewOnAfterEdit(
 ): string | null {
   const wasDefault = Boolean(before.approvedOn && before.reviewOn && before.reviewOn === defaultReviewDate(before.approvedOn));
   if (!wasDefault || reviewOnEdited || after.reviewOn !== before.reviewOn) return after.reviewOn;
-  return after.approvedOn ? defaultReviewDate(after.approvedOn) : after.reviewOn;
+  return after.approvedOn ? defaultReviewDate(after.approvedOn) : null;
 }
 
 export type DpiaStatus = "draft" | "approved" | "review_due";

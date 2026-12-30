@@ -67,6 +67,10 @@ describe("expiresOnAfterEdit", () => {
       "2026-09-11",
     );
   });
+
+  it("clears an untouched default when the issue date is removed", () => {
+    expect(expiresOnAfterEdit(before, { issuedOn: null, expiresOn: "2026-09-11" })).toBeNull();
+  });
 });
 
 describe("worstStatus", () => {
@@ -178,6 +182,13 @@ describe("parseRegistrationForm", () => {
     const r = parseRegistrationForm(form({ issuedOn: "2024-09-11", expiresOn: "2024-01-01" }), today, before);
     expect(r.success).toBe(false);
     if (!r.success) expect(r.error.issues.map((i) => String(i.path[0]))).toContain("expiresOn");
+  });
+
+  it("clears an untouched default expiry when the issue date is removed", () => {
+    const before = { issuedOn: "2024-09-11", expiresOn: "2026-09-11" };
+    const r = parseRegistrationForm(form({ issuedOn: "", expiresOn: "2026-09-11" }), today, before);
+    expect(r.success).toBe(true);
+    expect(r.data).toMatchObject({ issuedOn: null, expiresOn: null });
   });
 
   it("needs an issue date when an expiry is given", () => {
