@@ -51,7 +51,13 @@ export async function GET(request: Request) {
   await pruneVerificationTokens(db);
   await pruneInvitations(db);
   await prunePayments(db);
+  const results = { reminders, breaches, requests, complaints, particulars, renewals, billing, etims, notices };
+  // Logged here, as some failures are reported only once and not every scheduler can
+  // print the response: it lists who was emailed, and a GitHub Actions log can be public.
+  for (const [job, result] of Object.entries(results)) {
+    if (result?.failed.length) console.error(`The hourly job's ${job} had failures:`, JSON.stringify(result.failed));
+  }
   const failed =
     reminders.failed.length + breaches.failed.length + requests.failed.length + complaints.failed.length + particulars.failed.length + (renewals?.failed.length ?? 0) + billing.failed.length + (etims?.failed.length ?? 0) + notices.failed.length > 0;
-  return Response.json({ reminders, breaches, requests, complaints, particulars, renewals, billing, etims, notices }, { status: failed ? 500 : 200 });
+  return Response.json(results, { status: failed ? 500 : 200 });
 }

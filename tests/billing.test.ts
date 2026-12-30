@@ -19,7 +19,7 @@ import {
   startCheckout,
 } from "@/lib/billing";
 import type { EmailMessage } from "@/lib/email";
-import { createPaystack, PaystackError, parseTransaction, verifyWebhookSignature, type Paystack, type PaystackTransaction } from "@/lib/paystack";
+import { createPaystack, PaystackError, parseTransaction, verifyLegacyWebhookSignature, verifyWebhookSignature, webhookSecretsFromEnv, type Paystack, type PaystackTransaction } from "@/lib/paystack";
 import { accessFor, addPeriod, TRIAL_DAYS } from "@/lib/plans";
 import { openTestDb } from "./helpers/db";
 
@@ -351,19 +351,53 @@ describe("receipts", () => {
 });
 
 describe("paystack", () => {
-  it("checks webhook signatures", () => {
-    const body = JSON.stringify({ event: "charge.success", data: { reference: "kinga-1" } });
+  it("checks the older webhook signatures", () => {
+    const body = Buffer.from(JSON.stringify({ event: "charge.success", data: { reference: "kinga-1" } }));
     const sig = createHmac("sha512", "sk_test_x").update(body).digest("hex");
-    expect(verifyWebhookSignature(body, sig, "sk_test_x")).toBe(true);
-    expect(verifyWebhookSignature(body, sig, "sk_test_y")).toBe(false);
-    expect(verifyWebhookSignature(`${body} `, sig, "sk_test_x")).toBe(false);
-    expect(verifyWebhookSignature(body, null, "sk_test_x")).toBe(false);
-    expect(verifyWebhookSignature(body, "abc", "sk_test_x")).toBe(false);
-    expect(verifyWebhookSignature(body, sig.toUpperCase(), "sk_test_x")).toBe(true);
+    expect(verifyLegacyWebhookSignature(body, sig, "sk_test_x")).toBe(true);
+    expect(verifyLegacyWebhookSignature(body, sig, "sk_test_y")).toBe(false);
+    expect(verifyLegacyWebhookSignature(Buffer.from(`${body} `), sig, "sk_test_x")).toBe(false);
+    expect(verifyLegacyWebhookSignature(body, null, "sk_test_x")).toBe(false);
+    expect(verifyLegacyWebhookSignature(body, "abc", "sk_test_x")).toBe(false);
+    expect(verifyLegacyWebhookSignature(body, sig.toUpperCase(), "sk_test_x")).toBe(true);
     // Same length as a real signature, but a non-ASCII character makes it longer in bytes.
-    expect(verifyWebhookSignature(body, `é${sig.slice(1)}`, "sk_test_x")).toBe(false);
-    expect(verifyWebhookSignature(body, `${sig}zz`, "sk_test_x")).toBe(false);
-    expect(verifyWebhookSignature(body, `${sig.slice(0, 127)}z`, "sk_test_x")).toBe(false);
+    expect(verifyLegacyWebhookSignature(body, `é${sig.slice(1)}`, "sk_test_x")).toBe(false);
+    expect(verifyLegacyWebhookSignature(body, `${sig}zz`, "sk_test_x")).toBe(false);
+    expect(verifyLegacyWebhookSignature(body, `${sig.slice(0, 127)}z`, "sk_test_x")).toBe(false);
+  });
+
+  it("checks webhook signatures made with a signing secret", () => {
+    const body = Buffer.from(JSON.stringify({ event: "charge.success", data: { reference: "kinga-1" } }));
+    const now = new Date("2026-12-30T09:00:00Z");
+    const t = now.getTime() / 1000;
+    const sign = (secret: string, time: number | string = t) => createHmac("sha512", secret).update(`${time}.${body}`).digest("hex");
+    const check = (header: string | null, secrets = ["whsec_a"], raw = body) => verifyWebhookSignature(raw, header, secrets, now);
+    const good = `t=${t},v1=whk_1:${sign("whsec_a")}`;
+
+    expect(check(good)).toBe(true);
+    expect(check(good, ["whsec_b"])).toBe(false);
+    expect(check(good, [])).toBe(false);
+    expect(check(good, ["whsec_a"], Buffer.from(`${body} `))).toBe(false);
+    expect(check(`t=${t}, v1=whk_1:${sign("whsec_a")}, v2=other`)).toBe(true);
+
+    // While a secret is being replaced: two signatures sent, or two secrets set here.
+    const both = `t=${t},v1=whk_2:${sign("whsec_b")},v1=whk_1:${sign("whsec_a")}`;
+    expect(check(both, ["whsec_a"])).toBe(true);
+    expect(check(both, ["whsec_b"])).toBe(true);
+    expect(check(good, ["whsec_b", "whsec_a"])).toBe(true);
+
+    // Signed up to 300 seconds either side of our time, and the time itself is signed.
+    for (const [offset, ok] of [[-300, true], [300, true], [-301, false], [301, false]] as const) {
+      expect(check(`t=${t + offset},v1=whk_1:${sign("whsec_a", t + offset)}`)).toBe(ok);
+    }
+    expect(check(`t=${t + 1},v1=whk_1:${sign("whsec_a")}`)).toBe(false);
+
+    for (const bad of [null, "", "nonsense", `t=${t}`, `v1=whk_1:${sign("whsec_a")}`, `t=${t},${good}`, `t=${t},v1=whk_1:abc`, `t=x,v1=whk_1:${sign("whsec_a", "x")}`]) {
+      expect(check(bad)).toBe(false);
+    }
+
+    expect(webhookSecretsFromEnv({ PAYSTACK_WEBHOOK_SECRET: " whsec_a, whsec_b," } as unknown as NodeJS.ProcessEnv)).toEqual(["whsec_a", "whsec_b"]);
+    expect(webhookSecretsFromEnv({} as NodeJS.ProcessEnv)).toEqual([]);
   });
 
   it("reads transactions and calls the API with the secret key", async () => {

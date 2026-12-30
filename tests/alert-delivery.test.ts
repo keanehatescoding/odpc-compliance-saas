@@ -172,7 +172,8 @@ describe("migration 0030", () => {
     } finally {
       rmSync(upTo0029, { recursive: true, force: true });
     }
-  });
+    // It sets up its own database here, so it gets as long as the hooks that do so for other tests.
+  }, 60_000);
 });
 
 describe("claims in the runners", () => {

@@ -15,7 +15,7 @@ import { changeEmail, issueVerificationToken, verificationEmail } from "@/lib/em
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { termsAgreed, TERMS_VERSION } from "@/lib/legal";
 import { safeNextPath } from "@/lib/next-path";
-import { hashPassword, verifyPassword } from "@/lib/password";
+import { hashPassword, MAX_PASSWORD_LENGTH, verifyPassword } from "@/lib/password";
 import { issueResetToken, passwordChangedEmail, resetEmail, resetPassword, updatePassword } from "@/lib/password-reset";
 import { clearRateLimit, hitRateLimit, RATE_LIMITS, tooManyAttempts, type RateLimitRule } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
@@ -23,7 +23,7 @@ import { signIn, createSession, currentSessionId, destroySession, getCurrentUser
 
 const email = z.email({ error: "Enter a valid email address." }).trim().toLowerCase();
 
-const newPassword = z.string().min(10, { error: "Use at least 10 characters." }).max(200);
+const newPassword = z.string().min(10, { error: "Use at least 10 characters." }).max(MAX_PASSWORD_LENGTH);
 
 const signupSchema = z.object({
   name: z.string().trim().min(2, { error: "Enter your name." }).max(120),

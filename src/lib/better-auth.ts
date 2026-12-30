@@ -3,7 +3,7 @@ import { createAdapterFactory, type CleanedWhere } from "better-auth/adapters";
 import { and, eq, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import { sessions, users } from "@/db/schema";
-import { hashPassword, verifyPassword } from "./password";
+import { hashPassword, MAX_PASSWORD_LENGTH, verifyPassword } from "./password";
 import { hashToken } from "./tokens";
 
 function unsupported(): never {
@@ -19,6 +19,17 @@ function key(where: CleanedWhere[], field: string) {
 function profile(u: typeof users.$inferSelect) {
   return { id: u.id, name: u.name, email: u.email, emailVerified: !!u.emailVerifiedAt,
     createdAt: u.createdAt, updatedAt: u.updatedAt, image: null };
+}
+
+/**
+ * Signs out the session in `headers`. Better Auth only logs a failed delete and
+ * still clears the cookie, so the row goes first: if that fails, this throws and
+ * nobody is told they're signed out while their session still works.
+ */
+export async function signOut(db: Db, auth: ReturnType<typeof kingaAuth>, headers: Headers) {
+  const current = await auth.api.getSession({ headers });
+  if (current) await db.delete(sessions).where(eq(sessions.id, current.session.id));
+  return auth.api.signOut({ headers, returnHeaders: true });
 }
 
 // Server-only API. Only support credential sign-in, fixed sessions and logout.
@@ -42,7 +53,7 @@ export function kingaAuth(db: Db, baseURL: string, secret: string, plugins: impo
     baseURL, secret, plugins,
     advanced: { database: { joins: true } },
     session: { expiresIn: 30 * 86400, disableSessionRefresh: true },
-    emailAndPassword: { enabled: true, disableSignUp: true, password: {
+    emailAndPassword: { enabled: true, disableSignUp: true, maxPasswordLength: MAX_PASSWORD_LENGTH, password: {
       hash: hashPassword, verify: ({ password, hash }) => verifyPassword(password, hash),
     } },
     database: createAdapterFactory({

@@ -2,9 +2,9 @@ import { Activity, AlarmClock, Paperclip, BadgeCheck, Bell, CalendarClock, Check
 import { db } from "@/db";
 import { listActivity } from "@/lib/activity";
 import { ActivityList } from "@/components/activity-list";
-import { bucket, byDeadline } from "@/lib/dashboard-tasks";
+import { bucket, byDeadline, type Task } from "@/lib/dashboard-tasks";
 import { QuickActions } from "./quick-actions";
-import { TaskList, type DashboardTask } from "./task-list";
+import { TaskList } from "./task-list";
 import { UrgentActions, type UrgentAction } from "./urgent-actions";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -47,7 +47,7 @@ import {
   listTrainingSessions,
   recentReminders,
 } from "@/lib/queries";
-import { daysUntilExpiry, registrationStatus, STATUS_SEVERITY, REMINDER_THRESHOLDS } from "@/lib/registration";
+import { daysUntilExpiry, registrationStatus, renewalFiled, STATUS_SEVERITY, REMINDER_THRESHOLDS } from "@/lib/registration";
 import { dpiaRecommended } from "@/lib/ropa";
 import { retentionRoundsDue } from "@/lib/retention";
 import { requireOrgContext } from "@/lib/session";
@@ -92,7 +92,7 @@ export default async function DashboardPage() {
   const sensitive = activities.filter((a) => a.sensitiveCategories.length > 0);
   const crossBorder = activities.filter((a) => a.crossBorder);
 
-  const todos: DashboardTask[] = [];
+  const todos: Task[] = [];
   const urgent: UrgentAction[] = urgentBreaches.map((b) => ({
     key: b.id, kind: "breach", href: `/breaches/${b.id}`, title: b.title, action: "Open breach", overdue: b.status === "overdue",
     detail: `Tell ${NOTIFY_WHOM[b.role as RegistrationRole]} by ${formatDateTime(b.deadline)}`,
@@ -107,8 +107,7 @@ export default async function DashboardPage() {
       const dated = running && task.startsWith("Notify");
       const overdue = dated && running.status === "overdue";
       const days = dated ? daysBetween(today, todayInKenya(running.deadline)) : undefined;
-      // The deadline is an hour, so it can pass earlier on the same day.
-      todos.push({ text: `${task}: ${b.title}`, href: `/breaches/${b.id}`, overdue, days: overdue ? Math.min(days!, -1) : days });
+      todos.push({ text: `${task}: ${b.title}`, href: `/breaches/${b.id}`, overdue, days });
     }
   }
   const openRequests = requests
@@ -254,7 +253,7 @@ export default async function DashboardPage() {
   const renewing = regRows.filter(r => r.status === "renewal_due" || r.status === "expiring_soon").length;
   const nextReminder = regRows.flatMap(r => {
     const { daysLeft, expiresOn } = r;
-    if (!expiresOn || daysLeft === null || r.status === "applied") return [];
+    if (!expiresOn || daysLeft === null || renewalFiled(r)) return [];
     const threshold = REMINDER_THRESHOLDS.find(n => n < daysLeft);
     return threshold === undefined ? [] : [{ role: r.role, date: addDays(expiresOn, -threshold) }];
   }).sort((a, b) => a.date.localeCompare(b.date))[0];

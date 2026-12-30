@@ -1,15 +1,23 @@
-﻿export type Task = { text: string; href: string; days?: number };
+﻿export type Task = {
+  text: string;
+  href: string;
+  days?: number;
+  /** Marks a deadline that passed earlier today, which `days` alone can't show. */
+  overdue?: boolean;
+};
 export const filters = ["All", "Overdue", "Next 7 days", "Later", "No date"] as const;
 export type Filter = typeof filters[number];
 
-export function bucket({ days }: Task): Filter {
+export function bucket({ days, overdue }: Task): Filter {
   if (days === undefined) return "No date";
-  if (days < 0) return "Overdue";
+  if (overdue || days < 0) return "Overdue";
   return days < 7 ? "Next 7 days" : "Later";
 }
 
 export function byDeadline(a: Task, b: Task) {
-  return (a.days ?? Number.MAX_SAFE_INTEGER) - (b.days ?? Number.MAX_SAFE_INTEGER);
+  // One that passed earlier today sorts after yesterday's and before anything still due today.
+  const order = ({ days, overdue }: Task) => days === undefined ? Number.MAX_SAFE_INTEGER : overdue && days === 0 ? -0.5 : days;
+  return order(a) - order(b);
 }
 
 const taskViews: Record<Filter, string> = {
