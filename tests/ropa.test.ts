@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SECTOR_KEYS } from "@/lib/dpa";
+import { screeningRisks } from "@/lib/dpia";
 import { sensitiveDataIssues } from "@/lib/sensitive-data";
 import {
   ACTIVITY_TEMPLATES,
@@ -216,6 +217,12 @@ describe("DPIA screening", () => {
     crossBorder: false,
     largeScale: false,
     systematicMonitoring: false,
+    largeScaleReuse: false,
+    combinesDatasets: false,
+    vulnerableGroups: false,
+    newTechnology: false,
+    limitsRights: false,
+    riskIncreased: false,
     involvesChildren: false,
     childAgeCheck: "",
     childCounselling: false,
@@ -229,19 +236,52 @@ describe("DPIA screening", () => {
     expect(dpiaRecommended(plain)).toBe(false);
   });
 
-  it("flags systematic monitoring on its own", () => {
-    expect(dpiaRecommended({ ...plain, systematicMonitoring: true })).toBe(true);
+  // Every item reg. 49(1) lists is high risk in itself.
+  it.each([
+    ["automated decisions", { automatedDecisions: true }, "a"],
+    ["large-scale use for a new purpose", { largeScaleReuse: true }, "b"],
+    ["biometric data", { sensitiveCategories: ["Biometric data"] }, "c"],
+    ["genetic data", { sensitiveCategories: ["Genetic data"] }, "c"],
+    ["a change that may raise the risk", { riskIncreased: true }, "d"],
+    ["sensitive data", { sensitiveCategories: ["Health status"] }, "e"],
+    ["children's data", { involvesChildren: true }, "e"],
+    ["vulnerable groups", { vulnerableGroups: true }, "e"],
+    ["combined datasets", { combinesDatasets: true }, "f"],
+    ["large-scale processing", { largeScale: true }, "g"],
+    ["systematic monitoring", { systematicMonitoring: true }, "h"],
+    ["new technology", { newTechnology: true }, "i"],
+    ["preventing people from using a right", { limitsRights: true }, "j"],
+  ])("flags %s on its own", (_, flags, paragraph) => {
+    const a = { ...plain, ...flags };
+    expect(dpiaRecommended(a)).toBe(true);
+    expect(dpiaTriggers(a)).toEqual([expect.stringContaining(`(reg. 49(1)(${paragraph}))`)]);
   });
 
-  it("needs two triggers otherwise", () => {
-    expect(dpiaRecommended({ ...plain, crossBorder: true })).toBe(false);
-    expect(dpiaRecommended({ ...plain, crossBorder: true, involvesChildren: true })).toBe(true);
+  it("names biometric and genetic data apart from other sensitive data", () => {
+    expect(dpiaTriggers({ ...plain, sensitiveCategories: ["Biometric data", "Genetic data", "Health status"] })).toEqual([
+      "Biometric and genetic data (reg. 49(1)(c))",
+      "Sensitive personal data (reg. 49(1)(e))",
+    ]);
   });
 
-  it("flags automated decisions on their own (reg. 49(1)(a))", () => {
-    const automated = { ...plain, automatedDecisions: true };
-    expect(dpiaRecommended(automated)).toBe(true);
-    expect(dpiaTriggers(automated)[0]).toContain("reg. 49(1)(a)");
+  it("shows a transfer outside Kenya as a risk factor, but not as a reason on its own", () => {
+    const transfer = { ...plain, crossBorder: true };
+    expect(dpiaTriggers(transfer)).toEqual(["Transfer of personal data outside Kenya"]);
+    expect(dpiaRecommended(transfer)).toBe(false);
+    expect(dpiaTriggers({ ...transfer, involvesChildren: true })).toHaveLength(2);
+  });
+
+  it("reads the screening questions from the form", () => {
+    const keys = ["largeScaleReuse", "combinesDatasets", "vulnerableGroups", "newTechnology", "limitsRights", "riskIncreased"] as const;
+    const unticked = parseActivityForm(form(valid)).data!;
+    const ticked = parseActivityForm(form({ ...valid, ...Object.fromEntries(keys.map((k) => [k, "on"])) })).data!;
+    for (const k of keys) {
+      expect(unticked[k], k).toBe(false);
+      expect(ticked[k], k).toBe(true);
+      // Each question also gives a new DPIA a risk to start from.
+      const before = screeningRisks({ ...unticked, templateId: null }).length;
+      expect(screeningRisks({ ...unticked, [k]: true, templateId: null }).length, k).toBe(before + 1);
+    }
   });
 });
 
@@ -408,6 +448,12 @@ describe("templates", () => {
         indirectCollection: String(t.indirectCollection),
         largeScale: String(t.largeScale),
         systematicMonitoring: String(t.systematicMonitoring),
+        largeScaleReuse: String(t.largeScaleReuse),
+        combinesDatasets: String(t.combinesDatasets),
+        vulnerableGroups: String(t.vulnerableGroups),
+        newTechnology: String(t.newTechnology),
+        limitsRights: String(t.limitsRights),
+        riskIncreased: String(t.riskIncreased),
         involvesChildren: String(t.involvesChildren),
         childCounselling: String(t.childCounselling),
         automatedDecisions: String(t.automatedDecisions),

@@ -531,6 +531,20 @@ export const processingActivities = pgTable(
     owner: text("owner").notNull().default(""),
     largeScale: boolean("large_scale").notNull().default(false),
     systematicMonitoring: boolean("systematic_monitoring").notNull().default(false),
+    // The other kinds of processing reg. 49(1) of the General Regulations
+    // considers high risk, each enough on its own to need a DPIA.
+    // Used on a large scale for a purpose other than the one it was collected for (reg. 49(1)(b)).
+    largeScaleReuse: boolean("large_scale_reuse").notNull().default(false),
+    // Datasets from different sources, processed for different purposes, are combined, linked or cross-referenced (reg. 49(1)(f)).
+    combinesDatasets: boolean("combines_datasets").notNull().default(false),
+    // Data about vulnerable groups other than children (reg. 49(1)(e)).
+    vulnerableGroups: boolean("vulnerable_groups").notNull().default(false),
+    // New technology, or a new way of organising the work, is used or applied innovatively (reg. 49(1)(i)).
+    newTechnology: boolean("new_technology").notNull().default(false),
+    // The processing prevents people from exercising a right (reg. 49(1)(j)).
+    limitsRights: boolean("limits_rights").notNull().default(false),
+    // Something about the processing changed in a way that may raise the risk to people (reg. 49(1)(d)).
+    riskIncreased: boolean("risk_increased").notNull().default(false),
     // Children's data (s.33 of the Act, reg. 13(2) of the General Regulations).
     // The details are empty unless the activity involves children.
     involvesChildren: boolean("involves_children").notNull().default(false),

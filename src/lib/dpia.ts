@@ -502,6 +502,52 @@ export function screeningRisks(a: ActivityForDraft): RiskInput[] {
         ["possible", "significant"],
       ),
     );
+  if (a.vulnerableGroups)
+    out.push(
+      risk(
+        "People in vulnerable groups are harmed or treated unfairly, or can't easily object to how their data is used.",
+        ["possible", "significant"],
+        "",
+        ["possible", "significant"],
+      ),
+    );
+  if (a.largeScaleReuse)
+    out.push(
+      risk("Data is used for a purpose people were not told about and would not expect.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  if (a.combinesDatasets)
+    out.push(
+      risk(
+        "Combining data from different sources reveals more about a person than they would expect, or links records to the wrong person.",
+        ["possible", "significant"],
+        "",
+        ["possible", "significant"],
+      ),
+    );
+  if (a.newTechnology)
+    out.push(
+      risk("New technology affects people in ways that were not foreseen or tested for.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  if (a.limitsRights)
+    out.push(
+      risk("People can't exercise a right over their data, and have no other way to be heard.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  if (a.riskIncreased)
+    out.push(
+      risk("A change to the processing brings risks the existing safeguards don't cover.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
   if (a.crossBorder)
     out.push(
       risk(
