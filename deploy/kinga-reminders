@@ -11,11 +11,6 @@ curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --retry-max-time 60 -m 5
   { echo "The app isn't healthy, so the job didn't run. Its last log lines are in: journalctl -u kinga" >&2; exit 1; }
 
 # The secret goes in through a file descriptor to keep it out of the process list.
-answer="$(curl -sS -m 1200 -w '\n%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$CRON_SECRET") "$app/api/cron/reminders")"
-status="${answer##*$'\n'}"
-if [ "$status" != 200 ]; then
-  # Says what failed. It can hold email addresses, so it's only for this server's log.
-  echo "The job answered $status: ${answer%$'\n'*}" >&2
-  exit 1
-fi
+status="$(curl -sS -m 1200 -o /dev/null -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$CRON_SECRET") "$app/api/cron/reminders")"
+[ "$status" = 200 ] || { echo "The job answered $status. The app logs what failed: journalctl -u kinga" >&2; exit 1; }
 echo "The job ran without failures."

@@ -30,7 +30,7 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           # The response lists who was emailed, and this log is public, so it isn't printed.
-          # Failures are in the server's log: journalctl -u kinga-reminders
+          # The app logs what failed on the server: journalctl -u kinga
           curl --fail --silent --show-error --max-time 240 --output /dev/null \
             -H "Authorization: Bearer $CRON_SECRET" \
             "$APP_URL/api/cron/reminders"
