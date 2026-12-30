@@ -46,6 +46,8 @@ Next.js 16 (App Router, server actions), TypeScript, Tailwind 4, Postgres with D
 
 ```bash
 cp .env.example .env
+# Generate a secret and paste it into BETTER_AUTH_SECRET in .env
+openssl rand -hex 32
 docker compose up -d        # or point DATABASE_URL at any Postgres 14+
 npm install
 npm run db:migrate
@@ -74,6 +76,12 @@ Open http://localhost:3000. The seed creates a school, "Sunrise Academy", whose 
 | `npm run service-order`                          | List paid service orders not yet delivered. `npm run service-order -- <orderId> in_progress\|delivered\|cancelled` moves one on (delivering emails the owners; refund a cancelled order in the Paystack dashboard)                                                                                                        |
 | `npm run sessions:revoke` | Sign everyone out after a secret leak: `npm run sessions:revoke -- --all --yes`, or one user with `-- owner@example.com --yes`. Add `--force-password-reset` to make them go through "forgot password" as well (check SMTP first). Runs as a dry run without `--yes` |
 | `npm run cards:deauthorize` | Forget every saved card after a secret leak: `npm run cards:deauthorize -- --yes` deactivates each stored authorisation on Paystack (which rotating the key doesn't), forgets it here, turns automatic renewal off and emails the owners (check SMTP first). A card Paystack refuses is kept, so a later run can try again, or `--force` forgets it here anyway. Runs as a dry run without `--yes` |
+
+## Authentication rollout
+
+Set `BETTER_AUTH_SECRET` to a dedicated random value generated with `openssl rand -hex 32` before deploying. Keep it stable across instances and restarts. Existing servers can rerun the setup script to provision a missing secret. Check that APP_URL is the public HTTPS origin. Existing users sign in again once. No database migration or password reset is needed.
+
+Better Auth runs through server actions only. The adapter supports email/password sign-in, session lookup and logout against existing Kinga tables. Signup, invitation acceptance, email confirmation, password changes and resets remain application workflows. Keep the organisation and verification checks in the data access layer. Test adapter compatibility when updating Better Auth. Do not expose generic auth routes without implementing and reviewing their storage and access requirements.
 
 ## Environment
 
@@ -349,3 +357,7 @@ This is an MVP, not legal advice. Check these against current ODPC guidance:
 - **eTIMS** follows KRA's OSCU API specification v2.0. The sale fields, the tax type D treatment for a seller not registered for VAT, the payment method codes and the QR code's link (`…/common/link/etims/receipt/indexEtimsReceiptData?Data=<PIN><branch><signature>`) need checking against the sandbox and KRA's vetting. Register for VAT once turnover passes KSh 5M a year, and then the tax type and prices must change. Credit notes are sent as `rcptTyCd` R with the refunded amount as a positive figure and `salesSttsCd` 02, since the spec says nothing about signs or the credit note's own status; check both in the sandbox.
 - **Kinga's legal pages** in `src/app/(legal)/` are a starting draft, not reviewed by a lawyer. Have them reviewed, in particular the liability cap, the refund terms and the transfer safeguards. Set `SELLER_NAME`, `SELLER_ADDRESS` and `SELLER_EMAIL` so the pages name the real business and a contact. Update `SUBPROCESSORS` in `src/lib/legal.ts` when a provider or its location changes, and keep it in step with the deployment. For a change that matters, send `npm run legal-notice` at least 30 days ahead, as the Terms promise. The pages change as soon as they're deployed, so deploy the new text, and bump `TERMS_VERSION`, on the date the notice gives. Until then the summary in the email is all owners see of the change, so make it say everything that matters. Kinga needs its own ODPC registration as a controller and processor. The Privacy Notice says deleted data lingers in backups until overwritten, so make sure your backups do expire.
 - **Payments that arrive after deletion.** A checkout started before an organisation was deleted and paid afterwards isn't credited. The webhook logs `arrived after its organisation was deleted`, and you refund it in the Paystack dashboard.
+
+### Registration certificates
+
+Configure the four R2 variables in the server environment using a private bucket and bucket-scoped Object Read & Write credentials. Rotate before expiry. Apply migrations and allow 6 MB request bodies at the reverse proxy for 5 MB PDFs. The hourly reminders job also removes detached objects once the upload is at least an hour old. Run it with the same storage configuration. Database backups and JSON exports do not include PDF contents. Plan separate object backups and review storage location, retention and subprocessor notices before production use. File signature checks do not scan for malware.

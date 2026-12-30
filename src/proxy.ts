@@ -1,9 +1,10 @@
+import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Optimistic check only: bounce requests without a session cookie to /login.
 // Real authorisation happens in requireOrgContext() on every page and action.
 export function proxy(request: NextRequest) {
-  if (!request.cookies.has("session")) {
+  if (!getSessionCookie(request)) {
     const url = new URL("/login", request.url);
     return NextResponse.redirect(url);
   }
@@ -13,6 +14,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     "/dashboard/:path*",
+    "/setup/:path*",
     "/registrations/:path*",
     "/ropa/:path*",
     "/breaches/:path*",

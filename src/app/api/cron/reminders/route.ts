@@ -13,6 +13,7 @@ import { runParticularChangeAlerts } from "@/lib/particulars-alerts";
 import { pruneResetTokens } from "@/lib/password-reset";
 import { paystackFromEnv } from "@/lib/paystack";
 import { pruneRateLimits } from "@/lib/rate-limit";
+import { pruneCertificates } from "@/lib/certificates";
 import { runReminders } from "@/lib/reminders";
 import { runSubjectRequestAlerts } from "@/lib/subject-request-alerts";
 import { pruneInvitations } from "@/lib/team";
@@ -31,6 +32,7 @@ export async function GET(request: Request) {
 
   const send = createEmailSender();
   const reminders = await runReminders(db, send);
+  await pruneCertificates(db);
   const breaches = await runBreachAlerts(db, send);
   const requests = await runSubjectRequestAlerts(db, send);
   const complaints = await runComplaintAlerts(db, send);

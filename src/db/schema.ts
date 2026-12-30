@@ -5,6 +5,8 @@ import {
   date,
   index,
   integer,
+  jsonb,
+  foreignKey,
   pgEnum,
   pgSequence,
   pgTable,
@@ -397,6 +399,17 @@ export const memberships = pgTable(
   },
   (t) => [primaryKey({ columns: [t.userId, t.orgId] }), index("memberships_org_idx").on(t.orgId)],
 );
+
+// Setup choices are private to the member and removed when they leave.
+export const setupProgress = pgTable("setup_progress", {
+  orgId: uuid("org_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  draft: jsonb("draft"),
+  finished: boolean("finished").notNull().default(false),
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.orgId] }),
+  foreignKey({ columns: [t.userId, t.orgId], foreignColumns: [memberships.userId, memberships.orgId] }).onDelete("cascade"),
+]);
 
 /** A pending invitation to join an organisation. Accepting it deletes the row. */
 export const invitations = pgTable(
@@ -1358,3 +1371,10 @@ export type ServiceOrder = typeof serviceOrders.$inferSelect;
 export type EtimsInvoice = typeof etimsInvoices.$inferSelect;
 export type Refund = typeof refunds.$inferSelect;
 export type ActivityArea = (typeof activityAreaEnum.enumValues)[number];
+
+export const certificateFiles = pgTable("certificate_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  registrationId: uuid("registration_id").references(() => registrations.id, { onDelete: "set null" }),
+  bytes: integer("bytes").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("certificate_registration_idx").on(t.registrationId)]);

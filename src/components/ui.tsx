@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { BREACH_STATUS_LABEL, type BreachStatus } from "@/lib/breach";
@@ -426,8 +427,8 @@ export function FormMessage({ message, tone = "error" }: { message?: string; ton
 
 export function BackLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Link href={href} className="no-print mb-4 inline-block text-sm text-stone-600 hover:text-stone-900">
-      ← {children}
+    <Link href={href} className="no-print mb-4 inline-flex items-center gap-2 text-sm text-stone-600 hover:text-stone-900">
+      <ArrowLeft size={16} aria-hidden /> {children}
     </Link>
   );
 }

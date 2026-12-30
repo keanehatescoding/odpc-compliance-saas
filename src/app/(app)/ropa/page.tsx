@@ -62,6 +62,12 @@ export default async function RopaPage({ searchParams }: PageProps<"/ropa">) {
       />
 
       {suggestion && <ParticularsPrompt change={suggestion} />}
+      {query.custom === "1" && (
+        <p className="mb-6 rounded-lg border border-brand-100 bg-white p-4 text-sm text-stone-700">
+          You chose to write your own activity during setup.{" "}
+          <Link href="/ropa/new" className="font-semibold text-brand-700 hover:underline">Write it now</Link>
+        </p>
+      )}
 
       {all.length === 0 ? (
         <EmptyState title="Your RoPA is empty">

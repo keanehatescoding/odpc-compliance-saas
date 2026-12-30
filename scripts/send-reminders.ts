@@ -13,12 +13,14 @@ import { runParticularChangeAlerts } from "@/lib/particulars-alerts";
 import { pruneResetTokens } from "@/lib/password-reset";
 import { paystackFromEnv } from "@/lib/paystack";
 import { pruneRateLimits } from "@/lib/rate-limit";
+import { pruneCertificates } from "@/lib/certificates";
 import { runReminders } from "@/lib/reminders";
 import { runSubjectRequestAlerts } from "@/lib/subject-request-alerts";
 import { pruneInvitations } from "@/lib/team";
 
 const send = createEmailSender();
 const result = await runReminders(db, send);
+await pruneCertificates(db);
 console.log(
   `Checked ${result.checked} registrations; sent ${result.sent.length} reminders; ${result.failed.length} failed.`,
 );

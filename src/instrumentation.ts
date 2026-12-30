@@ -5,6 +5,7 @@ import type { Instrumentation } from "next";
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NODE_ENV !== "production") return;
   if (!process.env.APP_URL) throw new Error("APP_URL must be set in production. Email and payment links are built from it.");
+  if ((process.env.BETTER_AUTH_SECRET?.length ?? 0) < 32) throw new Error("Set BETTER_AUTH_SECRET before starting Kinga.");
   const { assertEmailConfigured } = await import("@/lib/email");
   assertEmailConfigured();
 }

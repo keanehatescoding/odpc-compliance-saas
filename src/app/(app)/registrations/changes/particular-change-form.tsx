@@ -29,8 +29,7 @@ export function ParticularChangeForm({
     <form action={action} className="max-w-3xl space-y-6">
       {change && <input type="hidden" name="id" value={change.id} />}
       {change && <input type="hidden" name="updatedAt" value={change.updatedAt.toISOString()} />}
-      <FormMessage message={state?.message} />
-      {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
+      <FormMessage message={state?.errors ? "Some fields need attention. See the messages below." : state?.message} />
 
       <Card className="space-y-5">
         <h2 className="font-semibold">What changed</h2>
