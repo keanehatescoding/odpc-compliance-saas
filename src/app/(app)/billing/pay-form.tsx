@@ -12,6 +12,11 @@ export function PayForm({ prices, renewing }: { prices: Record<BillingInterval, 
   return (
     <form action={action} className="mt-5 space-y-4">
       <FormMessage message={state?.message} />
+      <CheckboxField
+        name="save_card"
+        label={renewing ? "Save this card for automatic renewal instead" : "Save my card and renew automatically"}
+        hint="Card payments only. We'll charge the card for the same plan as each period ends, and email owners 3 days before. You can turn it off or remove the card here at any time. Paystack's checkout may also offer to save your card: you can skip that, as it doesn't turn on renewal here."
+      />
       <div className="flex flex-col gap-3 sm:flex-row">
         <SubmitButton name="interval" value="year" pendingText="Opening checkout…">
           Pay {formatKsh(prices.year)} for a year
@@ -20,11 +25,6 @@ export function PayForm({ prices, renewing }: { prices: Record<BillingInterval, 
           Pay {formatKsh(prices.month)} for a month
         </SubmitButton>
       </div>
-      <CheckboxField
-        name="save_card"
-        label={renewing ? "Save this card for automatic renewal instead" : "Save my card and renew automatically"}
-        hint="Card payments only. We'll charge the card for the same plan as each period ends, and email owners 3 days before. You can turn it off or remove the card here at any time."
-      />
     </form>
   );
 }
