@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs the reminder, alert, renewal and billing-email job once, through the
+# running app. kinga-reminders.service runs it every hour with the settings in
+# kinga.env.
+set -euo pipefail
+app="${KINGA_URL:-http://127.0.0.1:3000}"
+[ -n "${CRON_SECRET:-}" ] || { echo "Set CRON_SECRET in /etc/kinga/kinga.env and restart kinga." >&2; exit 78; }
+
+# The app may be restarting for a deploy. Only this check is retried, not the job.
+curl -fsS --retry 30 --retry-delay 2 --retry-all-errors --retry-max-time 60 -m 5 -o /dev/null "$app/api/health" 2> /dev/null ||
+  { echo "The app isn't healthy, so the job didn't run. Its last log lines are in: journalctl -u kinga" >&2; exit 1; }
+
+# The secret goes in through a file descriptor to keep it out of the process list.
+status="$(curl -sS -m 1200 -o /dev/null -w '%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "$CRON_SECRET") "$app/api/cron/reminders")"
+[ "$status" = 200 ] || { echo "The job answered $status. The app logs what failed: journalctl -u kinga" >&2; exit 1; }
+echo "The job ran without failures."

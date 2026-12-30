@@ -49,8 +49,8 @@ if ! grep -q '^BETTER_AUTH_SECRET=' /etc/kinga/kinga.env; then
   printf '\nBETTER_AUTH_SECRET=%s\n' "$(openssl rand -hex 32)" >> /etc/kinga/kinga.env
 fi
 
-install -m 755 kinga-deploy kinga-backup kinga-backup-alert kinga-restore /usr/local/sbin/
-install -m 644 kinga.service kinga-backup.service kinga-backup.timer kinga-backup-alert@.service /etc/systemd/system/
+install -m 755 kinga-deploy kinga-backup kinga-backup-alert kinga-reminders kinga-restore /usr/local/sbin/
+install -m 644 kinga.service kinga-backup.service kinga-backup.timer kinga-backup-alert@.service kinga-reminders.service kinga-reminders.timer /etc/systemd/system/
 systemctl daemon-reload
 # kinga-restore keeps the app off until the restore is finished or cancelled. Its
 # signs are a prepared copy, the mark finish leaves, and a read-only live database.
@@ -68,7 +68,7 @@ else
   systemctl try-restart kinga
   systemctl enable -q kinga
 fi
-systemctl enable -q --now kinga-backup.timer
+systemctl enable -q --now kinga-backup.timer kinga-reminders.timer
 
 if [ -n "${1:-}" ]; then
   echo 'kinga-deploy ALL=(root) NOPASSWD: /usr/local/sbin/kinga-deploy *' > /etc/sudoers.d/kinga-deploy

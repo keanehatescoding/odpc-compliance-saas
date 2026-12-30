@@ -4,6 +4,12 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # ESLint can't start with TypeScript 7 until typescript-eslint supports it:
+      # https://github.com/typescript-eslint/typescript-eslint/issues/10940
+      # Remove this once it does.
+      - dependency-name: typescript
+        versions: [">=7"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

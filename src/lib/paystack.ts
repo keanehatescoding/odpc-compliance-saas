@@ -224,13 +224,52 @@ function parseAuthorization(a: unknown): PaystackAuthorization | null {
   };
 }
 
+/** How far a webhook's signing time may be from ours, in seconds. Paystack signs retries again with a new time. */
+const WEBHOOK_TOLERANCE = 300;
+
+/** The webhook signing secrets in PAYSTACK_WEBHOOK_SECRET: one, or two separated by a comma while changing over. */
+export function webhookSecretsFromEnv(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.PAYSTACK_WEBHOOK_SECRET ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
 /**
- * Paystack signs each webhook body with HMAC-SHA512 of the secret key, in
- * `x-paystack-signature` as hex. Anything that isn't 128 hex digits is
- * rejected before comparing, since timingSafeEqual throws on unequal lengths.
+ * Checks a webhook's `Paystack-Signature` header, which looks like
+ * `t=1760270400,v1=whk_3f9a1c2e:9d1b…`. Each `v1` is a key ID and the
+ * HMAC-SHA512, as hex, of the time, a dot and the raw body, keyed with the
+ * whole signing secret (`whsec_` included). There are two while a secret is
+ * being replaced, and any match will do.
+ * https://paystack.com/docs/payments/webhooks/#signature-validation
  */
-export function verifyWebhookSignature(rawBody: string, signature: string | null, secretKey: string): boolean {
+export function verifyWebhookSignature(rawBody: Buffer, header: string | null, secrets: string[], now = new Date()): boolean {
+  const times: string[] = [];
+  const signatures: string[] = [];
+  for (const part of (header ?? "").split(",")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const name = part.slice(0, eq).trim();
+    const value = part.slice(eq + 1).trim();
+    if (name === "t") times.push(value);
+    else if (name === "v1") signatures.push(value.slice(value.indexOf(":") + 1));
+  }
+  if (times.length !== 1 || !/^\d+$/.test(times[0])) return false;
+  if (Math.abs(Math.floor(now.getTime() / 1000) - Number(times[0])) > WEBHOOK_TOLERANCE) return false;
+  return secrets.some((secret) => {
+    const expected = createHmac("sha512", secret).update(`${times[0]}.`).update(rawBody).digest();
+    return signatures.some((signature) => matches(signature, expected));
+  });
+}
+
+/**
+ * Checks the older `x-paystack-signature` header, which Paystack has
+ * deprecated: the HMAC-SHA512 of the raw body, as hex, keyed with the secret
+ * key. Used until a webhook signing secret is set.
+ */
+export function verifyLegacyWebhookSignature(rawBody: Buffer, signature: string | null, secretKey: string): boolean {
+  return matches(signature, createHmac("sha512", secretKey).update(rawBody).digest());
+}
+
+/** Anything that isn't 128 hex digits is rejected before comparing, since timingSafeEqual throws on unequal lengths. */
+function matches(signature: string | null, expected: Buffer): boolean {
   if (!signature || !/^[0-9a-f]{128}$/i.test(signature)) return false;
-  const expected = createHmac("sha512", secretKey).update(rawBody).digest();
   return timingSafeEqual(Buffer.from(signature, "hex"), expected);
 }
