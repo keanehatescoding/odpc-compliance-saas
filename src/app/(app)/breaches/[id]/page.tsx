@@ -8,6 +8,7 @@ import { BackLink, BreachStatusBadge, buttonClass, Card, cx, PageHeader } from "
 import {
   BREACH_KINDS,
   breachStatus,
+  hoursLeft,
   notificationDeadline,
   NOTIFY_WHOM,
   NOTIFY_WITHIN_HOURS,
@@ -22,6 +23,7 @@ import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 import { BreachForm } from "../breach-form";
 import { NoteForm } from "./note-form";
+import { StickyStatus } from "./sticky-status";
 
 export const metadata: Metadata = { title: "Breach" };
 
@@ -43,6 +45,7 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
   const deadline = notificationDeadline(breach);
   const tasks = outstandingTasks(breach);
   const running = status === "open" || status === "overdue";
+  const urgent = status === "open" && hoursLeft(breach, now) < 24;
 
   return (
     <>
@@ -60,7 +63,6 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
                 Draft notice to affected people
               </Link>
             )}
-            <DeleteButton action={deleteBreach.bind(null, breach.id)} />
           </>
         }
       />
@@ -68,14 +70,14 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
       <Card
         className={cx(
           "mb-6 max-w-3xl",
-          status === "overdue" && "border-red-300 bg-red-50",
-          status === "open" && "border-orange-300 bg-orange-50",
+          (status === "overdue" || urgent) && "border-red-300 bg-red-50",
+          status === "open" && !urgent && "border-orange-300 bg-orange-50",
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <BreachStatusBadge status={status} />
           {running && (
-            <p className={cx("text-2xl font-semibold", status === "overdue" ? "text-red-800" : "text-orange-900")}>
+            <p className={cx("text-2xl font-semibold", status === "overdue" || urgent ? "text-red-800" : "text-orange-900")}>
               <Countdown deadline={deadline.toISOString()} now={now.toISOString()} />
             </p>
           )}
@@ -87,7 +89,8 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
               aware ({formatDateTime(breach.discoveredAt)}).
               {role === "controller" &&
                 " If you assess that harm is unlikely, record your reasoning below and notification is not required."}
-              {status === "overdue" && " The notification must now include the reasons for the delay."}
+              {status === "overdue" &&
+                " The notification is late and must now include the reasons for the delay (s.43, Data Protection Act)."}
             </>
           ) : status === "notified" ? (
             <>
@@ -108,6 +111,8 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
           </ul>
         )}
       </Card>
+
+      <StickyStatus status={status} deadline={deadline.toISOString()} now={now.toISOString()} />
 
       <BreachForm
         breach={breach}
@@ -136,6 +141,10 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
           ))}
         </ol>
       </Card>
+
+      <div className="mt-8 max-w-3xl border-t border-stone-200 pt-6">
+        <DeleteButton action={deleteBreach.bind(null, breach.id)} label="Delete this breach" />
+      </div>
     </>
   );
 }

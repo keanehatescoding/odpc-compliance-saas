@@ -39,7 +39,7 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
       <PageHeader
         title={request.requesterName}
         description={`${info.label} · received ${formatDate(request.receivedOn)}`}
-        actions={<DeleteButton action={deleteSubjectRequest.bind(null, request.id)} />}
+        actions={<a href="#record-response" className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50">{open ? "Record response" : "Review response"}</a>}
       />
 
       <Card
@@ -81,6 +81,9 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
       </Card>
 
       <RequestForm request={request} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete request" action={deleteSubjectRequest.bind(null, request.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={request.id} />
     </>
   );

@@ -76,8 +76,8 @@ export function RequestForm({ request, defaults }: { request?: SubjectRequest; d
       </Card>
 
       {request && (
-        <Card className="space-y-5">
-          <h2 className="font-semibold">Your response</h2>
+        <Card id="record-response" className="scroll-mt-4 space-y-5">
+            <h2 className="font-semibold">Your response</h2>
           <div className="grid gap-5 sm:grid-cols-2">
             <SelectField
               name="outcome"
@@ -100,7 +100,9 @@ export function RequestForm({ request, defaults }: { request?: SubjectRequest; d
         </Card>
       )}
 
-      <SubmitButton>{request ? "Save changes" : "Log request"}</SubmitButton>
+      <div className="sticky bottom-0 z-10 border-t border-stone-200 bg-white p-3 sm:static sm:border-0 sm:bg-transparent sm:p-0">
+        <SubmitButton>{request ? "Save changes" : "Log request"}</SubmitButton>
+      </div>
     </form>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CopyButton } from "@/components/copy-button";
 import { PrintButton } from "@/components/print-button";
 import { BackLink, Card } from "@/components/ui";
 import { notificationSections, subjectNoticeSections } from "@/lib/breach";
@@ -38,9 +39,15 @@ export default async function BreachNoticePage({ params, searchParams }: PagePro
 
   return (
     <div className="bg-white p-8 print:p-0">
-      <div className="no-print mb-6 flex items-center justify-between">
+      <div className="no-print mb-6 flex flex-wrap items-center justify-between gap-3">
         <BackLink href={`/breaches/${breach.id}`}>Back to breach</BackLink>
-        <PrintButton />
+        <div className="flex gap-2">
+          <CopyButton
+            text={sections.map((s) => `${s.heading}\n${s.body}`).join("\n\n")}
+            label={forSubjects ? "Copy as plain text" : "Copy to clipboard"}
+          />
+          <PrintButton />
+        </div>
       </div>
 
       <Card className="no-print mb-8 max-w-3xl border-amber-300 bg-amber-50 text-sm text-stone-700">

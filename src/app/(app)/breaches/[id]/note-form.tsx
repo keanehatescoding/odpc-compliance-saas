@@ -14,7 +14,8 @@ export function NoteForm({ breachId }: { breachId: string }) {
       <TextArea
         name="note"
         label="Add to the log"
-        placeholder="e.g. Asked the group admin to delete the message; confirmed deleted at 14:20."
+        hint="Start with the time, e.g. '14:20 — Confirmed the message was deleted.'"
+        placeholder="e.g. 14:20 — Asked the group admin to delete the message; confirmed deleted."
         errors={state?.errors}
         values={state?.values}
       />

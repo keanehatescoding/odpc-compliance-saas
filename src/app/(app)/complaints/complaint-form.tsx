@@ -99,7 +99,7 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
 
       {complaint && (
         <>
-          <Card className="space-y-5">
+          <Card id="record-response" className="scroll-mt-4 space-y-5">
             <h2 className="font-semibold">Your response</h2>
             <TextField
               name="respondedOn"
@@ -141,7 +141,9 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
         </>
       )}
 
-      <SubmitButton>{complaint ? "Save changes" : "Log it"}</SubmitButton>
+      <div className="sticky bottom-0 z-10 border-t border-stone-200 bg-white p-3 sm:static sm:border-0 sm:bg-transparent sm:p-0">
+        <SubmitButton>{complaint ? "Save changes" : "Log complaint or notice"}</SubmitButton>
+      </div>
     </form>
   );
 }
