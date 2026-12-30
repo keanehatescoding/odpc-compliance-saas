@@ -2,7 +2,7 @@ import { db } from "@/db";
 import { afterPaymentCredited } from "@/lib/after-payment";
 import { recordPayment } from "@/lib/billing";
 import { createEmailSender } from "@/lib/email";
-import { createPaystack, parseTransaction, verifyWebhookSignature } from "@/lib/paystack";
+import { createPaystack, parseTransaction, verifyLegacyWebhookSignature, verifyWebhookSignature, webhookSecretsFromEnv } from "@/lib/paystack";
 import { recordRefunds } from "@/lib/refunds";
 
 // Set this URL as the webhook in the Paystack dashboard. Paystack retries
@@ -12,14 +12,21 @@ export async function POST(request: Request) {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) return new Response("Payments not configured", { status: 503 });
 
-  const body = await request.text();
-  if (!verifyWebhookSignature(body, request.headers.get("x-paystack-signature"), secret)) {
+  // The signature covers the exact bytes sent, so check them before decoding.
+  const body = Buffer.from(await request.arrayBuffer());
+  // With a signing secret set, the older signature isn't accepted: it has no
+  // time in it, so dropping the new header would get around that check.
+  const signingSecrets = webhookSecretsFromEnv();
+  const signed = signingSecrets.length
+    ? verifyWebhookSignature(body, request.headers.get("paystack-signature"), signingSecrets)
+    : verifyLegacyWebhookSignature(body, request.headers.get("x-paystack-signature"), secret);
+  if (!signed) {
     return new Response("Invalid signature", { status: 401 });
   }
 
   let event: { event?: string; data?: Record<string, unknown> };
   try {
-    event = JSON.parse(body);
+    event = JSON.parse(body.toString("utf8"));
   } catch {
     return new Response("Invalid JSON", { status: 400 });
   }
