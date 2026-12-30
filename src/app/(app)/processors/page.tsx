@@ -1,8 +1,10 @@
+import { Plus } from "lucide-react";
+import { ProtectionRecords } from "@/components/protection-records";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { buttonClass, Card, EmptyState, PageHeader, Pill, ProcessorStatusBadge } from "@/components/ui";
+import { buttonClass, EmptyState, PageHeader, Pill, ProcessorStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { processorStatus } from "@/lib/processor";
+import { PROCESSOR_STATUS_LABEL, processorStatus } from "@/lib/processor";
 import { listProcessorLinks, listProcessors } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 
@@ -22,9 +24,10 @@ export default async function ProcessorsPage() {
     <>
       <PageHeader
         title="Processors"
-        description="The suppliers and service providers that handle personal data for you, such as a payroll bureau, a management system or a cloud host. Section 42 of the Act says you must choose ones that keep it secure, and have a written contract with each."
+        description="Track suppliers that handle personal data for you, the activities they support and their contracts."
         actions={
           <Link href="/processors/new" className={buttonClass.primary}>
+            <Plus size={16} aria-hidden />
             Add a processor
           </Link>
         }
@@ -37,44 +40,41 @@ export default async function ProcessorsPage() {
           storage. You stay responsible for what they do with it.
         </EmptyState>
       ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50 text-xs text-stone-600 uppercase">
-              <tr>
-                <th className="px-4 py-3 font-medium">Processor</th>
-                <th className="px-4 py-3 font-medium">Activities</th>
-                <th className="px-4 py-3 font-medium">Contract</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {rows.map((p) => (
-                <tr key={p.id} className="align-top hover:bg-stone-50">
-                  <td className="px-4 py-3">
-                    <Link href={`/processors/${p.id}`} className="font-medium hover:underline">
-                      {p.name}
-                    </Link>
-                    <p className="mt-0.5 line-clamp-2 text-stone-600">{p.service}</p>
-                    {p.outsideKenya && (
-                      <p className="mt-1">
-                        <Pill>Outside Kenya</Pill>
-                      </p>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-stone-700 tabular-nums">{p.activities}</td>
-                  <td className="px-4 py-3">
-                    <ProcessorStatusBadge status={p.status} />
-                    {p.contractSignedOn && (
-                      <p className="mt-1 text-xs text-stone-600">
-                        Signed {formatDate(p.contractSignedOn)}
-                        {p.contractReviewOn && ` · review ${formatDate(p.contractReviewOn)}`}
-                      </p>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <ProtectionRecords
+          title="Suppliers"
+          placeholder="Search supplier or service"
+          columns={["Processor", "Activities", "Contract"]}
+          rows={rows.map((p) => ({
+            id: p.id,
+            search: [p.name, p.service].filter(Boolean).join(" "),
+            status: PROCESSOR_STATUS_LABEL[p.status],
+            cells: [
+              <div key="0">
+                <Link href={`/processors/${p.id}`} className="font-bold text-brand-700 hover:underline">
+                  {p.name}
+                </Link>
+                <p className="mt-0.5 line-clamp-2 text-stone-600">{p.service}</p>
+                {p.outsideKenya && (
+                  <p className="mt-1">
+                    <Pill>Outside Kenya</Pill>
+                  </p>
+                )}
+              </div>,
+              <div key="1">
+                {p.activities}
+              </div>,
+              <div key="2">
+                <ProcessorStatusBadge status={p.status} />
+                {p.contractSignedOn && (
+                  <p className="mt-1 text-xs text-stone-600">
+                    Signed {formatDate(p.contractSignedOn)}
+                    {p.contractReviewOn && ` · review ${formatDate(p.contractReviewOn)}`}
+                  </p>
+                )}
+              </div>,
+            ],
+          }))}
+        />
       )}
     </>
   );

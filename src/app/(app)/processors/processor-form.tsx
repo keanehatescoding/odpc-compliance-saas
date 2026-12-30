@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { saveProcessor } from "@/app/actions/processors";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, CheckboxField, FormMessage, TextArea, TextField } from "@/components/ui";
 import type { Processor } from "@/db/schema";
@@ -26,7 +27,7 @@ export function ProcessorForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The processor</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The processor</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="name" label="Name" placeholder="e.g. Your payroll bureau or bulk SMS provider" initial={processor?.name} {...f} />
           <TextField name="contact" label="Contact details" placeholder="Person, phone or email" initial={processor?.contact} {...f} />
@@ -55,7 +56,7 @@ export function ProcessorForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Where the data goes</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Where the data goes</h2>
         <TextField
           name="location"
           label="Where they hold the data"
@@ -73,7 +74,7 @@ export function ProcessorForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Security and contract</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Security and contract</h2>
         <TextArea
           name="guarantees"
           label="How you checked they keep the data secure"
@@ -111,7 +112,9 @@ export function ProcessorForm({
         <TextArea name="notes" label="Notes" rows={3} initial={processor?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{processor ? "Save changes" : "Add processor"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["The processor", "Where the data goes", "Security and contract"]}>
+        <SubmitButton>{processor ? "Save changes" : "Add processor"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

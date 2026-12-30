@@ -31,7 +31,7 @@ export default async function LiaPage({ params }: PageProps<"/lia/[id]">) {
   return (
     <>
       <BackLink href="/lia">Legitimate interests</BackLink>
-      <PageHeader title={assessment.name} actions={<DeleteButton action={deleteLia.bind(null, assessment.id)} />} />
+      <PageHeader title={assessment.name} />
 
       <Card
         className={cx(
@@ -87,6 +87,9 @@ export default async function LiaPage({ params }: PageProps<"/lia/[id]">) {
       </Card>
 
       <LiaForm assessment={assessment} activities={activities.map((a) => ({ id: a.id, name: a.name }))} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete assessment" action={deleteLia.bind(null, assessment.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={assessment.id} />
     </>
   );

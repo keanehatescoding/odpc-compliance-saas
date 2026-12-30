@@ -31,7 +31,7 @@ export default async function ConsentPage({ params }: PageProps<"/consents/[id]"
   return (
     <>
       <BackLink href="/consents">Consent records</BackLink>
-      <PageHeader title={consent.name} actions={<DeleteButton action={deleteConsent.bind(null, consent.id)} />} />
+      <PageHeader title={consent.name} />
 
       <Card
         className={cx(
@@ -81,6 +81,9 @@ export default async function ConsentPage({ params }: PageProps<"/consents/[id]"
       </Card>
 
       <ConsentForm consent={consent} activities={activities.map((a) => ({ id: a.id, name: a.name }))} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete consent record" action={deleteConsent.bind(null, consent.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={consent.id} />
     </>
   );
