@@ -1,5 +1,6 @@
 "use server";
 
+import { uploadCertificate } from "./certificates";
 import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -59,7 +60,7 @@ export async function saveRegistration(_prev: FormState, formData: FormData): Pr
     if (!id) {
       const [created] = await tx.insert(registrations).values({ ...parsed.data, orgId: org.id }).returning();
       await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "registration", subjectId: created.id, summary: `added ${describe.registration(created)}` });
-      return { kind: "saved" as const };
+      return { kind: "created" as const, id: created.id };
     }
     if (!before) return { kind: "not_found" as const };
 
@@ -73,7 +74,17 @@ export async function saveRegistration(_prev: FormState, formData: FormData): Pr
   if (outcome.kind === "invalid") return outcome.state;
 
   revalidatePath("/", "layout");
-  redirect(!id && formData.get("setup") === "1" ? "/setup" : "/registrations");
+  if (outcome.kind === "created") {
+    const file = formData.get("certificate");
+    if (file instanceof File && (file.name || file.size)) {
+      const result = await uploadCertificate(outcome.id, { ok: false, message: "" }, formData);
+      if (!result.ok) {
+        redirect(`/registrations/${outcome.id}?upload=failed#certificates`);
+      }
+    }
+    redirect(`/registrations/${outcome.id}#certificates`);
+  }
+  redirect("/registrations");
 }
 
 export async function deleteRegistration(id: string): Promise<void> {
