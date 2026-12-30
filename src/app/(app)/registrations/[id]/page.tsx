@@ -40,10 +40,7 @@ export default async function EditRegistrationPage({ params, searchParams }: Pag
       <section id="certificates" className="my-6 max-w-2xl rounded-2xl border border-stone-200 bg-white p-5">
         <h2 className="font-semibold">Certificate files</h2>
         <p className="mt-1 text-sm text-stone-600">Upload your ODPC certificate as a PDF up to 5 MB. Your team can download earlier versions here.</p>
-        {(await searchParams).upload === "failed" && (
-          <p role="alert" className="mt-3 text-sm text-red-700">Registration saved, but the certificate upload failed. Check the PDF and try again below.</p>
-        )}
-        <CertificateUpload id={id} />
+        <CertificateUpload id={id} failed={(await searchParams).upload === "failed"} />
         {files.map(file => (
           <div key={file.id} className="mt-4 border-t border-stone-100 pt-4 text-sm">
             <div className="flex items-start gap-3">
@@ -55,13 +52,13 @@ export default async function EditRegistrationPage({ params, searchParams }: Pag
             </div>
             <div className="mt-2 flex items-center gap-4 pl-7">
               <a className="flex items-center gap-1 font-medium text-teal-800 hover:underline" href={`/registrations/${id}/certificate/${file.id}`}><Download size={16} /> Download</a>
-              <DeleteButton label="Remove" action={removeCertificate.bind(null, id, file.id)} />
+              <DeleteButton align="left" label="Remove" action={removeCertificate.bind(null, id, file.id)} />
             </div>
           </div>
         ))}
       </section>
       <div className="mb-6 max-w-2xl">
-        <DeleteButton action={deleteRegistration.bind(null, registration.id)} label={`Delete ${role.toLowerCase()} registration`} />
+        <DeleteButton align="left" action={deleteRegistration.bind(null, registration.id)} label={`Delete ${role.toLowerCase()} registration`} />
       </div>
       <RecordHistory orgId={org.id} subjectId={registration.id} />
     </>

@@ -9,7 +9,8 @@ import { accessFor } from "./plans";
 import { isStaff } from "./staff";
 import { nextCookies } from "better-auth/next-js";
 import { APIError } from "better-auth/api";
-import { kingaAuth } from "./better-auth";
+import { kingaAuth, signOut } from "./better-auth";
+import { MAX_PASSWORD_LENGTH } from "./password";
 
 let instance: ReturnType<typeof kingaAuth> | undefined;
 function auth() {
@@ -18,6 +19,8 @@ function auth() {
 }
 
 export async function signIn(email: string, password: string, expectedId?: string) {
+  // No account has one this long, and Better Auth throws rather than calling it wrong.
+  if (password.length > MAX_PASSWORD_LENGTH) return false;
   try {
     const result = await auth().api.signInEmail({ body: { email, password }, headers: await headers() });
     if (expectedId && result.user.id !== expectedId) {
@@ -38,7 +41,7 @@ export async function createSession(userId: string, password: string) {
 }
 
 export async function destroySession() {
-  await auth().api.signOut({ headers: await headers() });
+  await signOut(db, auth(), await headers());
 }
 
 const current = cache(async () => {

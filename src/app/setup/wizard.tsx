@@ -56,7 +56,7 @@ export function Wizard({ initial, orgId, org, sector, firstName, today, existing
     }
     const next = { ...d, step: Math.min(step, 3) };
     start(async () => {
-      const message = await saveSetup(orgId, next, skip ? "skip" : step === 4 ? "finish" : "save");
+      const message = await saveSetup(orgId, next, skip ? "skip" : step === 4 ? "finish" : "save", existing.length > 0);
       if (message) return setError(message);
       update(next);
       window.scrollTo(0, 0);

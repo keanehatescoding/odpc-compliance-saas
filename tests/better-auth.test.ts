@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
 import { proxy } from "@/proxy";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { openTestDb } from "./helpers/db";
-import { kingaAuth } from "@/lib/better-auth";
+import { kingaAuth, signOut } from "@/lib/better-auth";
 import { sessions, users } from "@/db/schema";
-import { hashPassword } from "@/lib/password";
+import { hashPassword, MAX_PASSWORD_LENGTH } from "@/lib/password";
 import { issueResetToken, resetPassword } from "@/lib/password-reset";
 import { newToken, hashToken } from "@/lib/tokens";
 
@@ -35,4 +35,22 @@ test("existing credentials, signed cookies and server-side revocation", async ()
   await resetPassword(db, token, await hashPassword("a different password"));
   expect(await auth.api.getSession({ headers: old })).toBeNull();
   await expect(auth.api.signInEmail({ body })).rejects.toMatchObject({ status: "UNAUTHORIZED" });
+}, 60000);
+
+test("accepts the longest password the app allows, and keeps the session if signing out fails", async () => {
+  const db = await openTestDb();
+  const auth = kingaAuth(db, "http://localhost:3000", newToken());
+  const body = { email: "long@example.com", password: "x".repeat(MAX_PASSWORD_LENGTH) };
+  await db.insert(users).values({ name: "Long", email: body.email, passwordHash: await hashPassword(body.password) });
+  const signedIn = await auth.api.signInEmail({ body, returnHeaders: true });
+  const headers = new Headers({ cookie: signedIn.headers.get("set-cookie")!.split(";")[0] });
+
+  const failing = vi.spyOn(db, "delete").mockImplementation(() => { throw new Error("database down"); });
+  await expect(signOut(db, auth, headers)).rejects.toThrow("database down");
+  failing.mockRestore();
+  expect(await auth.api.getSession({ headers })).not.toBeNull();
+
+  const out = await signOut(db, auth, headers);
+  expect(out.headers.get("set-cookie")).toMatch(/max-age=0/i);
+  expect(await db.select().from(sessions)).toHaveLength(0);
 }, 60000);

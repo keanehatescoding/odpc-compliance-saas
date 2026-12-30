@@ -7,3 +7,11 @@ test("dated work is ordered by urgency across categories, with undated tasks las
   expect(tasks.map(bucket)).toEqual(["Overdue", "Overdue", "Next 7 days", "Next 7 days", "Next 7 days", "Next 7 days", "Later", "No date", "No date"]);
   expect(tasks.slice(-2).map(t => t.text)).toEqual(["0", "6"]);
 });
+
+test("a deadline that passed earlier today is overdue without changing its date", () => {
+  const passed = { text: "passed", href: "/", days: 0, overdue: true };
+  const tasks = [{ text: "today", href: "/", days: 0 }, passed, { text: "yesterday", href: "/", days: -1 }];
+  expect(bucket(passed)).toBe("Overdue");
+  expect(tasks.sort(byDeadline).map(t => t.text)).toEqual(["yesterday", "passed", "today"]);
+  expect(passed.days).toBe(0);
+});

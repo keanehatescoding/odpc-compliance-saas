@@ -26,11 +26,8 @@ const empty: Record<Filter, string> = {
   "No date": "Every task has a date.",
 };
 
-/** `overdue` marks a deadline that passed earlier today, which `days` alone can't show. */
-export type DashboardTask = Task & { overdue?: boolean };
-
 /** The filters live in the URL, so they survive opening a task and coming back. */
-export function TaskList({ tasks, today }: { tasks: DashboardTask[]; today: string }) {
+export function TaskList({ tasks, today }: { tasks: Task[]; today: string }) {
   const params = useSearchParams();
   const path = usePathname();
   const [expandedView, setExpandedView] = useState<string>();
@@ -130,7 +127,7 @@ function DueDate({ days, overdue, today }: { days: number; overdue?: boolean; to
 }
 
 function dueText(days: number, overdue: boolean | undefined, date: string) {
-  if (overdue && days >= -1) return "Overdue";
+  if (overdue && days === 0) return "Overdue";
   if (days < 0) return `${-days} ${days === -1 ? "day" : "days"} overdue`;
   if (days === 0) return "Due today";
   if (days === 1) return "Due tomorrow";

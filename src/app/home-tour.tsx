@@ -1,15 +1,16 @@
 ﻿"use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { BadgeCheck, ChevronDown, FileStack, Menu, ShieldAlert, X } from "lucide-react";
 
 const links = [["preview", "Product tour"], ["how", "How it works"], ["pricing", "Pricing"], ["faq", "FAQs"]];
 
 export function HomeNav() {
   const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
   return (
-    <nav aria-label="Main" className="order-last md:order-none" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
-      <button aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} aria-controls="home-links"
+    <nav aria-label="Main" className="order-last md:order-none" onKeyDown={e => { if (e.key === "Escape" && open) { setOpen(false); toggle.current?.focus(); } }}>
+      <button ref={toggle} aria-expanded={open} aria-label={open ? "Close menu" : "Open menu"} aria-controls="home-links"
         className="grid size-11 place-items-center md:hidden" onClick={() => setOpen(!open)}>
         {open ? <X /> : <Menu />}
       </button>
