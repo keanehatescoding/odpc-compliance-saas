@@ -9,10 +9,10 @@ import { PASSWORD_CHANGED } from "@/lib/auth-messages";
 export function ChangePasswordForm() {
   const [state, action] = useActionState(changePassword, undefined);
   return (
-    <Card className="max-w-2xl">
-      <h2 className="text-base font-semibold">Password</h2>
+    <Card id="password" className="scroll-mt-6">
+      <h2 className="font-semibold">Password</h2>
       <p className="mt-1 text-sm text-stone-600">Changing it signs you out on every other device.</p>
-      <form action={action} className="mt-5 space-y-5">
+      <form action={action} className="mt-5 max-w-md space-y-5">
         <FormMessage message={state?.message} tone={state?.message === PASSWORD_CHANGED ? "success" : "error"} />
         <TextField name="current" label="Current password" type="password" autoComplete="current-password" required errors={state?.errors} />
         <TextField
