@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { saveActivity } from "@/app/actions/ropa";
 import { SubmitButton } from "@/components/submit-button";
-import { Card, CheckboxField, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
+import { Card, CheckboxField, cx, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { ProcessingActivity } from "@/db/schema";
 import { AUTOMATED_DECISION_GROUNDS } from "@/lib/automated-decision";
 import { KENYA_DATA_PURPOSES, KENYA_HOSTING } from "@/lib/data-localisation";
@@ -14,9 +14,114 @@ import { RETENTION_UNITS } from "@/lib/retention";
 import { ACTIVITY_ROLES } from "@/lib/ropa";
 import { HEALTH_DATA_CONDITIONS, SENSITIVE_DATA_GROUNDS } from "@/lib/sensitive-data";
 
+const SECTIONS = [
+  { id: "what-and-why", label: "What and why" },
+  { id: "whose-data", label: "Whose data" },
+  { id: "data-source", label: "Data source" },
+  { id: "children", label: "Children" },
+  { id: "sharing", label: "Sharing" },
+  { id: "kenya", label: "Kept in Kenya" },
+  { id: "retention", label: "Retention" },
+  { id: "risk", label: "Risk screening" },
+  { id: "automated", label: "Automated" },
+  { id: "marketing", label: "Marketing" },
+] as const;
+
+function useActiveSection() {
+  const [active, setActive] = useState<string>(SECTIONS[0].id);
+  useEffect(() => {
+    const els = SECTIONS.map((s) => document.getElementById(s.id)).filter(Boolean) as HTMLElement[];
+    if (els.length === 0) return;
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) setActive(visible[0].target.id);
+      },
+      { rootMargin: "-10% 0px -60% 0px", threshold: 0 },
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
+  return active;
+}
+
+function MobileSectionBar() {
+  const active = useActiveSection();
+  const navRef = useRef<HTMLElement>(null);
+  const activeIdx = SECTIONS.findIndex((s) => s.id === active);
+
+  useEffect(() => {
+    if (!navRef.current) return;
+    const activeEl = navRef.current.querySelector("[aria-current=step]");
+    if (activeEl) activeEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }, [active]);
+
+  return (
+    <nav ref={navRef} className="no-print sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto bg-white/95 px-4 py-2 backdrop-blur scrollbar-none lg:hidden" aria-label="Form progress">
+      {SECTIONS.map((s, i) => (
+        <a
+          key={s.id}
+          href={`#${s.id}`}
+          aria-current={active === s.id ? "step" : undefined}
+          className={cx(
+            "shrink-0 rounded-full px-3 py-1 text-xs transition-colors",
+            active === s.id
+              ? "bg-brand-600 font-medium text-white"
+              : i < activeIdx
+                ? "bg-brand-100 text-brand-700"
+                : "bg-stone-100 text-stone-500",
+          )}
+        >
+          {s.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function SectionNav() {
+  const active = useActiveSection();
+  const handleClick = useCallback((e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    const id = e.currentTarget.getAttribute("href")?.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, []);
+  return (
+    <nav className="no-print hidden lg:sticky lg:top-4 lg:block lg:self-start" aria-label="Form sections">
+      <ul className="space-y-0.5 text-sm">
+        {SECTIONS.map((s) => (
+          <li key={s.id}>
+            <a
+              href={`#${s.id}`}
+              onClick={handleClick}
+              className={cx(
+                "block rounded-md px-3 py-1.5 transition-colors",
+                active === s.id
+                  ? "bg-brand-50 font-medium text-brand-700"
+                  : "text-stone-600 hover:bg-stone-100 hover:text-stone-900",
+              )}
+            >
+              {s.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
   const [state, action] = useActionState(saveActivity, undefined);
   const f = { errors: state?.errors, values: state?.values };
+  const formRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!state?.errors || !formRef.current) return;
+    const first = formRef.current.querySelector("[aria-invalid=true], .text-red-700");
+    if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [state]);
 
   const submittedSensitive = state?.values ? [state.values.sensitiveCategories ?? []].flat() : null;
   const sensitive = new Set(submittedSensitive ?? activity?.sensitiveCategories ?? []);
@@ -24,12 +129,15 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
   const grounds = new Set<string>(submittedGrounds ?? activity?.indirectCollectionGrounds ?? []);
 
   return (
-    <form action={action} className="max-w-3xl space-y-6">
+    <div className="lg:grid lg:grid-cols-[10rem_1fr] lg:gap-8">
+      <SectionNav />
+    <form ref={formRef} action={action} className="max-w-3xl space-y-6 scroll-mt-4">
+      <MobileSectionBar />
       {activity && <input type="hidden" name="id" value={activity.id} />}
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
-      <Card className="space-y-5">
+      <Card id="what-and-why" className="scroll-mt-4 space-y-5">
         <h2 className="font-semibold">What and why</h2>
         <TextField name="name" label="Activity name" placeholder="e.g. Staff payroll" initial={activity?.name} {...f} />
         <TextArea name="purpose" label="Purpose of processing" initial={activity?.purpose} {...f} />
@@ -61,7 +169,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
       </Card>
 
       {/* The sensitive data fields are shown by CSS once a category is ticked, so they also work before JS loads. */}
-      <Card className="group space-y-5">
+      <Card id="whose-data" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Whose data, and what data</h2>
         <TextArea
           name="dataSubjects"
@@ -132,8 +240,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         </div>
       </Card>
 
-      {/* Like the transfer fields, the details are shown by CSS so they work before JS loads. */}
-      <Card className="group space-y-5">
+      <Card id="data-source" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Where the data comes from</h2>
         <label className="flex items-start gap-3 text-sm">
           <input
@@ -197,8 +304,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         </div>
       </Card>
 
-      {/* Like the transfer fields, the details are shown by CSS so they work before JS loads. */}
-      <Card className="group space-y-5">
+      <Card id="children" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Children&apos;s data</h2>
         <label className="flex items-start gap-3 text-sm">
           <input
@@ -257,8 +363,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         </div>
       </Card>
 
-      {/* The transfer fields are shown by CSS, so they also work before JS loads. */}
-      <Card className="group space-y-5">
+      <Card id="sharing" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Sharing and transfers</h2>
         <TextArea name="recipients" label="Recipients" hint="Who receives this data: regulators, service providers, partners." initial={activity?.recipients} {...f} />
         <label className="flex items-start gap-3 text-sm">
@@ -285,8 +390,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         </div>
       </Card>
 
-      {/* The hosting fields are shown by CSS once a purpose is chosen, so they also work before JS loads. */}
-      <Card className="group space-y-5">
+      <Card id="kenya" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Kept in Kenya</h2>
         <SelectField
           name="kenyaDataPurpose"
@@ -317,7 +421,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         </div>
       </Card>
 
-      <Card className="space-y-5">
+      <Card id="retention" className="scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Retention and security</h2>
         <TextField
           name="retentionPeriod"
@@ -357,7 +461,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         <TextField name="systems" label="Systems / storage location" initial={activity?.systems} {...f} />
       </Card>
 
-      <Card className="space-y-4">
+      <Card id="risk" className="scroll-mt-4 space-y-4">
         <h2 className="font-semibold">Risk screening</h2>
         <p className="text-sm text-stone-600">Used to flag activities that may need a Data Protection Impact Assessment.</p>
         <CheckboxField
@@ -376,8 +480,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         />
       </Card>
 
-      {/* Like the transfer fields, the details are shown by CSS so they work before JS loads. */}
-      <Card className="group space-y-5">
+      <Card id="automated" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Automated decisions</h2>
         <label className="flex items-start gap-3 text-sm">
           <input
@@ -428,7 +531,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         </div>
       </Card>
 
-      <Card className="group space-y-5">
+      <Card id="marketing" className="group scroll-mt-4 space-y-5">
         <h2 className="font-semibold">Direct marketing</h2>
         <label className="flex items-start gap-3 text-sm">
           <input
@@ -482,5 +585,6 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
 
       <SubmitButton>{activity ? "Save changes" : "Add activity"}</SubmitButton>
     </form>
+    </div>
   );
 }

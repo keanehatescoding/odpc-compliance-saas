@@ -23,7 +23,7 @@ export default async function TemplatesPage() {
         title="Start from templates"
         description={`Tick the activities your organisation carries out. Each one is added to your RoPA pre-filled, ready for you to edit. Suggested for ${SECTORS[sector].toLowerCase()}.`}
       />
-      <form action={addTemplates} className="space-y-6">
+      <form action={addTemplates} className="space-y-6 pb-16">
         <TemplateGroup title="Suggested for your sector" templates={forSector} existing={existing} defaultChecked />
         <TemplateGroup title="Other templates" templates={others} existing={existing} />
         <div className="sticky bottom-4">
