@@ -120,12 +120,7 @@ export async function addTemplates(formData: FormData): Promise<void> {
             summary: `added ${describe.ropa(a)} from a sector template`,
           })),
         );
-        const destination = await afterRopaChange(tx, org.id, addedActivitiesChange(added));
-        // Keep any prompts to update registered particulars ahead of the editor.
-        if (formData.get("setup") === "1" && added.length === 1 && destination === "/ropa") {
-          return `/ropa/${added[0].id}`;
-        }
-        return destination;
+        return afterRopaChange(tx, org.id, addedActivitiesChange(added));
       });
     }
   }
