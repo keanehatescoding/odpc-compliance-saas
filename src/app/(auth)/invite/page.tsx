@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { logout } from "@/app/actions/auth";
-import { buttonClass, Card } from "@/components/ui";
+import { buttonClass } from "@/components/ui";
 import { db } from "@/db";
 import { memberships, organizations, users } from "@/db/schema";
 import { ROLE_LABEL } from "@/lib/roles";
@@ -26,8 +26,8 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
   const invite = typeof token === "string" ? await findInvitation(db, token) : null;
   if (typeof token !== "string" || !invite) {
     return (
-      <Card className="p-6">
-        <h1 className="text-xl font-semibold">Invitation expired</h1>
+      <>
+        <h1>Invitation expired</h1>
         <p className="mt-2 text-sm text-stone-600">
           This invitation has expired, has been withdrawn or has already been used. Ask whoever invited you to send a new
           one from their Team page.
@@ -35,14 +35,14 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
         <Link href="/login" className={`${buttonClass.secondary} mt-6`}>
           Sign in
         </Link>
-      </Card>
+      </>
     );
   }
 
   const role = ROLE_LABEL[invite.role].toLowerCase();
   const heading = (
     <>
-      <h1 className="text-xl font-semibold">Join {invite.orgName}</h1>
+      <h1>Join {invite.orgName}</h1>
       <p className="mt-1 text-sm text-stone-600">
         {invite.invitedBy ?? "Someone"} invited <span className="font-medium text-stone-900">{invite.email}</span> to
         join {invite.orgName} on Kinga as {invite.role === "member" ? "a" : "an"} {role}.
@@ -54,14 +54,14 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
   if (user) {
     if (user.email.toLowerCase() !== invite.email.toLowerCase()) {
       return (
-        <Card className="p-6">
+        <>
           {heading}
           <p className="mt-4 text-sm text-stone-600">
             You&apos;re signed in as <span className="font-medium text-stone-900">{user.email}</span>. Sign out, then
             open the link in the invitation again to join as {invite.email}.
           </p>
           <SignOut />
-        </Card>
+        </>
       );
     }
     const [current] = await db
@@ -72,7 +72,7 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
       .limit(1);
     if (current) {
       return (
-        <Card className="p-6">
+        <>
           {heading}
           <p className="mt-4 text-sm text-stone-600">
             {current.orgId === invite.orgId
@@ -82,15 +82,15 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
           <Link href="/dashboard" className={`${buttonClass.primary} mt-6`}>
             Go to your dashboard
           </Link>
-        </Card>
+        </>
       );
     }
     return (
-      <Card className="p-6">
+      <>
         {heading}
         <JoinForm token={token} orgName={invite.orgName} />
         <SignOut />
-      </Card>
+      </>
     );
   }
 
@@ -103,20 +103,20 @@ export default async function InvitePage({ searchParams }: PageProps<"/invite">)
     const next = `/invite?token=${encodeURIComponent(token)}`;
     const login = `/login?next=${encodeURIComponent(next)}&email=${encodeURIComponent(invite.email)}`;
     return (
-      <Card className="p-6">
+      <>
         {heading}
         <p className="mt-4 text-sm text-stone-600">You already have a Kinga account. Sign in to accept.</p>
         <Link href={login} className={`${buttonClass.primary} mt-6`}>
           Sign in to accept
         </Link>
-      </Card>
+      </>
     );
   }
 
   return (
-    <Card className="p-6">
+    <>
       {heading}
       <InviteSignupForm token={token} email={invite.email} />
-    </Card>
+    </>
   );
 }

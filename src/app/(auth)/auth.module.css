@@ -1,0 +1,47 @@
+﻿.form {
+  width: 100%;
+  max-width: 28rem;
+  margin: auto;
+  padding: 2.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.form h1 {
+  font-size: clamp(1.9rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.045em;
+}
+
+.form p { line-height: 1.6; }
+.form label[for], .form a { font-weight: 600; }
+.form button, .form select { cursor: pointer; }
+.form input[type="checkbox"] { flex-shrink: 0; }
+
+.form input:not([type="hidden"], [type="checkbox"]), .form select {
+  height: 3rem;
+  border-radius: 0.75rem;
+  padding-inline-start: 0.9rem;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.form button[type="submit"], .form a:global(.inline-flex) {
+  width: 100%;
+  min-height: 3.125rem;
+  border-radius: 2rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.form button[type="submit"]:global(.bg-brand-600) {
+  background: #006744;
+}
+
+.form button[type="submit"]:global(.bg-brand-600):hover {
+  background: #073626;
+}
+
+@media (max-height: 850px) {
+  .form:has(input[name="orgName"]) { padding: 1.5rem 0; }
+}

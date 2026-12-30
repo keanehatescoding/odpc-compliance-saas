@@ -1,5 +1,6 @@
 "use client";
 
+import { PasswordField } from "../password-field";
 import { useActionState } from "react";
 import { joinOrganization, signupFromInvitation } from "@/app/actions/team";
 import { SubmitButton } from "@/components/submit-button";
@@ -26,15 +27,7 @@ export function InviteSignupForm({ token, email }: { token: string; email: strin
       <input type="hidden" name="token" value={token} />
       <TextField name="email" label="Email" type="email" initial={email} hint="The invitation is for this address." readOnly />
       <TextField name="name" label="Your name" autoComplete="name" required {...f} />
-      <TextField
-        name="password"
-        label="Choose a password"
-        type="password"
-        autoComplete="new-password"
-        hint="At least 10 characters."
-        required
-        errors={state?.errors}
-      />
+      <PasswordField name="password" label="Choose a password" hint="At least 10 characters." required errors={state?.errors} />
       <TermsConsent errors={state?.errors} />
       <SubmitButton pendingText="Creating account…">Create account and join</SubmitButton>
     </form>
