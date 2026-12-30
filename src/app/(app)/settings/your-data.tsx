@@ -11,8 +11,9 @@ import { TAX_RECORD_YEARS } from "@/lib/legal";
 
 export function YourData({ orgName, role }: { orgName: string; role: MemberRole }) {
   return (
-    <Card className="max-w-2xl">
-      <h2 className="text-base font-semibold">Your data</h2>
+    <>
+    <Card id="data" className="scroll-mt-6">
+      <h2 className="font-semibold">Your data</h2>
       <p className="mt-1 text-sm text-stone-600">
         How Kinga handles it is set out in the{" "}
         <Link href="/privacy" className="font-medium text-brand-700 hover:underline">
@@ -38,6 +39,10 @@ export function YourData({ orgName, role }: { orgName: string; role: MemberRole 
         </section>
       )}
 
+    </Card>
+    <Card id="delete" className="scroll-mt-6 border-red-200!">
+      <h2 className="font-semibold">Delete</h2>
+      <p className="mt-1 text-sm text-stone-600">These can&apos;t be undone. Each one asks for your password first.</p>
       {role === "owner" && <DeleteOrganization orgName={orgName} />}
 
       <section className="mt-6 border-t border-stone-200 pt-6">
@@ -50,6 +55,7 @@ export function YourData({ orgName, role }: { orgName: string; role: MemberRole 
         <DeleteAccountForm />
       </section>
     </Card>
+    </>
   );
 }
 
@@ -65,7 +71,7 @@ function DeleteOrganization({ orgName }: { orgName: string }) {
         law requires. Download your data first: this can&apos;t be undone.
       </p>
       <details className="mt-3" open={Boolean(state)}>
-        <summary className="cursor-pointer list-none text-sm font-medium text-red-700 hover:underline">
+        <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-red-200 px-4 text-sm font-medium text-red-700 hover:bg-red-50">
           Delete {orgName}
         </summary>
         <form action={action} className="mt-4 max-w-sm space-y-4">

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { saveLia } from "@/app/actions/lia";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { InterestAssessment } from "@/db/schema";
@@ -27,7 +28,7 @@ export function LiaForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">What is being assessed</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">What is being assessed</h2>
         <SelectField
           name="activityId"
           label="Processing activity"
@@ -47,7 +48,7 @@ export function LiaForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The interest and why you need the data</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The interest and why you need the data</h2>
         <TextArea
           name="interest"
           label="What the interest is, and whose"
@@ -69,7 +70,7 @@ export function LiaForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The balance</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The balance</h2>
         <TextArea
           name="impact"
           label="What it means for the people concerned"
@@ -100,7 +101,7 @@ export function LiaForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The decision</h2>
+        <h2 id="form-section-3" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The decision</h2>
         <SelectField
           name="outcome"
           label="Does the interest justify the processing?"
@@ -130,7 +131,9 @@ export function LiaForm({
         <TextArea name="notes" label="Notes" rows={3} initial={assessment?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{assessment ? "Save changes" : "Add assessment"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["What is being assessed", "The interest and why you need the data", "The balance", "The decision"]}>
+        <SubmitButton>{assessment ? "Save changes" : "Add assessment"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

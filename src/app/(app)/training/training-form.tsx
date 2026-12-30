@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { saveTraining } from "@/app/actions/training";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { TrainingSession } from "@/db/schema";
@@ -34,7 +35,7 @@ export function TrainingForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The session</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The session</h2>
         <TextField name="title" label="Title" placeholder="e.g. Data protection induction for new staff" initial={from?.title} {...f} />
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="heldOn" label="Held on" type="date" initial={session?.heldOn ?? ""} {...f} />
@@ -57,7 +58,7 @@ export function TrainingForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Who attended</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Who attended</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="audience" label="Who it was for" placeholder="e.g. All teaching staff; the accounts office" initial={from?.audience} {...f} />
           <TextField
@@ -80,7 +81,7 @@ export function TrainingForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Refreshers</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Refreshers</h2>
         <TextField
           name="refresherOn"
           label="Refresher due on"
@@ -103,7 +104,9 @@ export function TrainingForm({
         <TextArea name="notes" label="Notes" rows={3} initial={session?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{session ? "Save changes" : "Record session"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["The session", "Who attended", "Refreshers"]}>
+        <SubmitButton>{session ? "Save changes" : "Record session"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

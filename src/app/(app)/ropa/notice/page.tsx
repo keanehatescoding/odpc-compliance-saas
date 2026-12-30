@@ -76,14 +76,14 @@ export default async function PrivacyNoticePage({ searchParams }: PageProps<"/ro
       ) : (
         <>
           {audiences.length > 1 && (
-            <nav className="no-print mb-4 flex flex-wrap gap-1" aria-label="Who the notice is for">
+            <nav className="no-print -mx-1 mb-4 flex gap-1 overflow-x-auto px-1 pb-1 scrollbar-none" aria-label="Who the notice is for">
               {[null, ...audiences].map((a) => (
                 <Link
                   key={a ?? ""}
                   href={noticeHref("/ropa/notice", a)}
                   aria-current={notice.audience === a ? "page" : undefined}
                   className={cx(
-                    "rounded-full px-3 py-1 text-sm",
+                    "shrink-0 rounded-full px-3 py-1 text-sm transition-colors",
                     notice.audience === a ? "bg-stone-900 text-white" : "bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100",
                   )}
                 >

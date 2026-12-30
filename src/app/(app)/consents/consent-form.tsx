@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { saveConsent } from "@/app/actions/consents";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, CheckboxField, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { ConsentRecord } from "@/db/schema";
@@ -27,7 +28,7 @@ export function ConsentForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">What people agree to</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">What people agree to</h2>
         <TextField
           name="name"
           label="What you ask consent for"
@@ -57,7 +58,7 @@ export function ConsentForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">How it&apos;s given and proved</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">How it&apos;s given and proved</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField
             name="method"
@@ -96,7 +97,7 @@ export function ConsentForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Children and choice</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Children and choice</h2>
         <CheckboxField
           name="parental"
           label="A parent or guardian gives it for a child"
@@ -122,7 +123,7 @@ export function ConsentForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Keeping it current</h2>
+        <h2 id="form-section-3" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Keeping it current</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             name="inUseFrom"
@@ -144,7 +145,9 @@ export function ConsentForm({
         <TextArea name="notes" label="Notes" rows={3} initial={consent?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{consent ? "Save changes" : "Add consent record"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["What people agree to", "How it's given and proved", "Children and choice", "Keeping it current"]}>
+        <SubmitButton>{consent ? "Save changes" : "Add consent record"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

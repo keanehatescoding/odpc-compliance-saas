@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { savePolicy } from "@/app/actions/policies";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Policy } from "@/db/schema";
@@ -27,7 +28,7 @@ export function PolicyForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The document</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The document</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField
             name="kind"
@@ -59,7 +60,7 @@ export function PolicyForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Approval and review</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Approval and review</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             name="owner"
@@ -96,7 +97,7 @@ export function PolicyForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Telling staff</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Telling staff</h2>
         <TextArea
           name="communicated"
           label="How staff were told about it"
@@ -108,7 +109,9 @@ export function PolicyForm({
         <TextArea name="notes" label="Notes" rows={3} initial={policy?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{policy ? "Save changes" : "Add policy"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["The document", "Approval and review", "Telling staff"]}>
+        <SubmitButton>{policy ? "Save changes" : "Add policy"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

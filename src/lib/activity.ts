@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import type { Db } from "@/db";
 import {
   activityLog,
@@ -34,7 +34,7 @@ import {
   type SubjectRequest,
   type TrainingSession,
 } from "@/db/schema";
-import { formatDate } from "./dates";
+import { addDays, formatDate, parseKenyaDateTime } from "./dates";
 import { kindInfo as complaintKindInfo } from "./complaint";
 import type { RequestKind } from "./subject-request";
 
@@ -423,7 +423,16 @@ export type ActivityRow = typeof activityLog.$inferSelect;
 export async function listActivity(
   db: Db,
   orgId: string,
-  opts: { area?: ActivityArea; before?: string; limit?: number } = {},
+  opts: {
+    area?: ActivityArea;
+    /** Text to find in the actor's name and what they did, ignoring case. */
+    search?: string;
+    /** First and last days to include, as Kenyan dates. */
+    from?: string;
+    to?: string;
+    before?: string;
+    limit?: number;
+  } = {},
 ): Promise<{ rows: ActivityRow[]; more: boolean }> {
   const limit = opts.limit ?? ACTIVITY_PAGE_SIZE;
   const rows = await db
@@ -433,6 +442,11 @@ export async function listActivity(
       and(
         eq(activityLog.orgId, orgId),
         opts.area ? eq(activityLog.area, opts.area) : undefined,
+        opts.search
+          ? sql`strpos(lower(${activityLog.actorName} || ' ' || ${activityLog.summary}), lower(${opts.search})) > 0`
+          : undefined,
+        opts.from ? gte(activityLog.createdAt, parseKenyaDateTime(`${opts.from}T00:00`)!) : undefined,
+        opts.to ? lt(activityLog.createdAt, parseKenyaDateTime(`${addDays(opts.to, 1)}T00:00`)!) : undefined,
         opts.before
           ? sql`(${activityLog.createdAt}, ${activityLog.id}) < (select ${activityLog.createdAt}, ${activityLog.id} from ${activityLog} where ${activityLog.id} = ${opts.before})`
           : undefined,

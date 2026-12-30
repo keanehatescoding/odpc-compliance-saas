@@ -22,6 +22,11 @@ export const TAX_RECORD_YEARS = 5;
  */
 export const SUBPROCESSORS = [
   {
+    name: "Cloudflare R2",
+    what: "Stores uploaded ODPC registration certificates.",
+    where: "Western Europe (automatic bucket placement)",
+  },
+  {
     name: "Microsoft Azure",
     what: "Hosts the server that runs the app and its database, and keeps encrypted backups of the database.",
     where: "United Arab Emirates (server) and Italy (backups)",

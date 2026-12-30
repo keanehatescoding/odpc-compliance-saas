@@ -2,6 +2,7 @@
 
 import { useActionState, useRef, useState } from "react";
 import { saveDisposal } from "@/app/actions/disposals";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Disposal } from "@/db/schema";
@@ -55,7 +56,7 @@ export function DisposalForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">What went</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">What went</h2>
         <TextField
           name="description"
           label="What was disposed of"
@@ -101,7 +102,7 @@ export function DisposalForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">When, why and how</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">When, why and how</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="disposedOn" label="Disposed of on" type="date" max={today} initial={disposal?.disposedOn ?? ""} {...f} />
           <SelectField name="reason" label="Why" options={DISPOSAL_REASONS} placeholder="Choose one" initial={disposal?.reason} {...f} />
@@ -118,7 +119,7 @@ export function DisposalForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Who did it and the proof</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Who did it and the proof</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             name="authorisedBy"
@@ -147,7 +148,7 @@ export function DisposalForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">The next round</h2>
+        <h2 id="form-section-3" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">The next round</h2>
         <TextField
           name="nextOn"
           label="Go through this data again on"
@@ -169,7 +170,9 @@ export function DisposalForm({
         <TextArea name="notes" label="Notes" rows={3} initial={disposal?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{disposal ? "Save changes" : "Record disposal"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["What went", "When, why and how", "Who did it and the proof", "The next round"]}>
+        <SubmitButton>{disposal ? "Save changes" : "Record disposal"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

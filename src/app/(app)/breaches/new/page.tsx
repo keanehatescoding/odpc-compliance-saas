@@ -15,7 +15,7 @@ export default async function NewBreachPage() {
       <BackLink href="/breaches">Data breaches</BackLink>
       <PageHeader
         title="Log a breach"
-        description="Record what you know now; you can add details as you find them out. Only the first section is required."
+        description="Record what you know now; you can add details as you find them out. Only the first section is required. The 'when you became aware' time is set to now — adjust it if you found out earlier."
       />
       <BreachForm
         activities={activities.map(({ id, name }) => ({ id, name }))}

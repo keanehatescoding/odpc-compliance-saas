@@ -20,10 +20,11 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   poweredByHeader: false,
   // Keep refreshed static pages in memory. On the server the app can't write to
   // its own release (deploy/kinga-deploy), so saving them there would fail.
-  experimental: { isrFlushToDisk: false },
+  experimental: { isrFlushToDisk: false, serverActions: { bodySizeLimit: "6mb" } },
   async headers() {
     return [
       {

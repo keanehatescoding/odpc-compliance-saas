@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { saveDpia } from "@/app/actions/dpia";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, RiskLevelBadge, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Dpia, DpiaRisk } from "@/db/schema";
@@ -56,7 +57,7 @@ export function DpiaForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">About this assessment</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">About this assessment</h2>
         <TextField name="title" label="Title" initial={dpia.title} {...f} />
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField
@@ -74,7 +75,7 @@ export function DpiaForm({
 
       <Card className="space-y-5">
         <div>
-          <h2 className="font-semibold">1. The processing</h2>
+          <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">1. The processing</h2>
           <p className="text-sm text-stone-600">A systematic description of what you will do with the data, and why.</p>
         </div>
         <TextArea
@@ -97,7 +98,7 @@ export function DpiaForm({
 
       <Card className="space-y-5">
         <div>
-          <h2 className="font-semibold">2. Necessity and proportionality</h2>
+          <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">2. Necessity and proportionality</h2>
           <p className="text-sm text-stone-600">Whether you need this data, and this much of it, to achieve the purpose.</p>
         </div>
         <TextArea
@@ -120,7 +121,7 @@ export function DpiaForm({
 
       <Card className="space-y-5">
         <div>
-          <h2 className="font-semibold">3. Risks and measures</h2>
+          <h2 id="form-section-3" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">3. Risks and measures</h2>
           <p className="text-sm text-stone-600">
             Risks to the people whose data you process (not to your organisation), the measures that address them, and the
             risk that remains. Fill in a blank row to add a risk; clear a row to remove it.
@@ -140,7 +141,7 @@ export function DpiaForm({
 
       <Card className="space-y-5">
         <div>
-          <h2 className="font-semibold">4. Conclusion and sign-off</h2>
+          <h2 id="form-section-4" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">4. Conclusion and sign-off</h2>
           <p className="text-sm text-stone-600">
             Approve the DPIA before the processing starts. If a risk is still high after your measures, consult the ODPC first.
           </p>
@@ -178,7 +179,9 @@ export function DpiaForm({
         </div>
       </Card>
 
-      <SubmitButton>Save DPIA</SubmitButton>
+      <ProtectionFormActions state={state} sections={["About this assessment", "1. The processing", "2. Necessity and proportionality", "3. Risks and measures", "4. Conclusion and sign-off"]}>
+        <SubmitButton>Save DPIA</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

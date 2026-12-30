@@ -13,7 +13,7 @@ import { ORG_SIZE_KEYS, SECTOR_KEYS, type OrgSize, type Sector } from "@/lib/dpa
 import { createEmailSender } from "@/lib/email";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { termsAgreed, TERMS_VERSION } from "@/lib/legal";
-import { hashPassword } from "@/lib/password";
+import { hashPassword, MAX_PASSWORD_LENGTH } from "@/lib/password";
 import { hitRateLimit, RATE_LIMITS, tooManyAttempts } from "@/lib/rate-limit";
 import { clientIp } from "@/lib/request";
 import { createSession, getCurrentUser, requireOrgContext } from "@/lib/session";
@@ -132,7 +132,7 @@ export async function joinOrganization(_prev: FormState, formData: FormData): Pr
 const inviteSignupSchema = z.object({
   token: z.string().min(1),
   name: z.string().trim().min(2, { error: "Enter your name." }).max(120),
-  password: z.string().min(10, { error: "Use at least 10 characters." }).max(200),
+  password: z.string().min(10, { error: "Use at least 10 characters." }).max(MAX_PASSWORD_LENGTH),
   terms: termsAgreed,
 });
 
@@ -162,7 +162,7 @@ export async function signupFromInvitation(_prev: FormState, formData: FormData)
   }
   if (!userId) return { message: "This invitation has expired or has already been used. Ask for a new one.", values };
 
-  await createSession(userId);
+  await createSession(userId, parsed.data.password);
   redirect("/dashboard");
 }
 
@@ -197,5 +197,5 @@ export async function createOrganization(_prev: FormState, formData: FormData): 
     await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "organization", subjectId: org.id, summary: "created the organisation" });
   });
   revalidatePath("/", "layout");
-  redirect("/dashboard");
+  redirect("/setup");
 }

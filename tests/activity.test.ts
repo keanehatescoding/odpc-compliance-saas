@@ -155,6 +155,27 @@ describe("listActivity", () => {
     expect(rows.map((r) => r.summary)).toEqual(["team"]);
     expect(more).toBe(false);
   });
+
+  it("searches names and changes, taking wildcards literally", async () => {
+    await recordActivity(db, { orgId, actorId: owner, area: "ropa", summary: "added CCTV at 100% coverage" }, t0);
+    await recordActivity(db, { orgId, actorId: member, area: "ropa", summary: "edited payroll" }, later(1));
+    const find = async (search: string) => (await listActivity(db, orgId, { search })).rows.map((r) => r.summary);
+    expect(await find("cctv")).toEqual(["added CCTV at 100% coverage"]);
+    expect(await find("achieng")).toEqual(["edited payroll"]);
+    expect(await find("wanjiku added")).toEqual(["added CCTV at 100% coverage"]);
+    expect(await find("%")).toEqual(["added CCTV at 100% coverage"]);
+    expect(await find("_")).toEqual([]);
+  });
+
+  it("includes the whole of the first and last days in Kenya", async () => {
+    for (const at of ["2026-03-01T20:59:59Z", "2026-03-01T21:00:00Z", "2026-03-02T20:59:59Z", "2026-03-02T21:00:00Z"]) {
+      await recordActivity(db, { orgId, actorId: owner, area: "ropa", summary: at }, new Date(at));
+    }
+    const find = async (opts: { from?: string; to?: string }) => (await listActivity(db, orgId, opts)).rows.map((r) => r.summary);
+    expect(await find({ from: "2026-03-02", to: "2026-03-02" })).toEqual(["2026-03-02T20:59:59Z", "2026-03-01T21:00:00Z"]);
+    expect(await find({ from: "2026-03-03" })).toEqual(["2026-03-02T21:00:00Z"]);
+    expect(await find({ to: "2026-03-01" })).toEqual(["2026-03-01T20:59:59Z"]);
+  });
 });
 
 describe("a record's history and links", () => {

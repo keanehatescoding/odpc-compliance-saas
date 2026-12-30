@@ -100,7 +100,15 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
   return (
     <>
       <BackLink href="/ropa">Records of processing</BackLink>
-      <PageHeader title={activity.name} actions={<DeleteButton action={deleteActivity.bind(null, activity.id)} />} />
+      <PageHeader
+        title={activity.name}
+        actions={
+          <>
+            <a href="#edit" className={buttonClass.secondary}>Edit this record</a>
+            <DeleteButton action={deleteActivity.bind(null, activity.id)} />
+          </>
+        }
+      />
       {dpia ? (
         <Card className="mb-6 flex max-w-3xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -501,7 +509,9 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
           <p className="mt-2 text-sm text-stone-600">No disposals recorded for this activity.</p>
         )}
       </Card>
-      <ActivityForm activity={activity} />
+      <div id="edit" className="scroll-mt-4">
+        <ActivityForm activity={activity} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={activity.id} />
     </>
   );

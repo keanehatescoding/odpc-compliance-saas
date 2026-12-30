@@ -37,7 +37,6 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
             <Link href={`/dpia/${dpia.id}/print`} className={buttonClass.secondary}>
               Print / PDF
             </Link>
-            <DeleteButton action={deleteDpia.bind(null, dpia.id)} />
           </>
         }
       />
@@ -88,6 +87,9 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
       </Card>
 
       <DpiaForm dpia={dpia} risks={risks} activities={activities.map(({ id, name }) => ({ id, name }))} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete DPIA" action={deleteDpia.bind(null, dpia.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={dpia.id} />
     </>
   );

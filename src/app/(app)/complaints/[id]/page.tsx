@@ -40,7 +40,7 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
       <PageHeader
         title={info.label}
         description={[complaint.reference, `received ${formatDate(complaint.receivedOn)}`].filter(Boolean).join(" · ")}
-        actions={<DeleteButton action={deleteComplaint.bind(null, complaint.id)} />}
+        actions={<a href="#record-response" className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-4 text-sm font-semibold text-brand-700 hover:bg-brand-50">{awaiting ? "Record response" : "Review response"}</a>}
       />
 
       <Card
@@ -90,6 +90,9 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
       </Card>
 
       <ComplaintForm complaint={complaint} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete complaint" action={deleteComplaint.bind(null, complaint.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={complaint.id} />
     </>
   );

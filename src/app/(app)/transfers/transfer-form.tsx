@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { saveTransfer } from "@/app/actions/transfer";
+import { ProtectionFormActions } from "@/components/protection-form-actions";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Transfer } from "@/db/schema";
@@ -27,7 +28,7 @@ export function TransferForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Where the data goes</h2>
+        <h2 id="form-section-0" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Where the data goes</h2>
         <SelectField
           name="activityId"
           label="Processing activity"
@@ -67,7 +68,7 @@ export function TransferForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">What makes it lawful</h2>
+        <h2 id="form-section-1" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">What makes it lawful</h2>
         <SelectField
           name="basis"
           label="What the transfer relies on"
@@ -105,7 +106,7 @@ export function TransferForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Dates</h2>
+        <h2 id="form-section-2" tabIndex={-1} className="scroll-mt-5 font-semibold tracking-tight">Dates</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="startedOn" label="Transfers began on" type="date" initial={transfer?.startedOn ?? ""} {...f} />
           <TextField
@@ -120,7 +121,9 @@ export function TransferForm({
         <TextArea name="notes" label="Notes" rows={3} initial={transfer?.notes} {...f} />
       </Card>
 
-      <SubmitButton>{transfer ? "Save changes" : "Add transfer"}</SubmitButton>
+      <ProtectionFormActions state={state} sections={["Where the data goes", "What makes it lawful", "Dates"]}>
+        <SubmitButton>{transfer ? "Save changes" : "Add transfer"}</SubmitButton>
+      </ProtectionFormActions>
     </form>
   );
 }

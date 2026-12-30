@@ -37,16 +37,16 @@ export function BreachForm({
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">What happened</h2>
+        <h2 className="font-semibold">1. What happened</h2>
         <TextField name="title" label="Short title" placeholder="e.g. Parents' list sent to wrong WhatsApp group" initial={breach?.title} {...f} />
         <div className="grid gap-5 sm:grid-cols-2">
           <SelectField name="kind" label="Type of breach" options={BREACH_KINDS} placeholder="Choose one" initial={breach?.kind} {...f} />
           <SelectField
             name="role"
-            label="For this data, you are the"
+            label="Your role for this data"
             options={REGISTRATION_ROLES}
             initial={breach?.role ?? "controller"}
-            hint="Processors notify their controller within 48 hours; controllers notify the ODPC within 72."
+            hint="Are you the controller (you decide how the data is used) or a processor (you handle it on someone else's behalf)? Processors notify their controller within 48 h; controllers notify the ODPC within 72 h."
             {...f}
           />
         </div>
@@ -55,7 +55,7 @@ export function BreachForm({
             name="discoveredAt"
             label="When you became aware"
             type="datetime-local"
-            hint="Nairobi time. The notification clock starts here."
+            hint="Nairobi time. The notification clock starts from this moment — not when the breach itself occurred."
             initial={breach ? local(breach.discoveredAt) : defaults?.discoveredAt}
             {...f}
           />
@@ -71,7 +71,7 @@ export function BreachForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">People and data affected</h2>
+        <h2 className="font-semibold">2. People and data affected</h2>
         <div className="grid gap-5 sm:grid-cols-[1fr_12rem]">
           <TextField name="dataSubjects" label="Who is affected" placeholder="e.g. Parents, Students" initial={breach?.dataSubjects} {...f} />
           <TextField
@@ -86,6 +86,7 @@ export function BreachForm({
         <TextArea name="dataCategories" label="Personal data involved" hint="e.g. Names, phone numbers, fee balances" initial={breach?.dataCategories} {...f} />
         <fieldset>
           <legend className="text-sm font-medium text-stone-800">Sensitive personal data involved</legend>
+          <p className="mt-1 text-xs text-stone-500">As defined in the Data Protection Act. Tick any that apply — this affects whether you must notify affected people directly.</p>
           <div className="mt-2 grid gap-2 sm:grid-cols-2">
             {SENSITIVE_CATEGORIES.map((c) => (
               <label key={c} className="flex items-center gap-2 text-sm">
@@ -118,7 +119,7 @@ export function BreachForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Risk assessment</h2>
+        <h2 className="font-semibold">3. Risk assessment</h2>
         <SelectField
           name="risk"
           label="Risk of harm to the people affected"
@@ -131,7 +132,7 @@ export function BreachForm({
       </Card>
 
       <Card className="space-y-5">
-        <h2 className="font-semibold">Response</h2>
+        <h2 className="font-semibold">4. Response</h2>
         <TextArea name="measures" label="Measures taken or proposed" hint="Containment, recovery, and steps to stop it happening again." initial={breach?.measures} {...f} />
         <TextArea name="subjectAdvice" label="What affected people should do" hint="e.g. watch for phishing SMS, change passwords, contact their bank." initial={breach?.subjectAdvice} {...f} />
         <TextField name="unauthorisedParty" label="Who got the data (if known)" initial={breach?.unauthorisedParty} {...f} />
@@ -147,7 +148,7 @@ export function BreachForm({
       {breach && (
         <>
           <Card className="space-y-5">
-            <h2 className="font-semibold">Notifications</h2>
+            <h2 className="font-semibold">5. Notifications</h2>
             <div className="grid gap-5 sm:grid-cols-2">
               <TextField
                 name="notifiedAt"
@@ -166,14 +167,16 @@ export function BreachForm({
           </Card>
 
           <Card className="space-y-5">
-            <h2 className="font-semibold">Close-out</h2>
+            <h2 className="font-semibold">6. Close-out</h2>
             <TextField name="closedAt" label="Closed on" type="datetime-local" hint="Close the breach once it is contained and all notifications are done." initial={local(breach.closedAt)} {...f} />
             <TextArea name="lessons" label="Lessons learned" initial={breach.lessons} {...f} />
           </Card>
         </>
       )}
 
-      <SubmitButton>{breach ? "Save changes" : "Log breach"}</SubmitButton>
+      <div className="sticky bottom-0 -mx-4 border-t border-stone-200 bg-white/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0 sm:backdrop-blur-none">
+        <SubmitButton>{breach ? "Save changes" : "Log breach"}</SubmitButton>
+      </div>
     </form>
   );
 }

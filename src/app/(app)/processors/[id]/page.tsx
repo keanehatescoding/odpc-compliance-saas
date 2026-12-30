@@ -31,7 +31,7 @@ export default async function ProcessorPage({ params }: PageProps<"/processors/[
   return (
     <>
       <BackLink href="/processors">Processors</BackLink>
-      <PageHeader title={processor.name} actions={<DeleteButton action={deleteProcessor.bind(null, processor.id)} />} />
+      <PageHeader title={processor.name} />
 
       <Card
         className={cx(
@@ -74,6 +74,9 @@ export default async function ProcessorPage({ params }: PageProps<"/processors/[
       </Card>
 
       <ProcessorForm processor={processor} activities={activities.map((a) => ({ id: a.id, name: a.name }))} linkedActivityIds={linkedIds} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete processor" action={deleteProcessor.bind(null, processor.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={processor.id} />
     </>
   );

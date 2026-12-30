@@ -10,7 +10,7 @@ export function DeleteAccountForm() {
   const [state, action] = useActionState(deleteAccountAction, undefined);
   return (
     <details className="group" open={Boolean(state)}>
-      <summary className="cursor-pointer list-none text-sm font-medium text-red-700 hover:underline">Delete my account</summary>
+      <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-red-200 px-4 text-sm font-medium text-red-700 hover:bg-red-50">Delete my account</summary>
       <form action={action} className="mt-4 max-w-sm space-y-4">
         <FormMessage message={state?.message} />
         <p className="text-sm text-stone-600">

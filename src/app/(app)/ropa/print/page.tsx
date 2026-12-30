@@ -27,16 +27,16 @@ export default async function PrintRopaPage() {
         </p>
       </header>
       {activities.map((a, i) => (
-        <section key={i} className="mb-8 break-inside-avoid">
-          <h2 className="mb-2 text-lg font-semibold">
+        <section key={i} className="mb-10 break-inside-avoid">
+          <h2 className="mb-3 border-b-2 border-stone-300 pb-2 text-lg font-semibold">
             {i + 1}. {nameCol.value(a)}
           </h2>
-          <dl className="grid grid-cols-[12rem_1fr] gap-x-4 gap-y-1 text-sm">
+          <dl className="grid grid-cols-[12rem_1fr] gap-x-4 gap-y-2 text-sm">
             {rest.map((c) => {
               const v = c.value(a);
               return v ? (
                 <div key={c.header} className="contents">
-                  <dt className="text-stone-600">{c.header}</dt>
+                  <dt className="font-medium text-stone-600">{c.header}</dt>
                   <dd>{v}</dd>
                 </div>
               ) : null;

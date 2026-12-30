@@ -18,6 +18,7 @@ import {
   processorActivities,
   processors,
   registrations,
+  setupProgress,
   reminderLog,
   subjectRequests,
   trainingSessions,
@@ -28,6 +29,22 @@ import { buildPrivacyNotice, controlled, noticeAudiences, type NoticeActivity, t
 import type { ActivityInput } from "./ropa";
 
 // Every query takes the organisation id explicitly so tenant scoping is visible at each call site.
+
+export async function getSetup(orgId: string, userId: string) {
+  const [row] = await db.select().from(setupProgress)
+    .where(and(eq(setupProgress.orgId, orgId), eq(setupProgress.userId, userId)));
+  return row;
+}
+
+export async function needsSetup(orgId: string, userId: string) {
+  const progress = await getSetup(orgId, userId);
+  if (progress) return !progress.finished;
+  const [registration, activity] = await Promise.all([
+    db.select({ id: registrations.id }).from(registrations).where(eq(registrations.orgId, orgId)).limit(1),
+    db.select({ id: processingActivities.id }).from(processingActivities).where(eq(processingActivities.orgId, orgId)).limit(1),
+  ]);
+  return !registration.length || !activity.length;
+}
 
 export function listRegistrations(orgId: string) {
   return db.select().from(registrations).where(eq(registrations.orgId, orgId)).orderBy(asc(registrations.role));

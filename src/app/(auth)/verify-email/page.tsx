@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { logout } from "@/app/actions/auth";
-import { Card, FormMessage } from "@/components/ui";
+import { FormMessage } from "@/components/ui";
 import { VERIFY_LINK_INVALID, VERIFY_LINK_SENT } from "@/lib/auth-messages";
 import { getCurrentUser } from "@/lib/session";
 import { ChangeEmailForm, ResendForm } from "./verify-email-forms";
@@ -15,8 +15,8 @@ export default async function VerifyEmailPage({ searchParams }: PageProps<"/veri
   const { sent, invalid } = await searchParams;
 
   return (
-    <Card className="p-6">
-      <h1 className="text-xl font-semibold">Confirm your email</h1>
+    <>
+      <h1>Confirm your email</h1>
       <div className="mt-4 space-y-4">
         {invalid && <FormMessage message={VERIFY_LINK_INVALID} />}
         {sent && <FormMessage message={VERIFY_LINK_SENT} tone="success" />}
@@ -33,6 +33,6 @@ export default async function VerifyEmailPage({ searchParams }: PageProps<"/veri
       <form action={logout} className="mt-6 border-t border-stone-200 pt-4">
         <button className="text-sm font-medium text-stone-600 hover:text-stone-900">Sign out</button>
       </form>
-    </Card>
+    </>
   );
 }

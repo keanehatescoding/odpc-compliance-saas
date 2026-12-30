@@ -31,7 +31,7 @@ export default async function TrainingSessionPage({ params }: PageProps<"/traini
   return (
     <>
       <BackLink href="/training">Staff training</BackLink>
-      <PageHeader title={session.title} actions={<DeleteButton action={deleteTraining.bind(null, session.id)} />} />
+      <PageHeader title={session.title} />
 
       <Card className={cx("mb-6 max-w-3xl", status === "refresher_due" && "border-amber-300 bg-amber-50")}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -96,6 +96,9 @@ export default async function TrainingSessionPage({ params }: PageProps<"/traini
       </Card>
 
       <TrainingForm session={session} sessions={sessions} />
+      <div className="mt-6 flex max-w-3xl justify-end border-t border-stone-200 pt-4">
+        <DeleteButton label="Delete session" action={deleteTraining.bind(null, session.id)} />
+      </div>
       <RecordHistory orgId={org.id} subjectId={session.id} />
     </>
   );

@@ -1,10 +1,12 @@
+import { Plus } from "lucide-react";
+import { ProtectionRecords } from "@/components/protection-records";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { buttonClass, Card, EmptyState, PageHeader, TrainingStatusBadge } from "@/components/ui";
+import { buttonClass, EmptyState, PageHeader, TrainingStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { listTrainingSessions } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
-import { refreshedIds, trainingStatus } from "@/lib/training";
+import { TRAINING_STATUS_LABEL, refreshedIds, trainingStatus } from "@/lib/training";
 
 export const metadata: Metadata = { title: "Staff training" };
 
@@ -19,9 +21,10 @@ export default async function TrainingPage() {
     <>
       <PageHeader
         title="Staff training"
-        description="A log of the data protection training your staff have had. The Act expects you to back your security with organisational measures, and a dated record of who was trained in what is the first thing an auditor or the ODPC asks to see."
+        description="Record attendance and see which teams need refresher training."
         actions={
           <Link href="/training/new" className={buttonClass.primary}>
+            <Plus size={16} aria-hidden />
             Record a session
           </Link>
         }
@@ -33,40 +36,38 @@ export default async function TrainingPage() {
           briefing at a staff meeting. Count who came and keep the attendance register somewhere you can find it.
         </EmptyState>
       ) : (
-        <Card className="overflow-x-auto p-0">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50 text-xs text-stone-600 uppercase">
-              <tr>
-                <th className="px-4 py-3 font-medium">Session</th>
-                <th className="px-4 py-3 font-medium">Held</th>
-                <th className="px-4 py-3 font-medium">Attended</th>
-                <th className="px-4 py-3 font-medium">Refresher</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {rows.map((s) => (
-                <tr key={s.id} className="align-top hover:bg-stone-50">
-                  <td className="px-4 py-3">
-                    <Link href={`/training/${s.id}`} className="font-medium hover:underline">
-                      {s.title}
-                    </Link>
-                    <p className="mt-0.5 line-clamp-2 text-stone-600">{s.audience}</p>
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap text-stone-700">{formatDate(s.heldOn)}</td>
-                  <td className="px-4 py-3 text-stone-700 tabular-nums">{s.attendeeCount ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    <TrainingStatusBadge status={s.status} />
-                    {s.status !== "refreshed" && s.refresherOn && (
-                      <p className="mt-1 text-xs text-stone-600">
-                        {s.status === "refresher_due" ? "Was due" : "Due"} {formatDate(s.refresherOn)}
-                      </p>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Card>
+        <ProtectionRecords
+          title="Training sessions"
+          placeholder="Search session or audience"
+          columns={["Session", "Held", "Attended", "Refresher"]}
+          rows={rows.map((s) => ({
+            id: s.id,
+            search: [s.title, s.audience].filter(Boolean).join(" "),
+            status: TRAINING_STATUS_LABEL[s.status],
+            cells: [
+              <div key="0">
+                <Link href={`/training/${s.id}`} className="font-bold text-brand-700 hover:underline">
+                  {s.title}
+                </Link>
+                <p className="mt-0.5 line-clamp-2 text-stone-600">{s.audience}</p>
+              </div>,
+              <div key="1">
+                {formatDate(s.heldOn)}
+              </div>,
+              <div key="2">
+                {s.attendeeCount ?? "—"}
+              </div>,
+              <div key="3">
+                <TrainingStatusBadge status={s.status} />
+                {s.status !== "refreshed" && s.refresherOn && (
+                  <p className="mt-1 text-xs text-stone-600">
+                    {s.status === "refresher_due" ? "Was due" : "Due"} {formatDate(s.refresherOn)}
+                  </p>
+                )}
+              </div>,
+            ],
+          }))}
+        />
       )}
     </>
   );
