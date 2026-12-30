@@ -17,6 +17,11 @@ export async function POST(request: Request) {
   // With a signing secret set, the older signature isn't accepted: it has no
   // time in it, so dropping the new header would get around that check.
   const signingSecrets = webhookSecretsFromEnv();
+  if (!signingSecrets.length && process.env.PAYSTACK_WEBHOOK_SECRET?.trim()) {
+    // Don't quietly go back to the older signature. Paystack will retry.
+    console.error("PAYSTACK_WEBHOOK_SECRET is set but has no secret in it, so Paystack's webhooks are being refused.");
+    return new Response("Webhook secret misconfigured", { status: 500 });
+  }
   const signed = signingSecrets.length
     ? verifyWebhookSignature(body, request.headers.get("paystack-signature"), signingSecrets)
     : verifyLegacyWebhookSignature(body, request.headers.get("x-paystack-signature"), secret);

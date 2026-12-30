@@ -24,7 +24,10 @@ beforeEach(async () => {
   vi.stubEnv("PAYSTACK_WEBHOOK_SECRET", "");
   ctx.db = await openTestDb();
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 it("goes by the older signature until a signing secret is set", async () => {
   const res = await post(legacy);
@@ -41,6 +44,13 @@ it("goes only by the new signature once a signing secret is set", async () => {
   expect(await res.json()).toEqual({ result: "unknown" });
   expect((await post(legacy)).status).toBe(401);
   expect((await post({ ...signed("whsec_other"), ...legacy })).status).toBe(401);
+});
+
+it("refuses webhooks when the signing secret is set but has no secret in it", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.stubEnv("PAYSTACK_WEBHOOK_SECRET", " , ");
+  expect((await post({ ...signed(), ...legacy })).status).toBe(500);
+  expect(logged.mock.calls[0].join(" ")).toContain("PAYSTACK_WEBHOOK_SECRET");
 });
 
 it("answers 503 when payments aren't set up", async () => {
