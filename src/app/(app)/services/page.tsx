@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Card, FormMessage, PageHeader, Pill } from "@/components/ui";
+import { Clock, FileCheck } from "lucide-react";
+import { buttonClass, Card, FormMessage, PageHeader, Pill } from "@/components/ui";
 import { db } from "@/db";
-import { formatPaymentAmount, formatReceiptNumber } from "@/lib/billing";
+import { formatPaymentAmount, formatReceiptNumber, sellerFromEnv } from "@/lib/billing";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { formatKsh, ORG_SIZES, type OrgSize } from "@/lib/dpa";
 import { paystackFromEnv } from "@/lib/paystack";
@@ -39,6 +40,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/service
   const size = org.size as OrgSize;
   const orders = await serviceOrdersFor(db, org.id);
   const canOrder = role !== "member";
+  const contact = sellerFromEnv().email;
   const paymentsReady = paystackFromEnv() !== null;
   const notice = typeof payment === "string" && payment in PAYMENT_NOTICES ? PAYMENT_NOTICES[payment as keyof typeof PAYMENT_NOTICES] : null;
   const options = Object.fromEntries(
@@ -62,23 +64,34 @@ export default async function ServicesPage({ searchParams }: PageProps<"/service
               <Card key={key} className="flex flex-col">
                 <h2 className="font-semibold">{s.name}</h2>
                 <p className="mt-1 text-2xl font-semibold">{formatKsh(s.prices[size])}</p>
-                <p className="text-xs text-stone-500">{ORG_SIZES[size]} organisations · {s.turnaround}</p>
+                <p className="text-xs text-stone-600">One-off price for a {ORG_SIZES[size].toLowerCase()}</p>
                 <p className="mt-3 text-sm text-stone-700">{s.description}</p>
-                <p className="mt-2 text-sm text-stone-700">
-                  <span className="font-medium">You get: </span>
-                  {s.deliverable}
-                </p>
+                <dl className="mt-4 mb-5 space-y-3 border-t border-stone-100 pt-4 text-sm text-stone-700">
+                  <div className="flex gap-3">
+                    <FileCheck size={18} className="mt-0.5 shrink-0 text-brand-700" aria-hidden />
+                    <div><dt className="font-medium text-stone-900">What you get</dt><dd>{s.deliverable}</dd></div>
+                  </div>
+                  <div className="flex gap-3">
+                    <Clock size={18} className="mt-0.5 shrink-0 text-brand-700" aria-hidden />
+                    <div><dt className="font-medium text-stone-900">How long it takes</dt><dd>{s.turnaround}, once we&apos;ve agreed the details</dd></div>
+                  </div>
+                </dl>
                 {canOrder && paymentsReady && (
-                  <Link href={`/services?service=${key}#order`} className="mt-4 text-sm font-medium text-brand-700 hover:underline">
-                    Order this
+                  <Link href={`/services?service=${key}#order`} className={`${buttonClass.primary} mt-auto min-h-11`}>
+                    Order {s.noun}
                   </Link>
+                )}
+                {canOrder && !paymentsReady && contact && (
+                  <a href={`mailto:${contact}?subject=${encodeURIComponent(s.name)}`} className={`${buttonClass.secondary} mt-auto min-h-11`}>
+                    Ask for an invoice
+                  </a>
                 )}
               </Card>
             );
           })}
         </div>
 
-        <Card id="order">
+        <Card id="order" className="scroll-mt-6">
           <h2 className="font-semibold">Order a service</h2>
           {canOrder ? (
             paymentsReady ? (
@@ -89,7 +102,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/service
                 </p>
               </div>
             ) : (
-              <p className="mt-2 text-sm text-stone-700">Online payment isn&apos;t set up yet. Contact us to order by invoice.</p>
+              <p className="mt-2 text-sm text-stone-700">{contact ? <>Online payment isn&apos;t available yet. Email <a href={`mailto:${contact}`} className="font-medium text-brand-700 hover:underline">{contact}</a> to order by invoice.</> : "Online ordering isn't available yet."}</p>
             )
           ) : (
             <p className="mt-2 text-sm text-stone-700">Ask an owner or admin to order a service.</p>
@@ -97,50 +110,37 @@ export default async function ServicesPage({ searchParams }: PageProps<"/service
         </Card>
 
         {orders.length > 0 && (
-          <Card className="p-0">
-            <h2 className="border-b border-stone-200 px-5 py-3 font-semibold">Your orders</h2>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-stone-500">
-                  <tr>
-                    <th className="px-5 py-2 font-medium">Ordered</th>
-                    <th className="px-5 py-2 font-medium">Service</th>
-                    <th className="px-5 py-2 font-medium">Status</th>
-                    <th className="px-5 py-2 font-medium">Amount</th>
-                    <th className="px-5 py-2 font-medium">Receipt</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {orders.map(({ order, payment: p }) => {
-                    const status = order.status as ServiceOrderStatus;
-                    return (
-                      <tr key={order.id}>
-                        <td className="px-5 py-3 whitespace-nowrap">{p.paidAt && formatDate(todayInKenya(p.paidAt))}</td>
-                        <td className="px-5 py-3">
-                          {SERVICES[p.service as ServiceKey].name}
-                          {order.notes && <span className="block max-w-md truncate text-xs text-stone-500">{order.notes}</span>}
-                        </td>
-                        <td className="px-5 py-3 whitespace-nowrap">
-                          <Pill tone={STATUS_TONE[status]}>{SERVICE_ORDER_STATUSES[status]}</Pill>
-                          {order.deliveredAt && (
-                            <span className="block text-xs text-stone-500">{formatDate(todayInKenya(order.deliveredAt))}</span>
-                          )}
-                        </td>
-                        <td className="px-5 py-3 whitespace-nowrap">{formatPaymentAmount(p)}</td>
-                        <td className="px-5 py-3 whitespace-nowrap">
-                          {p.receiptNumber !== null && (
-                            <Link href={`/billing/receipts/${p.id}`} className="font-medium hover:underline">
-                              {formatReceiptNumber(p.receiptNumber)}
-                            </Link>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+          <section aria-labelledby="orders">
+            <h2 id="orders" className="mb-4 text-lg font-bold tracking-tight">Your orders</h2>
+            <ul className="divide-y divide-stone-200 rounded-xl border border-stone-200 bg-white">
+              {orders.map(({ order, payment: p }) => {
+                const status = order.status as ServiceOrderStatus;
+                return (
+                  <li key={order.id} className="flex flex-col gap-3 p-4 text-sm sm:flex-row sm:justify-between sm:gap-6 sm:p-5">
+                    <div className="min-w-0 wrap-anywhere">
+                      <p className="flex flex-wrap items-center gap-2 font-semibold">
+                        {SERVICES[p.service as ServiceKey].name}
+                        <Pill tone={STATUS_TONE[status]}>{SERVICE_ORDER_STATUSES[status]}</Pill>
+                      </p>
+                      {order.notes && <p className="mt-1 max-w-2xl whitespace-pre-line text-stone-600">{order.notes}</p>}
+                      <p className="mt-1 text-xs text-stone-600">
+                        {p.paidAt && <>Ordered {formatDate(todayInKenya(p.paidAt))}</>}
+                        {order.deliveredAt && <> · Delivered {formatDate(todayInKenya(order.deliveredAt))}</>}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-start sm:gap-1">
+                      <span className="font-medium">{formatPaymentAmount(p)}</span>
+                      {p.receiptNumber !== null && (
+                        <Link href={`/billing/receipts/${p.id}`} className="inline-flex min-h-11 items-center font-medium text-brand-700 hover:underline sm:min-h-0">
+                          Receipt {formatReceiptNumber(p.receiptNumber)}
+                        </Link>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
       </div>
     </>
