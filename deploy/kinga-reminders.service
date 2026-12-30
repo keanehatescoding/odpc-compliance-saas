@@ -1,0 +1,18 @@
+[Unit]
+Description=Send Kinga's due reminders and alerts
+After=kinga.service
+
+[Service]
+Type=oneshot
+User=kinga
+Group=kinga
+EnvironmentFile=/etc/kinga/kinga.env
+# Skipped while kinga-restore keeps the app off, rather than failing every hour.
+ExecCondition=/usr/bin/systemctl is-enabled -q kinga
+ExecStart=/usr/local/sbin/kinga-reminders
+# Longer than the script's own limits. The timer doesn't start a second run meanwhile.
+TimeoutStartSec=25min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict

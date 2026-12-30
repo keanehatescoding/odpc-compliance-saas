@@ -1,0 +1,10 @@
+[Unit]
+Description=Send Kinga's due reminders and alerts every hour
+
+[Timer]
+# Away from the start of the GitHub workflow's run, at 7 past.
+OnCalendar=*-*-* *:37:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
