@@ -14,7 +14,7 @@ import { activitiesWithoutConsent, consentStatus } from "@/lib/consent";
 import { formatDate, formatDateTime, todayInKenya } from "@/lib/dates";
 import { disposalStatus, latestRoundByActivity } from "@/lib/disposal";
 import { ODPC_FEES, REGISTRATION_ROLES, formatKsh, type OrgSize, type RegistrationRole } from "@/lib/dpa";
-import { dpiaStatus } from "@/lib/dpia";
+import { dpiaStatus, odpcReview } from "@/lib/dpia";
 import { dpoIssues, dpoTodo } from "@/lib/dpo";
 import { activitiesWithoutAssessment, liaStatus, stillReliedOn } from "@/lib/lia";
 import { daysToNotify, roleLabel } from "@/lib/particulars";
@@ -129,6 +129,9 @@ export default async function DashboardPage() {
     const status = dpiaStatus(dpia, today);
     if (status === "draft") todos.push({ text: `Finish and approve the DPIA: ${dpia.title}`, href: `/dpia/${dpia.id}` });
     else if (status === "review_due") todos.push({ text: `Review the DPIA: ${dpia.title}`, href: `/dpia/${dpia.id}` });
+    const review = odpcReview(dpia, today);
+    if (review?.state === "waiting")
+      todos.push({ text: `Wait for the ODPC's reply on the DPIA until ${formatDate(review.lastDay)}: ${dpia.title}`, href: `/dpia/${dpia.id}` });
   }
   for (const { activity, issues } of activitiesWithAutomatedDecisionIssues(activities)) {
     todos.push({ text: automatedDecisionTodo(activity, issues), href: `/ropa/${activity.id}` });

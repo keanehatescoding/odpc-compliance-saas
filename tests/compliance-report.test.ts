@@ -463,7 +463,7 @@ describe("data protection officer", () => {
 
 describe("impact assessments", () => {
   const cctv = activity({ id: "a2", name: "CCTV", systematicMonitoring: true });
-  const dpia = { id: "d1", title: "CCTV DPIA", activityId: "a2", approvedOn: "2026-03-01", reviewOn: "2027-03-01", odpcConsultedOn: null, newRiskFactors: [] as string[] };
+  const dpia = { id: "d1", title: "CCTV DPIA", activityId: "a2", approvedOn: "2026-03-01", reviewOn: "2027-03-01", odpcConsultedOn: null, odpcRepliedOn: null, newRiskFactors: [] as string[] };
 
   it("flags a screened activity with no assessment", () => {
     const s = section({ activities: [activity(), cctv] }, "dpia");
@@ -495,7 +495,7 @@ describe("impact assessments", () => {
         activities: [activity(), cctv],
         dpias: [
           { ...dpia, reviewOn: "2026-10-01" },
-          { id: "d2", title: "Biometric attendance", activityId: null, approvedOn: null, reviewOn: null, odpcConsultedOn: null, newRiskFactors: [] },
+          { id: "d2", title: "Biometric attendance", activityId: null, approvedOn: null, reviewOn: null, odpcConsultedOn: null, odpcRepliedOn: null, newRiskFactors: [] },
         ],
       },
       "dpia",
@@ -508,6 +508,12 @@ describe("impact assessments", () => {
     const s = section({ activities: [activity(), cctv], dpias: [{ ...dpia, newRiskFactors: ["Children's data"] }] }, "dpia");
     expect(s.open).toEqual(["CCTV DPIA was approved, but nobody has confirmed it covers its activity's new risk factors: Children's data."]);
     expect(s.table!.rows[0][2]).toBe("Review due");
+  });
+
+  it("says where an assessment sent to the ODPC stands", () => {
+    const sent = (d: object) => section({ activities: [cctv], dpias: [{ ...dpia, ...d }] }, "dpia").table!.rows[0][6];
+    expect(sent({ odpcConsultedOn: "2026-02-01" })).toBe("Sent 1 Feb 2026. No ODPC reply recorded in the 60 days to 2 Apr 2026");
+    expect(sent({ odpcConsultedOn: "2026-02-01", odpcRepliedOn: "2026-02-20" })).toBe("Sent 1 Feb 2026. ODPC replied on 20 Feb 2026");
   });
 
   it("doesn't count a draft as covering its flagged activity", () => {

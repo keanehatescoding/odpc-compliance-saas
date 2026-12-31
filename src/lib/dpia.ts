@@ -1,4 +1,4 @@
-import { addMonths, daysBetween } from "./dates";
+import { addDays, addMonths, daysBetween, formatDate } from "./dates";
 import { LAWFUL_BASES, type LawfulBasis, type Sector } from "./dpa";
 import type { ActivityInput } from "./ropa";
 
@@ -149,6 +149,40 @@ export function consultationRequired(risks: Residual[]): boolean {
   return risks.some((r) => residualLevel(r) === "high");
 }
 
+/** Days the Data Commissioner has to say something about a DPIA before it is taken as approved (reg. 52(3)). */
+export const ODPC_REVIEW_DAYS = 60;
+
+export interface OdpcReviewLike {
+  /** When the DPIA was sent to the ODPC. */
+  odpcConsultedOn: string | null;
+  odpcRepliedOn: string | null;
+}
+
+export type OdpcReview =
+  | { state: "replied"; repliedOn: string }
+  /** `lastDay` is the last of the 60 days, counted from the day after the DPIA was sent. */
+  | { state: "waiting" | "no_reply"; lastDay: string; daysLeft: number };
+
+/**
+ * Where a DPIA sent to the ODPC stands, or null when it hasn't been sent. Any
+ * reply stops the DPIA from being taken as approved, so one is never "no_reply".
+ */
+export function odpcReview(d: OdpcReviewLike, today: string): OdpcReview | null {
+  if (!d.odpcConsultedOn) return null;
+  if (d.odpcRepliedOn) return { state: "replied", repliedOn: d.odpcRepliedOn };
+  const lastDay = addDays(d.odpcConsultedOn, ODPC_REVIEW_DAYS);
+  const daysLeft = daysBetween(today, lastDay);
+  return { state: daysLeft < 0 ? "no_reply" : "waiting", lastDay, daysLeft };
+}
+
+/** One line on where a sent DPIA stands, for tables and the printout. */
+export function odpcReviewSummary(r: OdpcReview): string {
+  if (r.state === "replied") return `ODPC replied on ${formatDate(r.repliedOn)}`;
+  return r.state === "waiting"
+    ? `ODPC has until ${formatDate(r.lastDay)} to reply`
+    : `No ODPC reply recorded in the ${ODPC_REVIEW_DAYS} days to ${formatDate(r.lastDay)}`;
+}
+
 export interface ApprovalInput {
   description: string;
   necessity: string;
@@ -166,7 +200,7 @@ export function approvalBlockers(d: ApprovalInput): string[] {
   if (d.risks.some((r) => !r.mitigation.trim())) out.push("Record the measures that address each risk.");
   if (!d.approvedBy.trim()) out.push("Record who approved the DPIA.");
   if (consultationRequired(d.risks) && !d.odpcConsultedOn)
-    out.push("A risk is still high after mitigation. Consult the ODPC and record the date before approving.");
+    out.push("A risk is still high after mitigation. Consult the ODPC by sending it the DPIA, and record the date before approving.");
   return out;
 }
 

@@ -36,7 +36,19 @@ import {
 } from "./indirect-collection";
 import { LAWFUL_BASES, REGISTRATION_ROLES, type LawfulBasis, type RegistrationRole } from "./dpa";
 import { DPO_PROVISION, dpoFinding, dpoIssues, type DpoLike } from "./dpo";
-import { DPIA_STATUS_LABEL, dpiaStatus, highestLevel, residualLevel, reviewDatePassed, RISK_LEVEL_LABEL, type DpiaLike, type RiskLevel } from "./dpia";
+import {
+  DPIA_STATUS_LABEL,
+  dpiaStatus,
+  highestLevel,
+  odpcReview,
+  odpcReviewSummary,
+  residualLevel,
+  reviewDatePassed,
+  RISK_LEVEL_LABEL,
+  type DpiaLike,
+  type OdpcReviewLike,
+  type RiskLevel,
+} from "./dpia";
 import {
   activitiesWithoutConsent,
   asksForConsent,
@@ -128,11 +140,10 @@ export interface ReportParticularChange extends ParticularChangeLike {
 
 export type ReportActivity = ActivityInput & { id: string; createdAt: Date; updatedAt: Date };
 
-export interface ReportDpia extends DpiaLike {
+export interface ReportDpia extends DpiaLike, OdpcReviewLike {
   id: string;
   title: string;
   activityId: string | null;
-  odpcConsultedOn: string | null;
 }
 
 export interface ReportDpiaRisk {
@@ -460,6 +471,7 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
 
   const rows = dpias.map((d) => {
     const level = highestLevel(residual.get(d.id) ?? []);
+    const review = odpcReview(d, today);
     return [
       d.title,
       d.activityId ? (activityName.get(d.activityId) ?? "—") : "Planned processing",
@@ -467,14 +479,14 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
       formatDate(d.approvedOn),
       formatDate(d.reviewOn),
       level ? RISK_LEVEL_LABEL[level] : "No risks recorded",
-      formatDate(d.odpcConsultedOn),
+      review ? `Sent ${formatDate(d.odpcConsultedOn)}. ${odpcReviewSummary(review)}` : "—",
     ];
   });
 
   return {
     key: "dpia",
     heading: "Data protection impact assessments",
-    basis: "Data Protection Act, 2019, s.31; Data Protection (General) Regulations, 2021, reg. 49",
+    basis: "Data Protection Act, 2019, s.31; Data Protection (General) Regulations, 2021, regs. 49, 51 and 52",
     href: "/dpia",
     facts: [
       { label: "Activities flagged by screening", value: count(flagged.length) },
@@ -483,7 +495,7 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
     ],
     table:
       rows.length > 0
-        ? { columns: ["Assessment", "Covers", "Status", "Approved", "Next review", "Highest risk after measures", "ODPC consulted"], rows }
+        ? { columns: ["Assessment", "Covers", "Status", "Approved", "Next review", "Highest risk after measures", "Sent to the ODPC"], rows }
         : undefined,
     open,
   };

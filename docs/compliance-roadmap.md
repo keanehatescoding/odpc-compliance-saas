@@ -11,7 +11,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 | | What | Why now | Size |
 |---|---|---|---|
 | 1 | Correct when Kinga recommends a DPIA | Done: it now follows reg. 49 | Small |
-| 2 | Track the 60 days after sending a DPIA to the ODPC | Processing may have to wait for it | Small |
+| 2 | Track the 60 days after sending a DPIA to the ODPC | Done: the DPIA shows when they end, and keeps the reply | Small |
 | 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | A breach can be marked "unlikely" to cause harm when the law says otherwise | Medium |
 | 4 | Finish the request steps: telling third parties, lifting a restriction, automated decisions | Duties with no prompt anywhere | Medium |
 | 5 | "Do I need to register?" check, and the missing fee band | The first question a small business asks, and charities may be shown the wrong fee | Medium |
@@ -35,9 +35,7 @@ Items 1 to 3 come first because Kinga may give the wrong impression there. The o
 
 **Law:** Act s.31(3) and (5), regs. 51 and 52. Reports are to be submitted 60 days before processing. If the ODPC says nothing within 60 days of submission, processing may start and the report is taken as approved (reg. 52(3)).
 
-**Today:** one date, "ODPC consulted on".
-
-**To do:** record when it was submitted, show the day the 60 days end, and record any reply and recommendations.
+**Done since this was written:** a DPIA records when it was sent to the ODPC, shows the day the 60 days end, and records when the ODPC replied and what it said. Before, there was one date, "ODPC consulted on".
 
 **Question for the lawyer:** does s.31(5) cover every DPIA, or only those where high risk remains and s.31(3) requires consultation? Kinga currently assumes the second.
 

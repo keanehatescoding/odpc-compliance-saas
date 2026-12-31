@@ -3,7 +3,17 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { BackLink, RiskLevelBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { DPIA_STATUS_LABEL, dpiaStatus, LIKELIHOODS, riskLevel, SEVERITIES, type Likelihood, type Severity } from "@/lib/dpia";
+import {
+  DPIA_STATUS_LABEL,
+  dpiaStatus,
+  LIKELIHOODS,
+  odpcReview,
+  odpcReviewSummary,
+  riskLevel,
+  SEVERITIES,
+  type Likelihood,
+  type Severity,
+} from "@/lib/dpia";
 import { getActivity, getDpia, listDpiaRisks } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -22,6 +32,7 @@ export default async function PrintDpiaPage({ params }: PageProps<"/dpia/[id]/pr
     dpia.activityId ? getActivity(org.id, dpia.activityId) : null,
   ]);
   const status = dpiaStatus(dpia, todayInKenya());
+  const review = odpcReview(dpia, todayInKenya());
 
   const text = (heading: string, body: string) => (
     <section className="mb-6 break-inside-avoid">
@@ -110,8 +121,20 @@ export default async function PrintDpiaPage({ params }: PageProps<"/dpia/[id]/pr
             )}
             {dpia.odpcConsultedOn && (
               <>
-                <dt className="text-stone-600">ODPC consulted on</dt>
+                <dt className="text-stone-600">Sent to the ODPC on</dt>
                 <dd>{formatDate(dpia.odpcConsultedOn)}</dd>
+              </>
+            )}
+            {review && (
+              <>
+                <dt className="text-stone-600">ODPC&apos;s review</dt>
+                <dd>{odpcReviewSummary(review)}</dd>
+              </>
+            )}
+            {dpia.odpcReply && (
+              <>
+                <dt className="text-stone-600">What the ODPC said</dt>
+                <dd className="whitespace-pre-line">{dpia.odpcReply}</dd>
               </>
             )}
           </dl>
