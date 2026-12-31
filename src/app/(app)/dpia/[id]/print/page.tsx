@@ -102,6 +102,12 @@ export default async function PrintDpiaPage({ params }: PageProps<"/dpia/[id]/pr
             <dd>{formatDate(dpia.approvedOn)}</dd>
             <dt className="text-stone-600">Next review</dt>
             <dd>{formatDate(dpia.reviewOn)}</dd>
+            {dpia.newRiskFactors.length > 0 && (
+              <>
+                <dt className="text-stone-600">Not yet reviewed for</dt>
+                <dd>{dpia.newRiskFactors.join("; ")}</dd>
+              </>
+            )}
             {dpia.odpcConsultedOn && (
               <>
                 <dt className="text-stone-600">ODPC consulted on</dt>

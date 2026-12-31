@@ -123,7 +123,14 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
       const { risks, ...data } = parsed.data;
 
       const oldRisks = await tx.select().from(dpiaRisks).where(eq(dpiaRisks.dpiaId, id)).orderBy(asc(dpiaRisks.position));
-      const after = { ...data, activityId };
+      // A confirmation counts only if the DPIA is as the form showed it: its activity may have changed again
+      // since, even by the same factor. The factors then stay, for someone to check.
+      const confirmed =
+        formData.get("riskFactorsChecked") === "on" && formData.get("riskFactorsAsOf") === before.updatedAt.toISOString();
+      // They belong to the linked activity, so linking another one drops them.
+      const relinked = activityId !== before.activityId;
+      const newRiskFactors = confirmed || relinked ? [] : before.newRiskFactors;
+      const after = { ...data, activityId, newRiskFactors };
       await tx.update(dpias).set(after).where(eq(dpias.id, id));
       await tx.delete(dpiaRisks).where(eq(dpiaRisks.dpiaId, id));
       if (risks.length > 0) await tx.insert(dpiaRisks).values(riskRows(id, risks));
@@ -142,6 +149,9 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
       }
       const summary = editSummary(describe.dpia(after), fields);
       if (summary) await log(summary);
+      if (confirmed && !relinked && before.newRiskFactors.length > 0) {
+        await log(`confirmed ${describe.dpia(after)} covers its activity's new risk factors: ${before.newRiskFactors.join("; ")}`);
+      }
       return { kind: "saved" as const };
     });
 

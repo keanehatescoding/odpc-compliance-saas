@@ -259,7 +259,8 @@ describe("DPIA screening", () => {
 
   it("names biometric and genetic data apart from other sensitive data", () => {
     expect(dpiaTriggers({ ...plain, sensitiveCategories: ["Biometric data", "Genetic data", "Health status"] })).toEqual([
-      "Biometric and genetic data (reg. 49(1)(c))",
+      "Biometric data (reg. 49(1)(c))",
+      "Genetic data (reg. 49(1)(c))",
       "Sensitive personal data (reg. 49(1)(e))",
     ]);
   });

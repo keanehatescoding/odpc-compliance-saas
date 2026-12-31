@@ -416,7 +416,7 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
         <CheckboxField
           name="riskIncreased"
           label="A change that may raise the risk"
-          hint="For example a new system, new recipients or more data than before. If the activity already has a DPIA, update that too"
+          hint="For example a new system, new recipients or more data than before. If the activity already has a DPIA, Kinga marks it for review. For another change later, untick this and save, then tick it again"
           initial={activity?.riskIncreased}
           values={f.values}
         />

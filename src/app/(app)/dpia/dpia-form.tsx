@@ -3,7 +3,7 @@
 import { useActionState, useState } from "react";
 import { saveDpia } from "@/app/actions/dpia";
 import { SubmitButton } from "@/components/submit-button";
-import { Card, FormMessage, RiskLevelBadge, SelectField, TextArea, TextField } from "@/components/ui";
+import { Card, CheckboxField, FormMessage, RiskLevelBadge, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Dpia, DpiaRisk } from "@/db/schema";
 import { LIKELIHOODS, RISK_FIELDS, riskErrorKey, riskLevel, SEVERITIES, type RiskInput } from "@/lib/dpia";
 
@@ -145,6 +145,17 @@ export function DpiaForm({
             Approve the DPIA before the processing starts. If a risk is still high after your measures, consult the ODPC first.
           </p>
         </div>
+        {dpia.newRiskFactors.length > 0 && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 p-4">
+            <input type="hidden" name="riskFactorsAsOf" value={dpia.updatedAt.toISOString()} />
+            <CheckboxField
+              name="riskFactorsChecked"
+              label="This DPIA now covers the new risk factors"
+              hint={`${dpia.newRiskFactors.join(" · ")}. Update the risks and measures first. If it needs signing off again, change the approval date too`}
+              values={f.values}
+            />
+          </div>
+        )}
         <TextArea
           name="conclusion"
           label="Conclusion"

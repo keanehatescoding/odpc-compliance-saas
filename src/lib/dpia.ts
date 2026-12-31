@@ -92,6 +92,8 @@ export function defaultReviewDate(approvedOn: string): string {
 export interface DpiaLike {
   approvedOn: string | null;
   reviewOn: string | null;
+  /** Risk factors its activity gained that nobody has confirmed the DPIA covers. */
+  newRiskFactors: string[];
 }
 
 /**
@@ -118,10 +120,24 @@ export const DPIA_STATUS_LABEL: Record<DpiaStatus, string> = {
   review_due: "Review due",
 };
 
+/** Whether an approved DPIA has reached its review date. */
+export function reviewDatePassed(d: Pick<DpiaLike, "approvedOn" | "reviewOn">, today: string): boolean {
+  return Boolean(d.approvedOn && d.reviewOn && daysBetween(today, d.reviewOn) <= 0);
+}
+
+/** An approved DPIA is due for review on its date, or sooner if its activity gained a risk factor. */
 export function dpiaStatus(d: DpiaLike, today: string): DpiaStatus {
   if (!d.approvedOn) return "draft";
-  if (d.reviewOn && daysBetween(today, d.reviewOn) <= 0) return "review_due";
-  return "approved";
+  return reviewDatePassed(d, today) || d.newRiskFactors.length > 0 ? "review_due" : "approved";
+}
+
+/**
+ * The risk factors a DPIA still has to be checked against after its activity
+ * is edited: those already waiting, plus any the edit added, less any it removed.
+ */
+export function pendingRiskFactors(waiting: string[], before: string[], after: string[]): string[] {
+  const kept = waiting.filter((f) => after.includes(f) || !before.includes(f));
+  return [...kept, ...after.filter((f) => !before.includes(f) && !kept.includes(f))];
 }
 
 /**

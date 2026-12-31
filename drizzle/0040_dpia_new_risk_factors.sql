@@ -1,0 +1,1 @@
+ALTER TABLE "dpias" ADD COLUMN "new_risk_factors" text[] DEFAULT '{}'::text[] NOT NULL;

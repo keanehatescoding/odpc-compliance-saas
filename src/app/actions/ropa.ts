@@ -1,15 +1,16 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { processingActivities, registrations } from "@/db/schema";
+import { dpias, processingActivities, registrations } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { todayInKenya } from "@/lib/dates";
+import { pendingRiskFactors } from "@/lib/dpia";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { addedActivitiesChange, ropaHref, ropaParticularChange, suggestionFor, type SuggestedChange } from "@/lib/particulars";
-import { ACTIVITY_TEMPLATES, activityToSave, parseActivityForm } from "@/lib/ropa";
+import { ACTIVITY_TEMPLATES, activityToSave, dpiaTriggers, parseActivityForm } from "@/lib/ropa";
 import { requireActiveOrg } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 
@@ -56,6 +57,29 @@ export async function saveActivity(_prev: FormState, formData: FormData): Promis
     await tx.update(processingActivities).set(data).where(eq(processingActivities.id, id));
     const summary = editSummary(describe.ropa(data), changedFields(before, data, FIELD_LABELS.ropa));
     if (summary) await log(id, summary);
+
+    // A DPIA written before the activity gained a risk factor may not cover it, so mark it for another look.
+    const [dpia] = await tx
+      .select({ id: dpias.id, title: dpias.title, newRiskFactors: dpias.newRiskFactors })
+      .from(dpias)
+      .where(and(eq(dpias.activityId, id), eq(dpias.orgId, org.id)))
+      .for("update");
+    if (dpia) {
+      const factors = pendingRiskFactors(dpia.newRiskFactors, dpiaTriggers(before), dpiaTriggers({ ...before, ...data }));
+      const added = factors.filter((f) => !dpia.newRiskFactors.includes(f));
+      if (added.length > 0 || factors.length !== dpia.newRiskFactors.length) {
+        await tx.update(dpias).set({ newRiskFactors: factors }).where(eq(dpias.id, dpia.id));
+      }
+      if (added.length > 0) {
+        await recordActivity(tx, {
+          orgId: org.id,
+          actorId: user.id,
+          area: "dpia",
+          subjectId: dpia.id,
+          summary: `marked ${describe.dpia(dpia)} for review, as its activity has new risk factors: ${added.join("; ")}`,
+        });
+      }
+    }
     return afterRopaChange(tx, org.id, ropaParticularChange(before, { ...before, ...data }));
   });
   if (!next) return { message: "Activity not found." };
@@ -69,10 +93,15 @@ export async function deleteActivity(id: string): Promise<void> {
   let next = ropaHref(null);
   if (typeof id === "string" && isUuid(id)) {
     next = await db.transaction(async (tx) => {
-      const [gone] = await tx
-        .delete(processingActivities)
-        .where(and(eq(processingActivities.id, id), eq(processingActivities.orgId, org.id)))
-        .returning();
+      const ofOrg = and(eq(processingActivities.id, id), eq(processingActivities.orgId, org.id));
+      // Lock the activity before its DPIA, in the same order as saveActivity.
+      await tx.select({ id: processingActivities.id }).from(processingActivities).where(ofOrg).for("update");
+      // The DPIA stays, without an activity, so there are no new risk factors left to check it against.
+      await tx
+        .update(dpias)
+        .set({ newRiskFactors: [] })
+        .where(and(eq(dpias.activityId, id), eq(dpias.orgId, org.id), ne(dpias.newRiskFactors, [])));
+      const [gone] = await tx.delete(processingActivities).where(ofOrg).returning();
       if (gone) {
         await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "ropa", subjectId: id, summary: `deleted ${describe.ropa(gone)}` });
       }

@@ -7,6 +7,7 @@ import {
   dpiaStatus,
   dpiaTemplatesForSector,
   draftDpia,
+  pendingRiskFactors,
   getDpiaTemplate,
   highestLevel,
   reviewOnAfterEdit,
@@ -68,9 +69,28 @@ describe("risk scoring", () => {
 
 describe("dpiaStatus", () => {
   it("is a draft until approved, then due for review on the review date", () => {
-    expect(dpiaStatus({ approvedOn: null, reviewOn: null }, "2026-10-03")).toBe("draft");
-    expect(dpiaStatus({ approvedOn: "2026-01-10", reviewOn: "2027-01-10" }, "2026-10-03")).toBe("approved");
-    expect(dpiaStatus({ approvedOn: "2025-10-03", reviewOn: "2026-10-03" }, "2026-10-03")).toBe("review_due");
+    expect(dpiaStatus({ approvedOn: null, reviewOn: null, newRiskFactors: [] }, "2026-10-03")).toBe("draft");
+    expect(dpiaStatus({ approvedOn: "2026-01-10", reviewOn: "2027-01-10", newRiskFactors: [] }, "2026-10-03")).toBe("approved");
+    expect(dpiaStatus({ approvedOn: "2025-10-03", reviewOn: "2026-10-03", newRiskFactors: [] }, "2026-10-03")).toBe("review_due");
+  });
+
+  it("is due for review early when the activity has new risk factors, but only once approved", () => {
+    const newRiskFactors = ["Children's data"];
+    expect(dpiaStatus({ approvedOn: "2026-01-10", reviewOn: "2027-01-10", newRiskFactors }, "2026-10-03")).toBe("review_due");
+    expect(dpiaStatus({ approvedOn: null, reviewOn: null, newRiskFactors }, "2026-10-03")).toBe("draft");
+  });
+});
+
+describe("pendingRiskFactors", () => {
+  it("adds what an edit adds, once, and drops what it removes", () => {
+    expect(pendingRiskFactors([], ["a"], ["a", "b"])).toEqual(["b"]);
+    expect(pendingRiskFactors(["b"], ["a", "b"], ["a", "b", "c"])).toEqual(["b", "c"]);
+    expect(pendingRiskFactors(["b"], ["a", "b"], ["a"])).toEqual([]);
+    expect(pendingRiskFactors([], ["a"], ["a"])).toEqual([]);
+  });
+
+  it("keeps a waiting factor whose wording has changed since", () => {
+    expect(pendingRiskFactors(["old wording"], ["new wording"], ["new wording"])).toEqual(["old wording"]);
   });
 });
 
