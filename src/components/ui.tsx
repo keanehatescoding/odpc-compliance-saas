@@ -42,7 +42,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 }
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cx("rounded-lg border border-stone-200 bg-white p-5 shadow-xs", className)} {...props} />;
+  return <div className={cx("card", className)} {...props} />;
 }
 
 const STATUS_STYLE: Record<RegistrationStatus, string> = {
