@@ -11,43 +11,62 @@ vi.mock("@/lib/session", () => ({ requireActiveOrg: async () => ({ user: ctx.use
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 
-const { saveActivity } = await import("@/app/actions/ropa");
+const { deleteActivity, saveActivity } = await import("@/app/actions/ropa");
 const { saveDpia } = await import("@/app/actions/dpia");
 const { activityLog, dpias, memberships, organizations, processingActivities, users } = schema;
 
 const CHILDREN = "Children's data (reg. 49(1)(e))";
 const TECHNOLOGY = "Innovative use of technology or ways of working (reg. 49(1)(i))";
+const RISK_INCREASED = "A change that may raise the risk to people (reg. 49(1)(d))";
 let activityId: string;
 let dpiaId: string;
 
-function form(fields: Record<string, string>, riskFactors: string[] = []): FormData {
+function form(fields: Record<string, string>): FormData {
   const f = new FormData();
   for (const [k, v] of Object.entries(fields)) f.set(k, v);
-  for (const r of riskFactors) f.append("riskFactor", r);
   return f;
 }
 
-/** Saves the activity with only the given screening boxes ticked. */
-const editActivity = (...ticked: string[]) =>
-  expect(
-    saveActivity(
-      undefined,
-      form({
-        id: activityId,
-        name: "Cameras",
-        purpose: "Keep the site safe",
-        lawfulBasis: "legitimate_interests",
-        role: "controller",
-        dataSubjects: "Visitors",
-        dataCategories: "Images",
-        retentionPeriod: "30 days",
-        ...Object.fromEntries(ticked.map((t) => [t, "on"])),
-      }),
-    ),
-  ).rejects.toThrow("redirect:/ropa");
+/** Saves the activity with only the given screening boxes ticked, and the given sensitive data. */
+const editActivity = (...ticked: string[]) => editSensitive([], ...ticked);
+const editSensitive = (sensitive: string[], ...ticked: string[]) => {
+  const f = form({
+    id: activityId,
+    name: "Cameras",
+    purpose: "Keep the site safe",
+    lawfulBasis: "legitimate_interests",
+    role: "controller",
+    dataSubjects: "Visitors",
+    dataCategories: "Images",
+    retentionPeriod: "30 days",
+    ...Object.fromEntries(ticked.map((t) => [t, "on"])),
+  });
+  for (const s of sensitive) f.append("sensitiveCategories", s);
+  return expect(saveActivity(undefined, f)).rejects.toThrow("redirect:/ropa");
+};
 
-const editDpia = (fields: Record<string, string> = {}, riskFactors: string[] = []) =>
-  expect(saveDpia(undefined, form({ id: dpiaId, activityId, title: "CCTV", ...fields }, riskFactors))).rejects.toThrow("redirect:/dpia");
+/** The approved DPIA's form as the page shows it now, to submit at once or later. */
+const openDpia = async () => {
+  const d = await stored();
+  return {
+    id: dpiaId,
+    activityId,
+    title: d.title,
+    description: d.description,
+    necessity: d.necessity,
+    approvedBy: d.approvedBy,
+    approvedOn: d.approvedOn!,
+    reviewOn: d.reviewOn!,
+    riskDescription: "People are watched",
+    riskLikelihood: "possible",
+    riskSeverity: "significant",
+    riskMitigation: "Signs, and access limits",
+    riskResidualLikelihood: "remote",
+    riskResidualSeverity: "minimal",
+    riskFactorsAsOf: d.updatedAt.toISOString(),
+  };
+};
+const submitDpia = (fields: Record<string, string>) => expect(saveDpia(undefined, form(fields))).rejects.toThrow("redirect:/dpia");
 
 const stored = async () => (await ctx.db.select().from(dpias).where(eq(dpias.id, dpiaId)))[0];
 const dpiaLog = async () => (await ctx.db.select().from(activityLog).where(eq(activityLog.subjectId, dpiaId))).map((l) => l.summary);
@@ -66,7 +85,7 @@ beforeEach(async () => {
   activityId = a.id;
   const [d] = await ctx.db
     .insert(dpias)
-    .values({ orgId: o.id, activityId, title: "CCTV", approvedBy: "Head", approvedOn: "2026-01-10", reviewOn: "2027-01-10" })
+    .values({ orgId: o.id, activityId, title: "CCTV", description: "Cameras at the gate", necessity: "Theft", approvedBy: "Head", approvedOn: "2026-01-10", reviewOn: "2027-01-10" })
     .returning({ id: dpias.id });
   dpiaId = d.id;
 });
@@ -88,18 +107,43 @@ describe("marking a DPIA for review when its activity changes", () => {
     expect((await stored()).newRiskFactors).toEqual([]);
   });
 
-  it("clears only when confirmed, and only the factors the form showed", async () => {
+  it("clears only when confirmed, and keeps the approval", async () => {
     await editActivity("systematicMonitoring", "involvesChildren", "newTechnology");
-    await editDpia({}, [CHILDREN]);
+    await submitDpia(await openDpia());
     expect((await stored()).newRiskFactors).toEqual([CHILDREN, TECHNOLOGY]);
-    await editDpia({ riskFactorsChecked: "on" }, [CHILDREN]);
-    expect((await stored()).newRiskFactors).toEqual([TECHNOLOGY]);
-    expect(await dpiaLog()).toContain(`confirmed the DPIA “CCTV” covers its activity's new risk factors: ${CHILDREN}`);
+    await submitDpia({ ...(await openDpia()), riskFactorsChecked: "on" });
+    expect(await stored()).toMatchObject({ newRiskFactors: [], approvedOn: "2026-01-10", approvedBy: "Head", reviewOn: "2027-01-10" });
+    expect(await dpiaLog()).toContain(`confirmed the DPIA “CCTV” covers its activity's new risk factors: ${CHILDREN}; ${TECHNOLOGY}`);
+  });
+
+  it("ignores a confirmation from a form opened before the activity changed again", async () => {
+    await editActivity("systematicMonitoring", "riskIncreased");
+    const opened = await openDpia();
+    await editActivity("systematicMonitoring");
+    await editActivity("systematicMonitoring", "riskIncreased");
+    await submitDpia({ ...opened, riskFactorsChecked: "on" });
+    expect((await stored()).newRiskFactors).toEqual([RISK_INCREASED]);
+    expect((await dpiaLog()).filter((l) => l.startsWith("confirmed"))).toEqual([]);
+  });
+
+  it("marks genetic data added to biometric data, and undoes it when removed", async () => {
+    await editSensitive(["Biometric data"], "systematicMonitoring");
+    await submitDpia({ ...(await openDpia()), riskFactorsChecked: "on" });
+    await editSensitive(["Biometric data", "Genetic data"], "systematicMonitoring");
+    expect((await stored()).newRiskFactors).toEqual(["Genetic data (reg. 49(1)(c))"]);
+    await editSensitive(["Biometric data"], "systematicMonitoring");
+    expect((await stored()).newRiskFactors).toEqual([]);
+  });
+
+  it("drops the factors when the activity is deleted, and keeps the DPIA", async () => {
+    await editActivity("systematicMonitoring", "involvesChildren");
+    await expect(deleteActivity(activityId)).rejects.toThrow("redirect:/ropa");
+    expect(await stored()).toMatchObject({ activityId: null, newRiskFactors: [], approvedOn: "2026-01-10" });
   });
 
   it("drops the factors when the DPIA is unlinked from the activity", async () => {
     await editActivity("systematicMonitoring", "involvesChildren");
-    await editDpia({ activityId: "" });
+    await submitDpia({ ...(await openDpia()), activityId: "" });
     expect((await stored()).newRiskFactors).toEqual([]);
   });
 

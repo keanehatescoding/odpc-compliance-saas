@@ -147,9 +147,7 @@ export function DpiaForm({
         </div>
         {dpia.newRiskFactors.length > 0 && (
           <div className="rounded-md border border-amber-300 bg-amber-50 p-4">
-            {dpia.newRiskFactors.map((factor) => (
-              <input key={factor} type="hidden" name="riskFactor" value={factor} />
-            ))}
+            <input type="hidden" name="riskFactorsAsOf" value={dpia.updatedAt.toISOString()} />
             <CheckboxField
               name="riskFactorsChecked"
               label="This DPIA now covers the new risk factors"

@@ -385,7 +385,10 @@ type DpiaInput = Pick<
   | "riskIncreased"
 >;
 
-/** Sensitive categories that reg. 49(1)(c) lists by name, apart from (e)'s sensitive data in general. */
+/**
+ * Sensitive categories that reg. 49(1)(c) lists by name, apart from (e)'s sensitive data in general.
+ * Each gets its own reason, so that adding or removing one doesn't look like a change to the other.
+ */
 const BIOMETRIC_OR_GENETIC: readonly string[] = ["Biometric data", "Genetic data"] satisfies (typeof SENSITIVE_CATEGORIES)[number][];
 
 /**
@@ -398,10 +401,10 @@ function highRiskProcessing(a: DpiaInput): string[] {
   const add = (applies: boolean, reason: string, paragraph: string) => {
     if (applies) reasons.push(`${reason} (reg. 49(1)(${paragraph}))`);
   };
-  const named = a.sensitiveCategories.filter((c) => BIOMETRIC_OR_GENETIC.includes(c));
+  const named = BIOMETRIC_OR_GENETIC.filter((c) => a.sensitiveCategories.includes(c));
   add(a.automatedDecisions, "Decisions about people taken by automated means alone", "a");
   add(a.largeScaleReuse, "Large-scale use of data for a new purpose", "b");
-  add(named.length > 0, named.length > 1 ? "Biometric and genetic data" : (named[0] ?? ""), "c");
+  for (const category of named) add(true, category, "c");
   add(a.riskIncreased, "A change that may raise the risk to people", "d");
   add(a.sensitiveCategories.length > named.length, "Sensitive personal data", "e");
   add(a.involvesChildren, "Children's data", "e");
