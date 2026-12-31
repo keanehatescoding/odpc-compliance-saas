@@ -874,7 +874,7 @@ describe("direct marketing", () => {
 });
 
 describe("data subject requests", () => {
-  const request = { kind: "access", receivedOn: "2026-09-01", outcome: "completed", respondedOn: "2026-09-05" };
+  const request = { kind: "access", receivedOn: "2026-09-01", outcome: "completed", respondedOn: "2026-09-05", thirdParties: null };
 
   it("counts by type without naming anyone", () => {
     const s = section(
@@ -882,8 +882,8 @@ describe("data subject requests", () => {
         requests: [
           request,
           { ...request, respondedOn: "2026-09-20" },
-          { kind: "erasure", receivedOn: "2026-09-10", outcome: "declined", respondedOn: "2026-09-15" },
-          { kind: "access", receivedOn: "2026-10-08", outcome: null, respondedOn: null },
+          { ...request, kind: "erasure", receivedOn: "2026-09-10", outcome: "declined", respondedOn: "2026-09-15" },
+          { ...request, receivedOn: "2026-10-08", outcome: null, respondedOn: null },
           { ...request, receivedOn: "2025-01-05", respondedOn: "2025-01-06" },
         ],
       },
@@ -902,8 +902,17 @@ describe("data subject requests", () => {
   });
 
   it("reports a request past its deadline", () => {
-    const s = section({ requests: [{ kind: "access", receivedOn: "2026-10-01", outcome: null, respondedOn: null }] }, "request");
+    const s = section({ requests: [{ ...request, receivedOn: "2026-10-01", outcome: null, respondedOn: null }] }, "request");
     expect(s.open).toEqual(["Access request received 1 Oct 2026: not answered, 2 days overdue (7 days allowed)."]);
+  });
+
+  it("reports one that was done with nothing about third parties, however old", () => {
+    const erasure = { ...request, kind: "erasure", receivedOn: "2025-01-05", respondedOn: "2025-01-06" };
+    const s = section({ requests: [erasure, { ...erasure, thirdParties: "told" }, { ...erasure, kind: "restriction" }] }, "request");
+    expect(s.open).toEqual([
+      "Erasure request received 5 Jan 2025: done, but nothing says whether third parties the data was shared with were told (s.40(2) of the Data Protection Act).",
+      "Restriction request received 5 Jan 2025: done, but nothing says whether third parties the data was shared with were told (reg. 7(3)(c) of the Data Protection (General) Regulations).",
+    ]);
   });
 });
 

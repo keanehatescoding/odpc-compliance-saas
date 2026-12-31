@@ -215,6 +215,9 @@ export const FIELD_LABELS = {
     outcome: "outcome",
     respondedOn: "responded on",
     response: "response",
+    thirdParties: "whether third parties were told",
+    thirdPartiesToldOn: "third parties told on",
+    thirdPartiesNotes: "notes on third parties",
   } satisfies Partial<Record<keyof SubjectRequest, string>>,
   complaint: {
     kind: "what the ODPC sent",

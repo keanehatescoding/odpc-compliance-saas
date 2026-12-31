@@ -91,7 +91,8 @@ import {
   REQUEST_KIND_KEYS,
   requestStatus,
   respondedLate,
-  type RequestLike,
+  thirdPartiesOutstanding,
+  type ThirdPartyLike,
 } from "./subject-request";
 import {
   DISPOSAL_METHODS,
@@ -230,7 +231,7 @@ export interface ReportInput {
   dpias: ReportDpia[];
   dpiaRisks: ReportDpiaRisk[];
   breaches: ReportBreach[];
-  requests: RequestLike[];
+  requests: ThirdPartyLike[];
   complaints: ReportComplaint[];
   processors: ReportProcessor[];
   processorLinks: { processorId: string; activityId: string }[];
@@ -750,6 +751,12 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
       const info = kindInfo(r.kind);
       return `${info.short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: not answered, ${formatDaysLeft(daysToRespond(r, today))} (${info.days} days allowed).`;
     });
+  for (const r of input.requests.filter(thirdPartiesOutstanding)) {
+    const info = kindInfo(r.kind);
+    open.push(
+      `${info.short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: done, but nothing says whether third parties the data was shared with were told (${info.tellThirdParties!.provision}).`,
+    );
+  }
 
   const rows = REQUEST_KIND_KEYS.map((kind) => {
     const of = inPeriod.filter((r) => r.kind === kind);
@@ -769,7 +776,7 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
   return {
     key: "request",
     heading: "Data subject requests",
-    basis: "Data Protection Act, 2019, s.26; Data Protection (General) Regulations, 2021, regs. 7–12 and 18",
+    basis: "Data Protection Act, 2019, ss.26 and 40; Data Protection (General) Regulations, 2021, regs. 7–12 and 18",
     href: "/requests",
     facts: [
       { label: "Requests received in the period", value: count(inPeriod.length) },

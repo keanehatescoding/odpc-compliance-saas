@@ -17,6 +17,8 @@ export interface RequestKindInfo {
   declineDays?: number;
   /** What to tell the person, or check, when declining. */
   declineNote?: string;
+  /** Set when anyone the data was shared with has to be told too. */
+  tellThirdParties?: { what: string; provision: string };
 }
 
 export const REQUEST_KINDS = {
@@ -32,6 +34,7 @@ export const REQUEST_KINDS = {
     days: 14,
     regulation: "reg. 10",
     declineDays: 7,
+    tellThirdParties: { what: "correction", provision: "s.40(2) of the Data Protection Act" },
   },
   erasure: {
     label: "Delete their data",
@@ -40,6 +43,7 @@ export const REQUEST_KINDS = {
     regulation: "reg. 12",
     declineNote:
       "Erasure can be refused only where you must keep the data: for freedom of expression, a legal obligation, a public-interest task, archiving or research, or a legal claim.",
+    tellThirdParties: { what: "erasure", provision: "s.40(2) of the Data Protection Act" },
   },
   restriction: {
     label: "Restrict processing",
@@ -47,6 +51,7 @@ export const REQUEST_KINDS = {
     days: 14,
     regulation: "reg. 7",
     declineNote: "Only a manifestly unfounded or excessive request can be declined. Give your reasons in writing.",
+    tellThirdParties: { what: "restriction", provision: "reg. 7(3)(c) of the Data Protection (General) Regulations" },
   },
   objection: {
     label: "Object to processing",
@@ -86,6 +91,16 @@ export const REQUEST_OUTCOMES = {
 
 export type RequestOutcome = keyof typeof REQUEST_OUTCOMES;
 export const REQUEST_OUTCOME_KEYS = Object.keys(REQUEST_OUTCOMES) as RequestOutcome[];
+
+/** Whether anyone the data was shared with has been told of a correction, erasure or restriction. */
+export const THIRD_PARTY_ANSWERS = {
+  told: "Yes, and we've told them all",
+  not_told: "Yes, but we couldn't tell them all",
+  not_shared: "No, it wasn't shared with anyone",
+} as const;
+
+export type ThirdPartyAnswer = keyof typeof THIRD_PARTY_ANSWERS;
+export const THIRD_PARTY_ANSWER_KEYS = Object.keys(THIRD_PARTY_ANSWERS) as ThirdPartyAnswer[];
 
 /** Within this many days of the deadline a request counts as due soon. */
 export const DUE_SOON_DAYS = 2;
@@ -135,6 +150,44 @@ export function isOpen(status: RequestStatus): boolean {
 /** Responded after the deadline. */
 export function respondedLate(r: RequestLike): boolean {
   return Boolean(r.respondedOn && r.respondedOn > responseDueOn(r));
+}
+
+export interface ThirdPartyLike extends RequestLike {
+  /** Null until someone has answered. */
+  thirdParties: ThirdPartyAnswer | string | null;
+}
+
+/**
+ * A correction, erasure or restriction was made, but nothing says whether the
+ * third parties the data was shared with were told. Open requests are left
+ * out, as they're already listed as needing a response, and so are declined
+ * ones, which leave nothing to pass on.
+ */
+export function thirdPartiesOutstanding(r: ThirdPartyLike): boolean {
+  return Boolean(kindInfo(r.kind).tellThirdParties) && r.outcome === "completed" && !r.thirdParties;
+}
+
+interface ThirdPartyRecord {
+  kind: string;
+  thirdParties: string | null;
+  thirdPartiesToldOn: string | null;
+  thirdPartiesNotes: string;
+}
+
+/**
+ * What to store about third parties when a saved request is edited.
+ * `submitted` is null when the form didn't ask, which leaves the record alone.
+ * Telling someone about one kind of request says nothing about another, so an
+ * answer that hasn't changed is cleared when the kind has. That the data was
+ * never shared stays true. The notes are always kept.
+ */
+export function thirdPartyRecord(before: ThirdPartyRecord, kind: string, submitted: Omit<ThirdPartyRecord, "kind"> | null): Omit<ThirdPartyRecord, "kind"> {
+  const { thirdParties, thirdPartiesToldOn, thirdPartiesNotes } = submitted ?? before;
+  const cleared = { thirdParties: null, thirdPartiesToldOn: null, thirdPartiesNotes };
+  if (!kindInfo(kind).tellThirdParties) return cleared;
+  const unchanged = thirdParties === before.thirdParties && thirdPartiesToldOn === before.thirdPartiesToldOn;
+  if (kind !== before.kind && unchanged && thirdParties !== "not_shared") return cleared;
+  return { thirdParties, thirdPartiesToldOn, thirdPartiesNotes };
 }
 
 /** "3 days left" / "due today" / "2 days overdue". */

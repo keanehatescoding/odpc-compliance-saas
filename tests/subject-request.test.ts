@@ -10,6 +10,8 @@ import {
   requestStatus,
   respondedLate,
   responseDueOn,
+  thirdPartiesOutstanding,
+  thirdPartyRecord,
   type RequestLike,
 } from "@/lib/subject-request";
 import { runSubjectRequestAlerts } from "@/lib/subject-request-alerts";
@@ -55,6 +57,34 @@ describe("response deadlines", () => {
     expect(formatDaysLeft(1)).toBe("1 day left");
     expect(formatDaysLeft(0)).toBe("due today");
     expect(formatDaysLeft(-2)).toBe("2 days overdue");
+  });
+});
+
+describe("telling third parties", () => {
+  it("is outstanding once a correction, erasure or restriction is done and nothing is recorded", () => {
+    const done = { ...request({ outcome: "completed", respondedOn: "2026-10-03" }), thirdParties: null };
+    for (const kind of ["rectification", "erasure", "restriction"]) {
+      expect(thirdPartiesOutstanding({ ...done, kind })).toBe(true);
+      expect(thirdPartiesOutstanding({ ...done, kind, outcome: null })).toBe(false);
+      expect(thirdPartiesOutstanding({ ...done, kind, outcome: "declined" })).toBe(false);
+      for (const thirdParties of ["told", "not_told", "not_shared"]) expect(thirdPartiesOutstanding({ ...done, kind, thirdParties })).toBe(false);
+    }
+    for (const kind of ["access", "objection", "portability", "marketing"]) expect(thirdPartiesOutstanding({ ...done, kind })).toBe(false);
+  });
+
+  it("doesn't let an answer about one kind of request stand for another", () => {
+    const told = { kind: "rectification", thirdParties: "told", thirdPartiesToldOn: "2026-10-03", thirdPartiesNotes: "SMS provider, by email." };
+    const { kind: _k, ...answer } = told;
+    const cleared = { thirdParties: null, thirdPartiesToldOn: null, thirdPartiesNotes: answer.thirdPartiesNotes };
+    expect(thirdPartyRecord(told, "rectification", answer)).toEqual(answer);
+    expect(thirdPartyRecord(told, "erasure", answer)).toEqual(cleared);
+    expect(thirdPartyRecord(told, "erasure", { ...answer, thirdPartiesToldOn: "2026-10-04" })).toMatchObject({ thirdParties: "told" });
+    expect(thirdPartyRecord(told, "access", answer)).toEqual(cleared);
+    // Never having shared it is as true of an erasure as of a correction.
+    const notShared = { ...answer, thirdParties: "not_shared", thirdPartiesToldOn: null };
+    expect(thirdPartyRecord({ ...told, ...notShared }, "erasure", notShared)).toEqual(notShared);
+    // A form that didn't ask changes nothing.
+    expect(thirdPartyRecord(told, "rectification", null)).toEqual(answer);
   });
 });
 
@@ -112,6 +142,24 @@ describe("parseSubjectRequestForm", () => {
     expect(form({ outcome: "declined", respondedOn: "2026-10-03", response: "Not someone whose data we hold." }).success).toBe(true);
   });
 
+  it("needs the date and names once third parties are told, and a reason if some weren't", () => {
+    const erasure = { kind: "erasure" };
+    const told = { ...erasure, thirdParties: "told", thirdPartiesToldOn: "2026-10-03", thirdPartiesNotes: "SMS provider, by email." };
+    expect(form(told).success).toBe(true);
+    expect(errors(form({ ...told, thirdPartiesToldOn: "", thirdPartiesNotes: "" }))).toEqual({
+      thirdPartiesToldOn: expect.any(String),
+      thirdPartiesNotes: expect.any(String),
+    });
+    for (const thirdPartiesToldOn of ["2026-09-30", "2026-10-06"]) expect(errors(form({ ...told, thirdPartiesToldOn }))).toHaveProperty("thirdPartiesToldOn");
+    expect(errors(form({ ...told, thirdParties: "" }))).toHaveProperty("thirdParties");
+    expect(errors(form({ ...told, thirdParties: "not_shared" }))).toHaveProperty("thirdPartiesToldOn");
+    expect(errors(form({ ...erasure, thirdParties: "not_told" }))).toHaveProperty("thirdPartiesNotes");
+    expect(form({ ...erasure, thirdParties: "not_shared" }).success).toBe(true);
+    // Listing who to tell before doing it is fine.
+    expect(form({ ...erasure, thirdPartiesNotes: "SMS provider" }).success).toBe(true);
+    expect(form({ ...told, kind: "access", thirdPartiesToldOn: "2026-09-30" }).success).toBe(true);
+  });
+
   it("rejects an unknown kind", () => {
     expect(errors(form({ kind: "delete_everything" }))).toHaveProperty("kind");
   });
@@ -160,6 +208,14 @@ describe("runSubjectRequestAlerts", () => {
     ]);
     expect(outbox[0].text).toContain("https://app.test/requests/" + request.id);
     expect(outbox[0].text).toContain("by 8 Oct 2026");
+  });
+
+  it("mentions third parties when they have to be told, until that's recorded", async () => {
+    const { request } = await setup({ kind: "erasure" });
+    await runSubjectRequestAlerts(db, send, { now: on("2026-10-14") });
+    await db.update(schema.subjectRequests).set({ thirdParties: "not_shared" }).where(eq(schema.subjectRequests.id, request.id));
+    await runSubjectRequestAlerts(db, send, { now: on("2026-10-16") });
+    expect(outbox.map((m) => m.text.includes("tell them about the erasure too"))).toEqual([true, false]);
   });
 
   it("uses Nairobi's date, not the server's", async () => {
