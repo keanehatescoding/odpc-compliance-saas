@@ -132,7 +132,7 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
             ODPC can ask to see it.
           </p>
         </div>
-        <NoteForm breachId={breach.id} />
+        <NoteForm breachId={breach.id} role={role} />
         <ol className="divide-y divide-stone-100 border-t border-stone-100">
           {updates.map((u) => (
             <li key={u.id} className="py-3 text-sm">

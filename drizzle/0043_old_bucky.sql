@@ -1,0 +1,1 @@
+ALTER TABLE "breach_updates" ADD COLUMN "in_notice" boolean DEFAULT false NOT NULL;

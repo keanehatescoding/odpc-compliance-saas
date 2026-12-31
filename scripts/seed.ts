@@ -232,6 +232,7 @@ await db.insert(breachUpdates).values([
     breachId: breach.id,
     userId: user.id,
     note: "Risk assessed: Real risk of harm to data subjects.",
+    inNotice: true,
     createdAt: new Date(discoveredAt.getTime() + 4 * HOUR),
   },
 ]);

@@ -25,6 +25,10 @@ export function BreachForm({
 }) {
   const [state, action] = useActionState(saveBreach, undefined);
   const f = { errors: state?.errors, values: state?.values };
+  // The version these fields were filled from. Adding a note refreshes the page around the form
+  // without replacing what was typed, so this must not move on with it.
+  const [openedVersion] = useState(breach?.updatedAt.toISOString());
+  const changed = state?.changed;
 
   const pick = (name: string, saved: string[]) => new Set(state?.values ? [state.values[name] ?? []].flat() : saved);
   const sensitive = pick("sensitiveCategories", breach?.sensitiveCategories ?? []);
@@ -56,8 +60,42 @@ export function BreachForm({
   return (
     <form action={action} onChange={(e) => followChoices(e.currentTarget)} className="max-w-3xl space-y-6">
       {breach && <input type="hidden" name="id" value={breach.id} />}
+      {breach && <input type="hidden" name="updatedAt" value={openedVersion} />}
+      {/* Keeps the choice to save over someone's changes when the save is then refused for another reason. */}
+      {!changed && f.values?.overwrite && <input type="hidden" name="overwrite" value={String(f.values.overwrite)} />}
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
+      {breach && changed && (
+        <div role="alert" className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-stone-800">
+          <p>
+            <strong>Not saved yet.</strong> This breach was changed after you opened it. What you typed is still below.
+          </p>
+          {changed.edits.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5">
+              {changed.edits.map((e, i) => (
+                <li key={i}>{e}</li>
+              ))}
+            </ul>
+          )}
+          <p>
+            <a href={`/breaches/${breach.id}`} target="_blank" className="font-medium underline">
+              Open the latest version in a new tab
+            </a>{" "}
+            and copy anything you want to keep into the fields below. Saving replaces every field with what is on this page.
+          </p>
+          <label className="flex items-start gap-3">
+            {/* Keyed so that a further change by someone else clears the tick. */}
+            <input
+              key={changed.version}
+              type="checkbox"
+              name="overwrite"
+              value={changed.version}
+              className="mt-0.5 size-4 accent-brand-600"
+            />
+            <span className="font-medium">I&apos;ve checked their changes. Save what is on this page</span>
+          </label>
+        </div>
+      )}
 
       <Card className="space-y-5">
         <h2 className="font-semibold">What happened</h2>
