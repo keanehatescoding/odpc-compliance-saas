@@ -179,16 +179,22 @@ export async function addBreachUpdate(_prev: FormState, formData: FormData): Pro
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
   const { breachId, note, inNotice } = parsed.data;
 
-  const [owned] = await db
-    .select({ id: breaches.id })
-    .from(breaches)
-    .where(and(eq(breaches.id, breachId), eq(breaches.orgId, org.id)))
-    .limit(1);
-  if (!owned) return { message: "Breach not found." };
-
-  await db.insert(breachUpdates).values({ breachId, userId: user.id, note, inNotice });
+  const message = await db.transaction(async (tx) => {
+    const [owned] = await tx
+      .select({ role: breaches.role })
+      .from(breaches)
+      .where(and(eq(breaches.id, breachId), eq(breaches.orgId, org.id)))
+      .for("update");
+    if (!owned) return "Breach not found.";
+    // The tick was for the recipient the page named. If that has changed since, keep the note but leave it out.
+    const meant = formData.get("role") === owned.role;
+    await tx.insert(breachUpdates).values({ breachId, userId: user.id, note, inNotice: inNotice && meant });
+    return inNotice && !meant
+      ? `Note added, but left out of the draft, which now goes to ${NOTIFY_WHOM[roleOf(owned)]}. You can include it on the draft page.`
+      : "Note added.";
+  });
   revalidatePath(`/breaches/${breachId}`);
-  return { message: "Note added." };
+  return { message };
 }
 
 /** Sets which incident-log entries go into the draft notification. */
@@ -201,14 +207,19 @@ export async function chooseNoticeEntries(_prev: FormState, formData: FormData):
   const wasIn = ids("wasIn");
   const chosen = ids("inNotice");
 
-  const found = await db.transaction(async (tx) => {
+  const problem = await db.transaction(async (tx) => {
     const [owned] = isUuid(breachId)
       ? await tx
-          .select({ id: breaches.id })
+          .select({ role: breaches.role })
           .from(breaches)
           .where(and(eq(breaches.id, breachId), eq(breaches.orgId, org.id)))
+          .for("update")
       : [];
-    if (!owned) return false;
+    if (!owned) return "Breach not found.";
+    // The entries were chosen for the recipient the page named.
+    if (formData.get("role") !== owned.role) {
+      return `Not saved. This draft now goes to ${NOTIFY_WHOM[roleOf(owned)]}. Reload the page, then choose the entries for them.`;
+    }
     const set = async (entries: string[], inNotice: boolean) => {
       if (entries.length === 0) return;
       await tx
@@ -218,9 +229,9 @@ export async function chooseNoticeEntries(_prev: FormState, formData: FormData):
     };
     await set(shown.filter((id) => wasIn.includes(id) && !chosen.includes(id)), false);
     await set(shown.filter((id) => !wasIn.includes(id) && chosen.includes(id)), true);
-    return true;
+    return null;
   });
-  if (!found) return { message: "Breach not found." };
+  if (problem) return { message: problem };
   revalidatePath(`/breaches/${breachId}`, "layout");
   return { message: "Draft updated." };
 }

@@ -74,6 +74,7 @@ export default async function BreachNoticePage({ params, searchParams }: PagePro
         <Card className="no-print mb-8 max-w-3xl">
           <EntryPicker
             breachId={breach.id}
+            role={breach.role}
             entries={log.map((u) => ({ id: u.id, note: u.note, inNotice: u.inNotice, at: formatDateTime(u.createdAt) })).reverse()}
           />
         </Card>

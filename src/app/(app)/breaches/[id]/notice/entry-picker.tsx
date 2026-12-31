@@ -8,15 +8,19 @@ import { FormMessage } from "@/components/ui";
 /** Chooses which incident-log entries go into the draft. The draft below shows what was last saved. */
 export function EntryPicker({
   breachId,
+  role,
   entries,
 }: {
   breachId: string;
+  /** Decides who the draft goes to, so choices made for one recipient aren't saved for another. */
+  role: string;
   entries: { id: string; at: string; note: string; inNotice: boolean }[];
 }) {
   const [state, action] = useActionState(chooseNoticeEntries, undefined);
   return (
     <form action={action} className="space-y-4">
       <input type="hidden" name="breachId" value={breachId} />
+      <input type="hidden" name="role" value={role} />
       <FormMessage message={state?.message} tone={state?.message === "Draft updated." ? "success" : "error"} />
       <fieldset>
         <legend className="font-semibold">Steps to include from the incident log</legend>

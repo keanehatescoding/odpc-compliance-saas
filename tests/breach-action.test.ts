@@ -132,7 +132,7 @@ it("won't save over a colleague's changes until the person has seen them", async
 it("puts only the chosen log entries in the draft notification", async () => {
   const form = (fields: Record<string, string | string[]>) => {
     const f = new FormData();
-    for (const [k, v] of Object.entries(fields)) for (const x of [v].flat()) f.append(k, x);
+    for (const [k, v] of Object.entries({ role: "controller", ...fields })) for (const x of [v].flat()) f.append(k, x);
     return f;
   };
   await expect(save({})).rejects.toThrow("redirect:");
@@ -163,6 +163,12 @@ it("puts only the chosen log entries in the draft notification", async () => {
   expect(await chosen()).toEqual(["Asked the admin to delete it."]);
   await expect(save({ id: b.id, role: "processor" })).rejects.toThrow("redirect:");
   expect(await chosen()).toEqual([]);
+
+  // Nor are they when chosen on a page opened before that.
+  expect((await chooseNoticeEntries(undefined, form({ ...page, wasIn: [], inNotice: [asked] })))?.message).toMatch(/now goes to the data controller/);
+  expect((await addBreachUpdate(undefined, form({ breachId: b.id, note: "Late.", inNotice: "on" })))?.message).toMatch(/left out of the draft/);
+  expect(await chosen()).toEqual([]);
+  expect((await log()).map((u) => u.note)).toContain("Late.");
 
   // Another organisation can't change it.
   const mine = ctx.org;
