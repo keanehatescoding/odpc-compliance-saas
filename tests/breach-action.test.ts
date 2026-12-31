@@ -111,6 +111,11 @@ it("won't save over a colleague's changes until the person has seen them", async
   expect(refused?.values).toMatchObject({ lessons: "Check the group first." });
   expect(await current(b.id)).toMatchObject({ measures: "Message deleted.", lessons: "" });
 
+  // Saving again without changing anything isn't a change to warn about.
+  const latest = (await current(b.id)).updatedAt;
+  await expect(save({ id: b.id, measures: "Message deleted." })).rejects.toThrow("redirect:");
+  expect((await current(b.id)).updatedAt).toEqual(latest);
+
   // A form with no version, such as one opened before this check existed, is refused too.
   expect((await save({ ...mine, updatedAt: "" }))?.changed?.edits).toEqual([]);
 
@@ -143,7 +148,20 @@ it("puts only the chosen log entries in the draft notification", async () => {
   // An entry that wasn't on the page keeps its setting, even if its id is sent.
   await chooseNoticeEntries(undefined, form({ breachId: b.id, shown: [id[logged]], inNotice: [id[logged], id["Private."]] }));
   expect((await chosen()).sort()).toEqual(["Asked the admin to delete it.", logged]);
-  await chooseNoticeEntries(undefined, form({ breachId: b.id, shown: Object.values(id) }));
+  const asked = id["Asked the admin to delete it."];
+  // Two pages opened with the same entries ticked: the later save keeps what the first one changed.
+  const page = { breachId: b.id, shown: Object.values(id), wasIn: [asked, id[logged]] };
+  await chooseNoticeEntries(undefined, form({ ...page, inNotice: [id[logged]] }));
+  await chooseNoticeEntries(undefined, form({ ...page, inNotice: [asked, id[logged], id["Private."]] }));
+  expect((await chosen()).sort()).toEqual([logged, "Private."]);
+  await chooseNoticeEntries(undefined, form({ ...page, wasIn: Object.values(id) }));
+  expect(await chosen()).toEqual([]);
+
+  // Entries chosen for the ODPC aren't passed on when the draft becomes one for the controller.
+  await chooseNoticeEntries(undefined, form({ ...page, wasIn: [], inNotice: [asked] }));
+  await expect(save({ id: b.id })).rejects.toThrow("redirect:");
+  expect(await chosen()).toEqual(["Asked the admin to delete it."]);
+  await expect(save({ id: b.id, role: "processor" })).rejects.toThrow("redirect:");
   expect(await chosen()).toEqual([]);
 
   // Another organisation can't change it.

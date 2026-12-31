@@ -27,6 +27,7 @@ export function EntryPicker({
           {entries.map((e) => (
             <label key={e.id} className="flex items-start gap-3 text-sm">
               <input type="hidden" name="shown" value={e.id} />
+              {e.inNotice && <input type="hidden" name="wasIn" value={e.id} />}
               <input type="checkbox" name="inNotice" value={e.id} defaultChecked={e.inNotice} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
               <span className="min-w-0">
                 <span className="block text-xs text-stone-500">{e.at}</span>

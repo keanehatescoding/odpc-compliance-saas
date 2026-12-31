@@ -81,16 +81,21 @@ export async function saveBreach(_prev: BreachFormState, formData: FormData): Pr
         };
       }
       const linked = await tx.delete(breachActivities).where(eq(breachActivities.breachId, id)).returning();
-      [saved] = await tx.update(breaches).set(data).where(eq(breaches.id, id)).returning();
-      notes = changeNotes(before, data);
-      summary = editSummary(
-        describe.breach(saved),
-        changedFields(
-          { ...before, activityIds: linked.map((l) => l.activityId).sort() },
-          { ...data, activityIds: [...activityIds].sort() },
-          FIELD_LABELS.breach,
-        ),
+      const edited = changedFields(
+        { ...before, activityIds: linked.map((l) => l.activityId).sort() },
+        { ...data, activityIds: [...activityIds].sort() },
+        FIELD_LABELS.breach,
       );
+      // Saving without changing anything keeps the version, so it doesn't get a colleague's save refused.
+      [saved] = await tx
+        .update(breaches)
+        .set(edited.length > 0 ? data : { ...data, updatedAt: before.updatedAt })
+        .where(eq(breaches.id, id))
+        .returning();
+      // The draft now goes to someone else, so its log entries have to be chosen again for them.
+      if (before.role !== data.role) await tx.update(breachUpdates).set({ inNotice: false }).where(eq(breachUpdates.breachId, id));
+      notes = changeNotes(before, data);
+      summary = editSummary(describe.breach(saved), edited);
     } else {
       [saved] = await tx
         .insert(breaches)
@@ -191,8 +196,9 @@ export async function chooseNoticeEntries(_prev: FormState, formData: FormData):
   const { org } = await requireOrgContext();
   const breachId = String(formData.get("breachId") ?? "");
   const ids = (name: string) => formData.getAll(name).map(String).filter(isUuid);
-  // Only the entries that were on the page: one added since then keeps its own setting.
+  // Only the boxes this person changed, so a page opened earlier can't undo a colleague's choices.
   const shown = ids("shown");
+  const wasIn = ids("wasIn");
   const chosen = ids("inNotice");
 
   const found = await db.transaction(async (tx) => {
@@ -210,8 +216,8 @@ export async function chooseNoticeEntries(_prev: FormState, formData: FormData):
         .set({ inNotice })
         .where(and(eq(breachUpdates.breachId, breachId), inArray(breachUpdates.id, entries)));
     };
-    await set(shown.filter((id) => !chosen.includes(id)), false);
-    await set(shown.filter((id) => chosen.includes(id)), true);
+    await set(shown.filter((id) => wasIn.includes(id) && !chosen.includes(id)), false);
+    await set(shown.filter((id) => !wasIn.includes(id) && chosen.includes(id)), true);
     return true;
   });
   if (!found) return { message: "Breach not found." };
