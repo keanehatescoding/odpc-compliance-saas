@@ -30,6 +30,42 @@ export const BREACH_RISKS = {
 export type BreachRisk = keyof typeof BREACH_RISKS;
 export const BREACH_RISK_KEYS = Object.keys(BREACH_RISKS) as BreachRisk[];
 
+/**
+ * Data whose exposure is taken to carry a real risk of harm (reg. 37 and the
+ * Second Schedule to the General Regulations), grouped into plain-language
+ * lines. All but the last also need the person's full name or identification
+ * number to have been exposed (reg. 37(1)(a)); a login doesn't (reg. 37(1)(b)).
+ */
+export const LISTED_DATA = {
+  income: "Pay or other income: wages, fees, commission, allowances, sales of goods or property",
+  account_card: "Bank or finance company account numbers, or card numbers",
+  transactions: "Money deposited, withdrawn, paid to them or property transferred to them",
+  debts_credit: "Debts and balances owed by or to them, loans, net worth or creditworthiness",
+  investments_insurance: "Investments in capital markets, or health, accident or life insurance policies",
+  health_treatment:
+    "Diagnosis or treatment of a sexually transmitted disease, HIV, a mental disorder or addiction; contraception, abortion, or egg, sperm or organ donation",
+  abuse_suicide: "Domestic, child or sexual abuse, or suicide or attempted suicide",
+  child_protection: "Who a child in conflict with the law, or in need of care and protection, is",
+  adoption: "Adoption, or who someone's natural or adoptive parents are",
+  private_key: "A private key for electronic signatures or records",
+  login: "An account name or number together with its password, PIN, security answer or other way in",
+} as const;
+
+export type ListedData = keyof typeof LISTED_DATA;
+export const LISTED_DATA_KEYS = Object.keys(LISTED_DATA) as ListedData[];
+
+/**
+ * Why affected people won't be told, or not yet, when the data was readable.
+ * Data nobody could read is recorded on its own (s.43(6)).
+ */
+export const NO_SUBJECT_NOTICE_GROUNDS = {
+  identity_unknown: "We can't establish who the affected people are (s.43(1)(b))",
+  investigation: "Telling them is delayed or limited while an offence is prevented or investigated (s.43(4))",
+} as const;
+
+export type NoSubjectNoticeGround = keyof typeof NO_SUBJECT_NOTICE_GROUNDS;
+export const NO_SUBJECT_NOTICE_GROUND_KEYS = Object.keys(NO_SUBJECT_NOTICE_GROUNDS) as NoSubjectNoticeGround[];
+
 /** Hours from discovery to the notification deadline, by the organisation's role. */
 export const NOTIFY_WITHIN_HOURS: Record<RegistrationRole, number> = { controller: 72, processor: 48 };
 
@@ -46,6 +82,11 @@ export interface BreachLike {
   discoveredAt: Date;
   risk: BreachRisk | string;
   dataUnintelligible: boolean;
+  /** Keys of LISTED_DATA the breach exposed. */
+  listedData: string[];
+  /** Someone checked the list and none of it was exposed. */
+  listedDataNone: boolean;
+  noSubjectNoticeGround: string | null;
   notifiedAt: Date | null;
   subjectsNotifiedAt: Date | null;
   closedAt: Date | null;
@@ -70,10 +111,45 @@ export function notificationRequired(b: Pick<BreachLike, "role" | "risk">): bool
 
 /**
  * Whether affected people should be told directly. Not required when the data
- * was unintelligible to whoever got it (e.g. strong encryption).
+ * was unintelligible to whoever got it (e.g. strong encryption), or when who
+ * they are can't be established. An investigation only delays it.
  */
-export function subjectNoticeRequired(b: Pick<BreachLike, "role" | "risk" | "dataUnintelligible">): boolean {
-  return roleOf(b) === "controller" && b.risk === "real_risk" && !b.dataUnintelligible;
+export function subjectNoticeRequired(
+  b: Pick<BreachLike, "role" | "risk" | "dataUnintelligible" | "noSubjectNoticeGround">,
+): boolean {
+  return (
+    roleOf(b) === "controller" &&
+    b.risk === "real_risk" &&
+    !b.dataUnintelligible &&
+    b.noSubjectNoticeGround !== "identity_unknown"
+  );
+}
+
+/**
+ * A breach a controller has ruled out as unlikely to cause harm without saying
+ * whether it exposed listed data, as all were before the question existed. The
+ * assessment stands until someone answers, so this doesn't restart the clock.
+ */
+export function listedDataUnchecked(
+  b: Pick<BreachLike, "role" | "risk" | "listedData" | "listedDataNone" | "notifiedAt" | "closedAt">,
+): boolean {
+  return !b.closedAt && !b.notifiedAt && !notificationRequired(b) && b.listedData.length === 0 && !b.listedDataNone;
+}
+
+/** The task that goes with `listedDataUnchecked`. */
+export const CHECK_LISTED_DATA = "Check whether the breach exposed data the law treats as a real risk of harm";
+
+/** The labels of the listed data a breach exposed, in the order of the list. */
+export function listedDataLabels(keys: string[]): string[] {
+  return LISTED_DATA_KEYS.filter((k) => keys.includes(k)).map((k) => LISTED_DATA[k]);
+}
+
+/**
+ * What a confirmation that harm is unlikely covers. The form submits this as
+ * the tick box's value, so ticking other data asks for the confirmation again.
+ */
+export function listedDataKey(keys: string[]): string {
+  return LISTED_DATA_KEYS.filter((k) => keys.includes(k)).join(",");
 }
 
 export type BreachStatus = "open" | "overdue" | "notified" | "not_required" | "closed";
@@ -155,6 +231,7 @@ export interface NoticeSection {
 export interface NoticeBreach extends BreachLike {
   kind: string;
   description: string;
+  discoveryNotes: string;
   occurredAt: Date | null;
   dataSubjects: string;
   approxSubjects: number | null;
@@ -166,6 +243,7 @@ export interface NoticeBreach extends BreachLike {
   unauthorisedParty: string;
   contactPerson: string;
   delayReason: string;
+  noSubjectNoticeReason: string;
 }
 
 const TBC = "[To be confirmed]";
@@ -179,19 +257,35 @@ function kindLabel(kind: string): string {
 }
 
 /**
+ * Why the notification says affected people won't be told (reg. 38(2)), or null
+ * when it needn't: they have been told, will be, or it isn't the controller's.
+ */
+function noSubjectNoticeGrounds(b: NoticeBreach): string | null {
+  if (roleOf(b) !== "controller" || b.subjectsNotifiedAt) return null;
+  const ground = NO_SUBJECT_NOTICE_GROUNDS[b.noSubjectNoticeGround as NoSubjectNoticeGround];
+  const grounds = [
+    b.dataUnintelligible && "The data was encrypted or otherwise unreadable to whoever got it (s.43(6)).",
+    ground && `${ground}.`,
+  ].filter(Boolean);
+  return grounds.length > 0 ? [...grounds, b.noSubjectNoticeReason].filter(Boolean).join("\n") : null;
+}
+
+/**
  * The contents of a breach notification to the Data Commissioner (or, for a
- * processor, to the controller), following the particulars s.43 asks for.
+ * processor, to the controller), following the particulars s.43 and reg. 38 ask for.
  * Gaps are marked so the organisation can send what it knows now and follow up.
  */
 export function notificationSections(
   b: NoticeBreach,
-  ctx: { orgName: string; certificateNumber?: string | null; activities: string[]; now: Date },
+  ctx: { orgName: string; certificateNumber?: string | null; activities: string[]; log: { createdAt: Date; note: string }[]; now: Date },
 ): NoticeSection[] {
   const affected = [
     b.dataSubjects && `People affected: ${b.dataSubjects}`,
     `Approximate number: ${b.approxSubjects ?? "not yet known"}`,
     b.dataCategories && `Personal data involved: ${b.dataCategories}`,
     b.sensitiveCategories.length > 0 && `Sensitive personal data: ${b.sensitiveCategories.join(", ")}`,
+    b.listedData.length > 0 &&
+      `Data taken to carry a real risk of harm (reg. 37 and Second Schedule): ${listedDataLabels(b.listedData).join("; ")}`,
     b.dataUnintelligible && "The data was encrypted or otherwise unintelligible to the unauthorised party.",
     ctx.activities.length > 0 && `Processing activities affected: ${ctx.activities.join(", ")}`,
   ].filter(Boolean) as string[];
@@ -208,19 +302,32 @@ export function notificationSections(
       body: [
         `Type: ${kindLabel(b.kind)}`,
         `Occurred: ${b.occurredAt ? formatDateTime(b.occurredAt) : "not yet known"}`,
-        `Became aware: ${formatDateTime(b.discoveredAt)}`,
         "",
         b.description,
       ].join("\n"),
     },
+    {
+      heading: "How we became aware",
+      body: [`Became aware: ${formatDateTime(b.discoveredAt)}`, "", b.discoveryNotes.trim() || TBC].join("\n"),
+      missing: !b.discoveryNotes.trim(),
+    },
     { heading: "Data and people affected", body: affected.join("\n"), missing: !b.dataSubjects || !b.dataCategories },
     section("Likely consequences", b.riskNotes),
+    section(
+      "Steps taken since we became aware",
+      [...ctx.log]
+        .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
+        .map((u) => `${formatDateTime(u.createdAt)}: ${u.note}`)
+        .join("\n"),
+    ),
     section("Measures taken or proposed", b.measures),
     section("Recommended steps for affected people", b.subjectAdvice),
     // "Not known" is a complete answer here, so it isn't flagged as a gap.
     { heading: "Identity of the unauthorised party", body: b.unauthorisedParty.trim() || "Not known" },
     section("Contact person", b.contactPerson),
   ];
+  const grounds = noSubjectNoticeGrounds(b);
+  if (grounds) sections.push({ heading: "Why affected people are not being told", body: grounds });
   if (notifiedLate(b) || (!b.notifiedAt && ctx.now > notificationDeadline(b))) {
     sections.push(section("Reasons for the delay", b.delayReason));
   }

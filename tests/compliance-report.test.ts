@@ -87,6 +87,9 @@ function breach(over: Partial<ReportBreach> = {}): ReportBreach {
     discoveredAt: at("2026-08-01T09:00"),
     risk: "real_risk",
     dataUnintelligible: false,
+    listedData: [],
+    listedDataNone: false,
+    noSubjectNoticeGround: null,
     notifiedAt: at("2026-08-02T09:00"),
     subjectsNotifiedAt: at("2026-08-03T09:00"),
     closedAt: at("2026-08-10T09:00"),
@@ -561,6 +564,15 @@ describe("breaches", () => {
     expect(fact(s, "Breaches logged in the period")).toBe("0");
     expect(s.table!.rows[0][2]).toBe("Overdue since 4 Jun 2025, 09:00");
     expect(s.open[0]).toMatch(/The notification deadline has passed\.$/);
+  });
+
+  it("flags harm ruled out against, or without checking, the listed data", () => {
+    const ruledOut = { risk: "unlikely", notifiedAt: null, subjectsNotifiedAt: null };
+    const text = (over: Partial<ReportBreach>) => JSON.stringify(section({ breaches: [breach({ ...ruledOut, ...over })] }, "breach"));
+    expect(text({ closedAt: null })).toContain("check whether the breach exposed data");
+    expect(text({ closedAt: null, listedDataNone: true })).not.toContain("check whether the breach exposed data");
+    expect(text({})).not.toContain("check whether the breach exposed data");
+    expect(text({ listedData: ["login"] })).toContain("although it exposed data listed");
   });
 
   it("shows a breach closed without ever being notified", () => {

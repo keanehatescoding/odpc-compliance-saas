@@ -8,6 +8,8 @@ import { BackLink, BreachStatusBadge, buttonClass, Card, cx, PageHeader } from "
 import {
   BREACH_KINDS,
   breachStatus,
+  CHECK_LISTED_DATA,
+  listedDataUnchecked,
   notificationDeadline,
   NOTIFY_WHOM,
   NOTIFY_WITHIN_HOURS,
@@ -41,7 +43,8 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
   const role = breach.role as RegistrationRole;
   const whom = NOTIFY_WHOM[role];
   const deadline = notificationDeadline(breach);
-  const tasks = outstandingTasks(breach);
+  const tasks = [...outstandingTasks(breach), ...(listedDataUnchecked(breach) ? [CHECK_LISTED_DATA] : [])];
+  const listed = breach.listedData.length > 0;
   const running = status === "open" || status === "overdue";
 
   return (
@@ -86,7 +89,9 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
               Notify {whom} by <strong>{formatDateTime(deadline)}</strong>, {NOTIFY_WITHIN_HOURS[role]} hours after you became
               aware ({formatDateTime(breach.discoveredAt)}).
               {role === "controller" &&
-                " If you assess that harm is unlikely, record your reasoning below and notification is not required."}
+                (listed
+                  ? " It exposed data the law takes to carry a real risk of harm (reg. 37)."
+                  : " If you assess that harm is unlikely, record your reasoning below and notification is not required.")}
               {status === "overdue" && " The notification must now include the reasons for the delay."}
             </>
           ) : status === "notified" ? (
@@ -95,7 +100,11 @@ export default async function BreachPage({ params }: PageProps<"/breaches/[id]">
               {breach.notificationRef && <> (ref. {breach.notificationRef})</>}.
             </>
           ) : status === "not_required" ? (
-            <>Assessed as unlikely to result in harm, so the ODPC does not need to be notified. Keep this record.</>
+            <>
+              Assessed as unlikely to result in harm
+              {listed && ", although it exposed data the law takes to carry a real risk of harm (reg. 37). You confirmed this breach is different"}
+              , so the ODPC does not need to be notified. Keep this record.
+            </>
           ) : (
             <>Closed on {formatDateTime(breach.closedAt)}.</>
           )}

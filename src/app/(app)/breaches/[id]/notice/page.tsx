@@ -4,7 +4,7 @@ import { PrintButton } from "@/components/print-button";
 import { BackLink, Card } from "@/components/ui";
 import { notificationSections, subjectNoticeSections } from "@/lib/breach";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { breachActivityList, getBreach, listRegistrations } from "@/lib/queries";
+import { breachActivityList, getBreach, listBreachUpdates, listRegistrations } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 
@@ -17,7 +17,11 @@ export default async function BreachNoticePage({ params, searchParams }: PagePro
   const breach = isUuid(id) ? await getBreach(org.id, id) : null;
   if (!breach) notFound();
 
-  const [activities, regs] = await Promise.all([breachActivityList(breach.id), listRegistrations(org.id)]);
+  const [activities, regs, log] = await Promise.all([
+    breachActivityList(breach.id),
+    listRegistrations(org.id),
+    listBreachUpdates(breach.id),
+  ]);
   const certificateNumber = regs.find((r) => r.role === breach.role)?.certificateNumber;
   const processor = breach.role === "processor";
 
@@ -32,6 +36,7 @@ export default async function BreachNoticePage({ params, searchParams }: PagePro
         orgName: org.name,
         certificateNumber,
         activities: activities.map((a) => a.name),
+        log,
         now: new Date(),
       });
   const gaps = sections.filter((s) => s.missing);
@@ -51,6 +56,12 @@ export default async function BreachNoticePage({ params, searchParams }: PagePro
               ? "A draft to send to the controller whose data was affected. They decide whether to notify the ODPC."
               : "A draft to help you complete the ODPC's breach notification. Submit it through the channel the ODPC currently specifies. You can send what you know now and follow up with the rest."}
         </p>
+        {!forSubjects && (
+          <p className="mt-2">
+            The steps taken come from the whole incident log, with the time each was written down. Check that nothing in it is private to
+            your organisation, and add any step that is missing.
+          </p>
+        )}
         {gaps.length > 0 && (
           <p className="mt-2">
             Still to fill in: {gaps.map((g) => g.heading.toLowerCase()).join(", ")}. Edit the breach to complete them.

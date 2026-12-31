@@ -305,7 +305,8 @@ function RiskSelect({
       <label htmlFor={id} className="block text-xs font-medium text-stone-700">
         {label}
       </label>
-      <select id={id} name={name} defaultValue={value} className={inputClass}>
+      {/* Keyed so a refused form keeps the choice, as in SelectField. */}
+      <select key={value} id={id} name={name} defaultValue={value} className={inputClass}>
         {Object.entries(options).map(([k, v]) => (
           <option key={k} value={k}>
             {v}

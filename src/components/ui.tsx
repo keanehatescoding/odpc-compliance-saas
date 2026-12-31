@@ -369,12 +369,16 @@ export function SelectField({
   options,
   placeholder,
 }: FieldCommon & { options: Record<string, string>; placeholder?: string }) {
+  const value = valueOf(name, values, initial);
   return (
     <FieldShell {...{ name, label, hint, errors }}>
+      {/* React resets a form after its action runs, and puts a select back to the value it was mounted with.
+          The key mounts it again with the submitted value, so a refused form keeps the user's choice. */}
       <select
+        key={value}
         id={name}
         name={name}
-        defaultValue={valueOf(name, values, initial)}
+        defaultValue={value}
         aria-invalid={Boolean(errors?.[name]) || undefined}
         aria-describedby={errors?.[name] ? `${name}-error` : undefined}
         className={inputClass}

@@ -16,7 +16,7 @@ import {
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { AUTOMATED_DECISION_GROUND_KEYS, type AutomatedDecisionGround } from "../lib/automated-decision";
-import { BREACH_KIND_KEYS, BREACH_RISK_KEYS } from "../lib/breach";
+import { BREACH_KIND_KEYS, BREACH_RISK_KEYS, NO_SUBJECT_NOTICE_GROUND_KEYS } from "../lib/breach";
 import { COMPLAINT_KIND_KEYS } from "../lib/complaint";
 import { CONSENT_METHOD_KEYS } from "../lib/consent";
 import { MARKETING_GROUND_KEYS, type MarketingGround } from "../lib/direct-marketing";
@@ -67,6 +67,7 @@ export const policyKindEnum = pgEnum("policy_kind", POLICY_KIND_KEYS as [string,
 export const liaOutcomeEnum = pgEnum("lia_outcome", LIA_OUTCOME_KEYS as [string, ...string[]]);
 export const transferBasisEnum = pgEnum("transfer_basis", TRANSFER_BASIS_KEYS as [string, ...string[]]);
 export const breachRiskEnum = pgEnum("breach_risk", BREACH_RISK_KEYS as [string, ...string[]]);
+export const noSubjectNoticeGroundEnum = pgEnum("no_subject_notice_ground", NO_SUBJECT_NOTICE_GROUND_KEYS as [string, ...string[]]);
 export const likelihoodEnum = pgEnum("risk_likelihood", LIKELIHOOD_KEYS as [string, ...string[]]);
 export const severityEnum = pgEnum("risk_severity", SEVERITY_KEYS as [string, ...string[]]);
 export const requestKindEnum = pgEnum("subject_request_kind", REQUEST_KIND_KEYS as [string, ...string[]]);
@@ -629,6 +630,8 @@ export const breaches = pgTable(
     // Whether the organisation holds this data as controller or processor.
     role: registrationRoleEnum("role").notNull().default("controller"),
     description: text("description").notNull(),
+    // The circumstances in which the organisation found out (reg. 38(1)(a)).
+    discoveryNotes: text("discovery_notes").notNull().default(""),
     occurredAt: timestamp("occurred_at", { withTimezone: true }),
     discoveredAt: timestamp("discovered_at", { withTimezone: true }).notNull(),
     dataSubjects: text("data_subjects").notNull().default(""),
@@ -637,6 +640,12 @@ export const breaches = pgTable(
     sensitiveCategories: text("sensitive_categories").array().notNull().default(sql`'{}'::text[]`),
     // Encrypted or otherwise unintelligible to whoever got it.
     dataUnintelligible: boolean("data_unintelligible").notNull().default(false),
+    // Data reg. 37 takes to carry a real risk of harm: keys of LISTED_DATA in
+    // src/lib/breach.ts. Empty with `listedDataNone` false means nobody has said.
+    listedData: text("listed_data").array().notNull().default(sql`'{}'::text[]`),
+    listedDataNone: boolean("listed_data_none").notNull().default(false),
+    // Assessed as unlikely to cause harm although listed data was exposed.
+    unlikelyConfirmed: boolean("unlikely_confirmed").notNull().default(false),
     risk: breachRiskEnum("risk").notNull().default("unassessed"),
     riskNotes: text("risk_notes").notNull().default(""),
     measures: text("measures").notNull().default(""),
@@ -649,6 +658,9 @@ export const breaches = pgTable(
     delayReason: text("delay_reason").notNull().default(""),
     subjectsNotifiedAt: timestamp("subjects_notified_at", { withTimezone: true }),
     subjectsNotifiedHow: text("subjects_notified_how").notNull().default(""),
+    // Why affected people won't be told, for the notification to the ODPC (reg. 38(2)).
+    noSubjectNoticeGround: noSubjectNoticeGroundEnum("no_subject_notice_ground"),
+    noSubjectNoticeReason: text("no_subject_notice_reason").notNull().default(""),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     lessons: text("lessons").notNull().default(""),
     reportedBy: uuid("reported_by").references(() => users.id, { onDelete: "set null" }),

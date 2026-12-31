@@ -8,7 +8,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { breachActivities, breaches, breachUpdates, processingActivities, type Breach } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
-import { BREACH_RISKS, NOTIFY_WHOM } from "@/lib/breach";
+import { BREACH_RISKS, listedDataKey, listedDataLabels, NOTIFY_WHOM, roleOf } from "@/lib/breach";
 import { parseBreachForm, type BreachFormData } from "@/lib/breach-form";
 import { runBreachAlerts } from "@/lib/breach-alerts";
 import { formatDateTime } from "@/lib/dates";
@@ -25,7 +25,8 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
   if (id && !isUuid(id)) return { message: "Breach not found." };
   const parsed = parseBreachForm(formData, new Date());
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
-  const data = { ...parsed.data, discoveredAt: parsed.data.discoveredAt! };
+  const { recipientConfirmed, ...fields } = parsed.data;
+  const data = { ...fields, discoveredAt: fields.discoveredAt! };
 
   // Only link activities that belong to this organisation.
   const requested = formData
@@ -42,7 +43,7 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
             .where(and(eq(processingActivities.orgId, org.id), inArray(processingActivities.id, requested)))
         ).map((r) => r.id);
 
-  const breachId = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     let saved: Breach;
     let notes: string[];
     let summary: string | null;
@@ -52,7 +53,17 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
         .from(breaches)
         .where(and(eq(breaches.id, id), eq(breaches.orgId, org.id)))
         .for("update");
-      if (!before) return null;
+      if (!before) return { message: "Breach not found." };
+      // The role decides who had to be told, so a date recorded for one can't stand for the other.
+      const minute = (d: Date | null) => d && Math.floor(d.getTime() / 60_000);
+      const sameDate = before.notifiedAt && minute(before.notifiedAt) === minute(data.notifiedAt);
+      if (before.role !== data.role && sameDate && !recipientConfirmed) {
+        const [was, now] = [NOTIFY_WHOM[roleOf(before)], NOTIFY_WHOM[data.role]];
+        return {
+          errors: { notifiedAt: [`This was recorded as notifying ${was}. Enter when you notified ${now}, clear it, or confirm below.`] },
+          values: formValues(formData),
+        };
+      }
       const linked = await tx.delete(breachActivities).where(eq(breachActivities.breachId, id)).returning();
       [saved] = await tx.update(breaches).set(data).where(eq(breaches.id, id)).returning();
       notes = changeNotes(before, data);
@@ -79,9 +90,10 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
       await tx.insert(breachUpdates).values(notes.map((note) => ({ breachId: saved.id, userId: user.id, note })));
     }
     if (summary) await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "breach", subjectId: saved.id, summary });
-    return saved.id;
+    return { breachId: saved.id };
   });
-  if (!breachId) return { message: "Breach not found." };
+  if (!("breachId" in result)) return result;
+  const { breachId } = result;
 
   // Alert the team straight away rather than waiting for the next scheduled run.
   after(() => runBreachAlerts(db, createEmailSender(), { breachId }).catch((err) => console.error(err)));
@@ -91,11 +103,23 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
 }
 
 /** Incident-log entries for milestones reached in this save. */
-function changeNotes(before: Breach | null, after: BreachFormData): string[] {
+function changeNotes(before: Breach | null, after: Omit<BreachFormData, "recipientConfirmed">): string[] {
   const whom = NOTIFY_WHOM[after.role];
   const notes: string[] = [];
   if (after.risk !== (before?.risk ?? "unassessed")) notes.push(`Risk assessed: ${BREACH_RISKS[after.risk]}.`);
-  if (after.notifiedAt && !before?.notifiedAt) notes.push(`Notified ${whom} on ${formatDateTime(after.notifiedAt)}.`);
+  // Logged with its reasons whenever either changes, so earlier decisions can still be read.
+  if (
+    after.unlikelyConfirmed &&
+    !(
+      before?.unlikelyConfirmed &&
+      listedDataKey(before.listedData) === listedDataKey(after.listedData) &&
+      before.riskNotes === after.riskNotes
+    )
+  )
+    notes.push(
+      `Harm confirmed as unlikely although the breach exposed data the law takes to carry a real risk of harm (${listedDataLabels(after.listedData).join("; ")}). Reasons: ${after.riskNotes}`,
+    );
+  if (after.notifiedAt && (!before?.notifiedAt || before.role !== after.role)) notes.push(`Notified ${whom} on ${formatDateTime(after.notifiedAt)}.`);
   if (after.subjectsNotifiedAt && !before?.subjectsNotifiedAt)
     notes.push(`Affected people notified on ${formatDateTime(after.subjectsNotifiedAt)}.`);
   if (after.closedAt && !before?.closedAt) notes.push(`Breach closed on ${formatDateTime(after.closedAt)}.`);

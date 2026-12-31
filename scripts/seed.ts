@@ -206,11 +206,13 @@ const [breach] = await db
     kind: "misdirected",
     description:
       "The bursar's assistant shared a spreadsheet of Form 2 fee balances, with parents' names and phone numbers, in the school's public alumni WhatsApp group instead of the finance team group. It was up for about 40 minutes before being deleted.",
+    discoveryNotes: "A parent in the alumni group called the bursar's office to say the list was there.",
     occurredAt: new Date(discoveredAt.getTime() - HOUR),
     discoveredAt,
     dataSubjects: "Parents and guardians of Form 2 students",
     approxSubjects: 142,
     dataCategories: "Names, phone numbers, fee balances",
+    listedData: ["debts_credit"],
     risk: "real_risk",
     riskNotes:
       "The alumni group has about 600 members. Fee arrears are financially sensitive and phone numbers could be used for fee-payment scams targeting parents.",
