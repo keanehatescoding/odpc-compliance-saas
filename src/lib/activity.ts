@@ -193,7 +193,9 @@ export const FIELD_LABELS = {
     approvedBy: "approved by",
     approvedOn: "approved on",
     reviewOn: "review by",
-    odpcConsultedOn: "ODPC consulted on",
+    odpcConsultedOn: "sent to the ODPC on",
+    odpcRepliedOn: "ODPC replied on",
+    odpcReply: "ODPC's reply",
   } satisfies Partial<Record<keyof Dpia | "risks", string>>,
   request: {
     kind: "type of request",

@@ -4,7 +4,7 @@ import { startDpia } from "@/app/actions/dpia";
 import { SubmitButton } from "@/components/submit-button";
 import { buttonClass, Card, DpiaStatusBadge, EmptyState, PageHeader, RiskLevelBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { dpiaStatus, highestLevel, residualLevel } from "@/lib/dpia";
+import { dpiaStatus, highestLevel, odpcReview, odpcReviewSummary, residualLevel } from "@/lib/dpia";
 import { listActivities, listDpias, listOrgDpiaRisks } from "@/lib/queries";
 import { dpiaRecommended, dpiaTriggers } from "@/lib/ropa";
 import { requireOrgContext } from "@/lib/session";
@@ -22,6 +22,7 @@ export default async function DpiaListPage() {
     ...dpia,
     activityName,
     status: dpiaStatus(dpia, today),
+    review: odpcReview(dpia, today),
     residual: highestLevel(risks.filter((r) => r.dpiaId === dpia.id).map(residualLevel)),
   }));
 
@@ -97,6 +98,7 @@ export default async function DpiaListPage() {
                       <p className="mt-1 text-xs text-stone-600">Review by {formatDate(d.reviewOn)}</p>
                     )}
                     {d.newRiskFactors.length > 0 && <p className="mt-1 text-xs text-stone-600">Its activity has new risk factors</p>}
+                    {d.review && <p className="mt-1 text-xs text-stone-600">{odpcReviewSummary(d.review)}</p>}
                   </td>
                 </tr>
               ))}

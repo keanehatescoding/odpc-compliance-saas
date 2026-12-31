@@ -3,6 +3,8 @@ import { SECTOR_KEYS } from "@/lib/dpa";
 import {
   approvalBlockers,
   consultationRequired,
+  odpcReview,
+  odpcReviewSummary,
   DPIA_TEMPLATES,
   dpiaStatus,
   dpiaTemplatesForSector,
@@ -117,6 +119,32 @@ describe("reviewOnAfterEdit", () => {
   });
 });
 
+describe("odpcReview", () => {
+  const sent = { odpcConsultedOn: "2026-10-01", odpcRepliedOn: null };
+
+  it("is null until the DPIA is sent", () => {
+    expect(odpcReview({ odpcConsultedOn: null, odpcRepliedOn: null }, "2026-10-03")).toBeNull();
+  });
+
+  it("waits through the 60th day after sending, then counts silence", () => {
+    expect(odpcReview(sent, "2026-10-01")).toEqual({ state: "waiting", lastDay: "2026-11-30", daysLeft: 60 });
+    expect(odpcReview(sent, "2026-11-30")).toMatchObject({ state: "waiting", daysLeft: 0 });
+    expect(odpcReview(sent, "2026-12-01")).toMatchObject({ state: "no_reply", lastDay: "2026-11-30" });
+  });
+
+  it("never treats a DPIA the ODPC replied to as unanswered", () => {
+    const r = odpcReview({ ...sent, odpcRepliedOn: "2026-10-20" }, "2027-01-01");
+    expect(r).toEqual({ state: "replied", repliedOn: "2026-10-20" });
+  });
+
+  it("sums up each state in a line", () => {
+    const line = (repliedOn: string | null, today: string) => odpcReviewSummary(odpcReview({ ...sent, odpcRepliedOn: repliedOn }, today)!);
+    expect(line(null, "2026-10-03")).toBe("ODPC has until 30 Nov 2026 to reply");
+    expect(line(null, "2026-12-01")).toBe("No ODPC reply recorded in the 60 days to 30 Nov 2026");
+    expect(line("2026-10-20", "2026-12-01")).toBe("ODPC replied on 20 Oct 2026");
+  });
+});
+
 describe("approvalBlockers", () => {
   const base = { ...approvable, odpcConsultedOn: null, risks: [mitigated] };
 
@@ -223,6 +251,24 @@ describe("parseDpiaForm", () => {
     const keys = new Set(r.error!.issues.map((i) => i.path[0]));
     expect(keys).toContain(riskErrorKey(0));
     expect(keys).toContain("approvedOn");
+  });
+
+  it("needs an ODPC reply to have a date, what it said and an earlier sent date", () => {
+    const errors = (fields: Record<string, string>) =>
+      parseDpiaForm(form({ title: "CCTV", ...fields }), "2026-12-01").error?.issues.map((i) => i.path[0]) ?? [];
+    expect(errors({ odpcConsultedOn: "2026-10-01", odpcRepliedOn: "2026-10-20", odpcReply: "Add signs" })).toEqual([]);
+    expect(errors({ odpcConsultedOn: "2026-10-01", odpcRepliedOn: "2026-10-20" })).toEqual(["odpcReply"]);
+    expect(errors({ odpcConsultedOn: "2026-10-01", odpcReply: "Add signs" })).toEqual(["odpcRepliedOn"]);
+    expect(errors({ odpcRepliedOn: "2026-10-20", odpcReply: "Add signs" })).toEqual(["odpcConsultedOn"]);
+    expect(errors({ odpcConsultedOn: "2026-10-21", odpcRepliedOn: "2026-10-20", odpcReply: "Add signs" })).toEqual(["odpcRepliedOn"]);
+    expect(errors({ odpcConsultedOn: "2026-10-01", odpcRepliedOn: "2026-12-02", odpcReply: "Add signs" })).toEqual(["odpcRepliedOn"]);
+  });
+
+  it("lets a DPIA be sent to the ODPC after approval, unless a risk is still high", () => {
+    const parse = (risk: Partial<RiskInput>) =>
+      parseDpiaForm(form({ ...approvable, approvedOn: "2026-10-03", odpcConsultedOn: "2026-10-10" }, [risk]), "2026-12-01");
+    expect(parse({}).success).toBe(true);
+    expect(parse({ residualLikelihood: "probable", residualSeverity: "severe" }).error!.issues.map((i) => i.path[0])).toEqual(["odpcConsultedOn"]);
   });
 
   it("rejects bad dates and a review date before approval", () => {

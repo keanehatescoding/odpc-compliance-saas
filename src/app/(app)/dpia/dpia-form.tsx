@@ -5,7 +5,7 @@ import { saveDpia } from "@/app/actions/dpia";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, CheckboxField, FormMessage, RiskLevelBadge, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Dpia, DpiaRisk } from "@/db/schema";
-import { LIKELIHOODS, RISK_FIELDS, riskErrorKey, riskLevel, SEVERITIES, type RiskInput } from "@/lib/dpia";
+import { LIKELIHOODS, ODPC_REVIEW_DAYS, RISK_FIELDS, riskErrorKey, riskLevel, SEVERITIES, type RiskInput } from "@/lib/dpia";
 
 /** Blank rows offered for adding risks. Saving drops any left empty. */
 const SPARE_ROWS = 2;
@@ -142,7 +142,7 @@ export function DpiaForm({
         <div>
           <h2 className="font-semibold">4. Conclusion and sign-off</h2>
           <p className="text-sm text-stone-600">
-            Approve the DPIA before the processing starts. If a risk is still high after your measures, consult the ODPC first.
+            Approve the DPIA before the processing starts. If a risk is still high after your measures, send it to the ODPC first.
           </p>
         </div>
         {dpia.newRiskFactors.length > 0 && (
@@ -178,15 +178,44 @@ export function DpiaForm({
             {...f}
             onChange={() => setReviewOnEdited(true)}
           />
+        </div>
+      </Card>
+
+      <Card className="space-y-5">
+        <div>
+          <h2 className="font-semibold">5. Sending it to the ODPC</h2>
+          <p className="text-sm text-stone-600">
+            Required before the processing starts when a risk is still high after your measures. The ODPC then has{" "}
+            {ODPC_REVIEW_DAYS} days to reply. If you hear nothing in that time, the ODPC is taken to have approved the DPIA (reg. 52(3) of
+            the General Regulations), and the processing can start once you have approved it in section 4 too.
+          </p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             name="odpcConsultedOn"
-            label="ODPC consulted on"
+            label="Sent to the ODPC on"
             type="date"
-            hint="Only needed when high risk remains."
+            hint="If you send it again, change this and clear the earlier reply."
             initial={dpia.odpcConsultedOn ?? ""}
             {...f}
           />
+          <TextField
+            name="odpcRepliedOn"
+            label="ODPC replied on"
+            type="date"
+            hint="Leave blank until you hear from the ODPC."
+            initial={dpia.odpcRepliedOn ?? ""}
+            {...f}
+          />
         </div>
+        <TextArea
+          name="odpcReply"
+          label="What the ODPC said"
+          rows={4}
+          hint="Any advice or recommendations, the reference number, and what you did about them. Make the changes it recommends before the processing starts."
+          initial={dpia.odpcReply}
+          {...f}
+        />
       </Card>
 
       <SubmitButton>Save DPIA</SubmitButton>

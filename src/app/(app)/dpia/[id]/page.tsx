@@ -5,10 +5,11 @@ import { deleteDpia } from "@/app/actions/dpia";
 import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { BackLink, buttonClass, Card, cx, DpiaStatusBadge, FormMessage, PageHeader } from "@/components/ui";
-import { formatDate, todayInKenya } from "@/lib/dates";
-import { approvalBlockers, consultationRequired, dpiaStatus, reviewDatePassed, type RiskInput } from "@/lib/dpia";
+import { addDays, formatDate, todayInKenya } from "@/lib/dates";
+import { approvalBlockers, consultationRequired, dpiaStatus, ODPC_REVIEW_DAYS, odpcReview, reviewDatePassed, type RiskInput } from "@/lib/dpia";
 import { getDpia, listActivities, listDpiaRisks } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
+import { formatDaysLeft } from "@/lib/subject-request";
 import { isUuid } from "@/lib/uuid";
 import { DpiaForm } from "../dpia-form";
 
@@ -27,6 +28,9 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
   const overdue = reviewDatePassed(dpia, today);
   const blockers = approvalBlockers({ ...dpia, risks: risks as RiskInput[] });
   const consult = consultationRequired(risks);
+  const review = odpcReview(dpia, today);
+  // The ODPC's silence doesn't replace the organisation's own sign-off.
+  const signOff = status === "draft" ? ", but only once you have completed and approved this DPIA yourselves" : "";
 
   return (
     <>
@@ -93,11 +97,21 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
             </ul>
           </div>
         )}
-        {consult && (
+        {consult && !review && (
           <p className="mt-3 text-sm text-stone-700">
-            {dpia.odpcConsultedOn
-              ? `High risk remains after mitigation. The ODPC was consulted on ${formatDate(dpia.odpcConsultedOn)}.`
-              : "High risk remains after mitigation. Section 31 requires you to consult the ODPC before the processing starts, unless further measures bring the risk down."}
+            High risk remains after mitigation. Section 31 requires you to consult the ODPC before the processing starts, unless
+            further measures bring the risk down. Send it this DPIA, then record the date below.
+          </p>
+        )}
+        {review && (
+          <p className="mt-3 text-sm text-stone-700">
+            {consult && "High risk remains after mitigation. "}Sent to the ODPC on {formatDate(dpia.odpcConsultedOn)}.{" "}
+            {review.state === "waiting" &&
+              `It has until ${formatDate(review.lastDay)} to reply (${formatDaysLeft(review.daysLeft)}). If you hear nothing by then, the ODPC is taken to have approved the DPIA (reg. 52(3)) and the processing can start from ${formatDate(addDays(review.lastDay, 1))}${signOff}. If it replies, record that below.`}
+            {review.state === "no_reply" &&
+              `The ${ODPC_REVIEW_DAYS} days ended on ${formatDate(review.lastDay)} with no reply recorded, so the ODPC is taken to have approved the DPIA (reg. 52(3)) and the processing can start${signOff}. If the ODPC did reply, record that below.`}
+            {review.state === "replied" &&
+              `It replied on ${formatDate(review.repliedOn)}. Make any changes it recommends before the processing starts (reg. 52(2)).`}
           </p>
         )}
       </Card>

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { isIsoDate, todayInKenya } from "./dates";
 import {
   approvalBlockers,
+  consultationRequired,
   defaultReviewDate,
   LIKELIHOOD_KEYS,
   RISK_FIELDS,
@@ -73,6 +74,8 @@ export function dpiaFormSchema(
       approvedOn: optionalDate,
       reviewOn: optionalDate,
       odpcConsultedOn: optionalDate,
+      odpcRepliedOn: optionalDate,
+      odpcReply: text(5000),
       rows: z.array(riskRow).max(50, { error: "A DPIA can list up to 50 risks." }),
     })
     // One refinement for every cross-field rule: zod skips later refinements
@@ -92,8 +95,19 @@ export function dpiaFormSchema(
       }
       if (v.odpcConsultedOn && isIsoDate(v.odpcConsultedOn)) {
         if (v.odpcConsultedOn > today) issue("odpcConsultedOn", "This can't be in the future.");
-        if (v.approvedOn && isIsoDate(v.approvedOn) && v.odpcConsultedOn > v.approvedOn)
-          issue("odpcConsultedOn", "This can't be after the approval date.");
+        // Only a DPIA that must go to the ODPC has to be sent before it is approved. Others may be sent once signed off.
+        const required = consultationRequired(filledRows(v.rows));
+        if (required && v.approvedOn && isIsoDate(v.approvedOn) && v.odpcConsultedOn > v.approvedOn)
+          issue("odpcConsultedOn", "This can't be after the approval date while a risk is still high.");
+      }
+      if (v.odpcRepliedOn && isIsoDate(v.odpcRepliedOn)) {
+        if (v.odpcRepliedOn > today) issue("odpcRepliedOn", "This can't be in the future.");
+        if (!v.odpcConsultedOn) issue("odpcConsultedOn", "Record when you sent the DPIA to the ODPC.");
+        else if (isIsoDate(v.odpcConsultedOn) && v.odpcRepliedOn < v.odpcConsultedOn)
+          issue("odpcRepliedOn", "This can't be before the DPIA was sent. If you sent it again, clear the earlier reply.");
+        if (!v.odpcReply) issue("odpcReply", "Record what the ODPC said.");
+      } else if (v.odpcReply && !v.odpcRepliedOn) {
+        issue("odpcRepliedOn", "Record when the ODPC replied.");
       }
     })
     .transform(({ rows, ...v }) => ({
@@ -133,6 +147,8 @@ export function parseDpiaForm(
     approvedOn: get("approvedOn"),
     reviewOn: get("reviewOn"),
     odpcConsultedOn: get("odpcConsultedOn"),
+    odpcRepliedOn: get("odpcRepliedOn"),
+    odpcReply: get("odpcReply"),
     rows,
   });
 }
