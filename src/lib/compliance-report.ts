@@ -36,7 +36,7 @@ import {
 } from "./indirect-collection";
 import { LAWFUL_BASES, REGISTRATION_ROLES, type LawfulBasis, type RegistrationRole } from "./dpa";
 import { DPO_PROVISION, dpoFinding, dpoIssues, type DpoLike } from "./dpo";
-import { DPIA_STATUS_LABEL, dpiaStatus, highestLevel, residualLevel, RISK_LEVEL_LABEL, type DpiaLike, type RiskLevel } from "./dpia";
+import { DPIA_STATUS_LABEL, dpiaStatus, highestLevel, residualLevel, reviewDatePassed, RISK_LEVEL_LABEL, type DpiaLike, type RiskLevel } from "./dpia";
 import {
   activitiesWithoutConsent,
   asksForConsent,
@@ -453,7 +453,9 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
   const drafts = dpias.filter((d) => statusOf.get(d.id) === "draft");
   if (drafts.length > 0) open.push(`Not yet approved: ${titles(drafts)}.`);
   for (const d of dpias) {
-    if (statusOf.get(d.id) === "review_due") open.push(`${d.title} was due for review on ${formatDate(d.reviewOn)}.`);
+    if (reviewDatePassed(d, today)) open.push(`${d.title} was due for review on ${formatDate(d.reviewOn)}.`);
+    if (d.approvedOn && d.newRiskFactors.length > 0)
+      open.push(`${d.title} was approved, but nobody has confirmed it covers its activity's new risk factors: ${d.newRiskFactors.join("; ")}.`);
   }
 
   const rows = dpias.map((d) => {

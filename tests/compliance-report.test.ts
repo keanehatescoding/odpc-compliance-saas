@@ -463,7 +463,7 @@ describe("data protection officer", () => {
 
 describe("impact assessments", () => {
   const cctv = activity({ id: "a2", name: "CCTV", systematicMonitoring: true });
-  const dpia = { id: "d1", title: "CCTV DPIA", activityId: "a2", approvedOn: "2026-03-01", reviewOn: "2027-03-01", odpcConsultedOn: null };
+  const dpia = { id: "d1", title: "CCTV DPIA", activityId: "a2", approvedOn: "2026-03-01", reviewOn: "2027-03-01", odpcConsultedOn: null, newRiskFactors: [] as string[] };
 
   it("flags a screened activity with no assessment", () => {
     const s = section({ activities: [activity(), cctv] }, "dpia");
@@ -495,13 +495,19 @@ describe("impact assessments", () => {
         activities: [activity(), cctv],
         dpias: [
           { ...dpia, reviewOn: "2026-10-01" },
-          { id: "d2", title: "Biometric attendance", activityId: null, approvedOn: null, reviewOn: null, odpcConsultedOn: null },
+          { id: "d2", title: "Biometric attendance", activityId: null, approvedOn: null, reviewOn: null, odpcConsultedOn: null, newRiskFactors: [] },
         ],
       },
       "dpia",
     );
     expect(s.open).toEqual(["Not yet approved: Biometric attendance.", "CCTV DPIA was due for review on 1 Oct 2026."]);
     expect(s.table!.rows[1].slice(0, 3)).toEqual(["Biometric attendance", "Planned processing", "Draft"]);
+  });
+
+  it("reports an approved assessment whose activity has new risk factors", () => {
+    const s = section({ activities: [activity(), cctv], dpias: [{ ...dpia, newRiskFactors: ["Children's data"] }] }, "dpia");
+    expect(s.open).toEqual(["CCTV DPIA was approved, but nobody has confirmed it covers its activity's new risk factors: Children's data."]);
+    expect(s.table!.rows[0][2]).toBe("Review due");
   });
 
   it("doesn't count a draft as covering its flagged activity", () => {

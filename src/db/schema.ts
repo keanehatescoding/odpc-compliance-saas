@@ -732,6 +732,9 @@ export const dpias = pgTable(
     reviewOn: date("review_on", { mode: "string" }),
     // Prior consultation with the Data Commissioner when high risk remains.
     odpcConsultedOn: date("odpc_consulted_on", { mode: "string" }),
+    // Risk factors the linked activity gained since this DPIA was last checked
+    // against it. Kept until someone confirms the DPIA covers them.
+    newRiskFactors: text("new_risk_factors").array().notNull().default(sql`'{}'::text[]`),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },

@@ -281,6 +281,13 @@
       "when": 1798657267363,
       "tag": "0039_dpia_screening",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798702436212,
+      "tag": "0040_dpia_new_risk_factors",
+      "breakpoints": true
     }
   ]
 }

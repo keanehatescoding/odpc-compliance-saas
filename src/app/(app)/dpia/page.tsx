@@ -96,6 +96,7 @@ export default async function DpiaListPage() {
                     {d.reviewOn && d.status !== "draft" && (
                       <p className="mt-1 text-xs text-stone-600">Review by {formatDate(d.reviewOn)}</p>
                     )}
+                    {d.newRiskFactors.length > 0 && <p className="mt-1 text-xs text-stone-600">Its activity has new risk factors</p>}
                   </td>
                 </tr>
               ))}

@@ -27,7 +27,7 @@ Items 1 to 3 come first because Kinga may give the wrong impression there. The o
 
 **Law:** Act s.31(1), reg. 49. Regulation 49(1) lists processing considered high risk, and reg. 49(2) requires a DPIA before it starts. Each item stands on its own.
 
-**Done since this was written:** any one item in reg. 49(1) now recommends a DPIA, the activity form asks about the items it didn't cover, and each reason names its paragraph. Before, two reasons were needed unless the activity had automated decisions or systematic monitoring.
+**Done since this was written:** any one item in reg. 49(1) now recommends a DPIA, the activity form asks about the items it didn't cover, and each reason names its paragraph. Before, two reasons were needed unless the activity had automated decisions or systematic monitoring. A DPIA is also marked for review when its activity gains a risk factor.
 
 **Still open:** a DPIA belongs to one activity, so similar activities each need their own. Consider letting one cover several.
 

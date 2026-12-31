@@ -6,7 +6,7 @@ import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { BackLink, buttonClass, Card, cx, DpiaStatusBadge, FormMessage, PageHeader } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { approvalBlockers, consultationRequired, dpiaStatus, type RiskInput } from "@/lib/dpia";
+import { approvalBlockers, consultationRequired, dpiaStatus, reviewDatePassed, type RiskInput } from "@/lib/dpia";
 import { getDpia, listActivities, listDpiaRisks } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -22,7 +22,9 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
   if (!dpia) notFound();
   const [risks, activities] = await Promise.all([listDpiaRisks(dpia.id), listActivities(org.id)]);
 
-  const status = dpiaStatus(dpia, todayInKenya());
+  const today = todayInKenya();
+  const status = dpiaStatus(dpia, today);
+  const overdue = reviewDatePassed(dpia, today);
   const blockers = approvalBlockers({ ...dpia, risks: risks as RiskInput[] });
   const consult = consultationRequired(risks);
 
@@ -65,9 +67,9 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
             )
           ) : (
             <>
-              Approved by {dpia.approvedBy} on {formatDate(dpia.approvedOn)}. {status === "review_due" ? "Review was due" : "Review by"}{" "}
+              Approved by {dpia.approvedBy} on {formatDate(dpia.approvedOn)}. {overdue ? "Review was due" : "Review by"}{" "}
               {formatDate(dpia.reviewOn)}
-              {status === "review_due" && ". Check it still reflects the processing, then set a new review date"}.
+              {overdue && ". Check it still reflects the processing, then set a new review date"}.
             </>
           )}
         </p>
@@ -77,6 +79,19 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
               <li key={b}>{b}</li>
             ))}
           </ul>
+        )}
+        {dpia.newRiskFactors.length > 0 && (
+          <div className="mt-3 text-sm text-stone-700">
+            <p>
+              The activity in your RoPA has new risk factors since this DPIA was {status === "draft" ? "started" : "last checked"}. Make
+              sure it covers them, then confirm that under sign-off below:
+            </p>
+            <ul className="mt-2 list-disc pl-5 text-stone-800">
+              {dpia.newRiskFactors.map((factor) => (
+                <li key={factor}>{factor}</li>
+              ))}
+            </ul>
+          </div>
         )}
         {consult && (
           <p className="mt-3 text-sm text-stone-700">

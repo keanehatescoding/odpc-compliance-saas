@@ -123,7 +123,11 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
       const { risks, ...data } = parsed.data;
 
       const oldRisks = await tx.select().from(dpiaRisks).where(eq(dpiaRisks.dpiaId, id)).orderBy(asc(dpiaRisks.position));
-      const after = { ...data, activityId };
+      // Only the factors shown on the submitted form count as checked: the activity may have gained another since.
+      const checked = formData.get("riskFactorsChecked") === "on" ? formData.getAll("riskFactor").map(String) : [];
+      // They belong to the linked activity, so linking another one drops them.
+      const newRiskFactors = activityId === before.activityId ? before.newRiskFactors.filter((f) => !checked.includes(f)) : [];
+      const after = { ...data, activityId, newRiskFactors };
       await tx.update(dpias).set(after).where(eq(dpias.id, id));
       await tx.delete(dpiaRisks).where(eq(dpiaRisks.dpiaId, id));
       if (risks.length > 0) await tx.insert(dpiaRisks).values(riskRows(id, risks));
@@ -142,6 +146,10 @@ export async function saveDpia(_prev: FormState, formData: FormData): Promise<Fo
       }
       const summary = editSummary(describe.dpia(after), fields);
       if (summary) await log(summary);
+      const covered = before.newRiskFactors.filter((f) => checked.includes(f));
+      if (covered.length > 0 && activityId === before.activityId) {
+        await log(`confirmed ${describe.dpia(after)} covers its activity's new risk factors: ${covered.join("; ")}`);
+      }
       return { kind: "saved" as const };
     });
 
