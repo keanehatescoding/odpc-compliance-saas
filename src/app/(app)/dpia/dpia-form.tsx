@@ -186,8 +186,8 @@ export function DpiaForm({
           <h2 className="font-semibold">5. Sending it to the ODPC</h2>
           <p className="text-sm text-stone-600">
             Required before the processing starts when a risk is still high after your measures. The ODPC then has{" "}
-            {ODPC_REVIEW_DAYS} days to reply. If you hear nothing in that time, the DPIA is taken as approved and the processing can
-            start (reg. 52(3) of the General Regulations).
+            {ODPC_REVIEW_DAYS} days to reply. If you hear nothing in that time, the ODPC is taken to have approved the DPIA (reg. 52(3) of
+            the General Regulations), and the processing can start once you have approved it in section 4 too.
           </p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">

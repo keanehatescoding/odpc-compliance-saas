@@ -29,6 +29,8 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
   const blockers = approvalBlockers({ ...dpia, risks: risks as RiskInput[] });
   const consult = consultationRequired(risks);
   const review = odpcReview(dpia, today);
+  // The ODPC's silence doesn't replace the organisation's own sign-off.
+  const signOff = status === "draft" ? ", but only once you have completed and approved this DPIA yourselves" : "";
 
   return (
     <>
@@ -105,9 +107,9 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
           <p className="mt-3 text-sm text-stone-700">
             {consult && "High risk remains after mitigation. "}Sent to the ODPC on {formatDate(dpia.odpcConsultedOn)}.{" "}
             {review.state === "waiting" &&
-              `It has until ${formatDate(review.lastDay)} to reply (${formatDaysLeft(review.daysLeft)}). If you hear nothing by then, the DPIA is taken as approved and the processing can start from ${formatDate(addDays(review.lastDay, 1))} (reg. 52(3)). If it replies, record that below.`}
+              `It has until ${formatDate(review.lastDay)} to reply (${formatDaysLeft(review.daysLeft)}). If you hear nothing by then, the ODPC is taken to have approved the DPIA (reg. 52(3)) and the processing can start from ${formatDate(addDays(review.lastDay, 1))}${signOff}. If it replies, record that below.`}
             {review.state === "no_reply" &&
-              `The ${ODPC_REVIEW_DAYS} days ended on ${formatDate(review.lastDay)} with no reply recorded, so the DPIA is taken as approved and the processing can start (reg. 52(3)). If the ODPC did reply, record that below.`}
+              `The ${ODPC_REVIEW_DAYS} days ended on ${formatDate(review.lastDay)} with no reply recorded, so the ODPC is taken to have approved the DPIA (reg. 52(3)) and the processing can start${signOff}. If the ODPC did reply, record that below.`}
             {review.state === "replied" &&
               `It replied on ${formatDate(review.repliedOn)}. Make any changes it recommends before the processing starts (reg. 52(2)).`}
           </p>
