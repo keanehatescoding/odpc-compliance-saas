@@ -1,12 +1,12 @@
 "use server";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, gt, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
-import { breachActivities, breaches, breachUpdates, processingActivities, type Breach } from "@/db/schema";
+import { activityLog, breachActivities, breaches, breachUpdates, processingActivities, type Breach } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { BREACH_RISKS, listedDataKey, listedDataLabels, NOTIFY_WHOM, roleOf } from "@/lib/breach";
 import { parseBreachForm, type BreachFormData } from "@/lib/breach-form";
@@ -17,8 +17,19 @@ import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 
-/** Creates or updates a breach. Edits carry the breach id in a hidden `id` field. */
-export async function saveBreach(_prev: FormState, formData: FormData): Promise<FormState> {
+/** What a refused save says about the changes made since the form was opened. */
+export type BreachFormState =
+  | (NonNullable<FormState> & {
+      /** `version` is what the person has now been told about; sending it back as `overwrite` saves over it. */
+      changed?: { version: string; edits: string[] };
+    })
+  | undefined;
+
+/**
+ * Creates or updates a breach. Edits carry the breach id in a hidden `id` field, and in
+ * `updatedAt` the version the form was opened on, so they can't undo a later save unnoticed.
+ */
+export async function saveBreach(_prev: BreachFormState, formData: FormData): Promise<BreachFormState> {
   const { user, org } = await requireOrgContext();
   const rawId = formData.get("id");
   const id = typeof rawId === "string" && rawId ? rawId : null;
@@ -54,6 +65,11 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
         .where(and(eq(breaches.id, id), eq(breaches.orgId, org.id)))
         .for("update");
       if (!before) return { message: "Breach not found." };
+      const version = before.updatedAt.toISOString();
+      const opened = String(formData.get("updatedAt") ?? "");
+      if (opened !== version && formData.get("overwrite") !== version) {
+        return { changed: { version, edits: await editsSince(tx, org.id, id, opened) }, values: formValues(formData) };
+      }
       // The role decides who had to be told, so a date recorded for one can't stand for the other.
       const minute = (d: Date | null) => d && Math.floor(d.getTime() / 60_000);
       const sameDate = before.notifiedAt && minute(before.notifiedAt) === minute(data.notifiedAt);
@@ -89,7 +105,10 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
     if (notes.length > 0) {
       await tx.insert(breachUpdates).values(notes.map((note) => ({ breachId: saved.id, userId: user.id, note })));
     }
-    if (summary) await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "breach", subjectId: saved.id, summary });
+    // Dated as the breach is, so editsSince() can tell what came after a given version.
+    if (summary) {
+      await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "breach", subjectId: saved.id, summary }, saved.updatedAt);
+    }
     return { breachId: saved.id };
   });
   if (!("breachId" in result)) return result;
@@ -100,6 +119,18 @@ export async function saveBreach(_prev: FormState, formData: FormData): Promise<
 
   revalidatePath("/", "layout");
   redirect(`/breaches/${breachId}`);
+}
+
+/** Who changed a breach after the version a form was opened on, when and what, oldest first. */
+async function editsSince(tx: Pick<typeof db, "select">, orgId: string, breachId: string, opened: string): Promise<string[]> {
+  const since = new Date(opened);
+  if (Number.isNaN(since.getTime())) return [];
+  const rows = await tx
+    .select({ actor: activityLog.actorName, summary: activityLog.summary, at: activityLog.createdAt })
+    .from(activityLog)
+    .where(and(eq(activityLog.orgId, orgId), eq(activityLog.subjectId, breachId), gt(activityLog.createdAt, since)))
+    .orderBy(asc(activityLog.createdAt));
+  return rows.map((r) => `${formatDateTime(r.at)}: ${r.actor || "Someone"} ${r.summary}`);
 }
 
 /** Incident-log entries for milestones reached in this save. */
@@ -130,13 +161,18 @@ function changeNotes(before: Breach | null, after: Omit<BreachFormData, "recipie
 const noteSchema = z.object({
   breachId: z.string().refine(isUuid),
   note: z.string().trim().min(1, { error: "Write a note." }).max(5000, { error: "Keep notes under 5,000 characters." }),
+  inNotice: z.boolean(),
 });
 
 export async function addBreachUpdate(_prev: FormState, formData: FormData): Promise<FormState> {
   const { user, org } = await requireOrgContext();
-  const parsed = noteSchema.safeParse({ breachId: formData.get("breachId"), note: formData.get("note") ?? "" });
+  const parsed = noteSchema.safeParse({
+    breachId: formData.get("breachId"),
+    note: formData.get("note") ?? "",
+    inNotice: formData.get("inNotice") === "on",
+  });
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
-  const { breachId, note } = parsed.data;
+  const { breachId, note, inNotice } = parsed.data;
 
   const [owned] = await db
     .select({ id: breaches.id })
@@ -145,9 +181,42 @@ export async function addBreachUpdate(_prev: FormState, formData: FormData): Pro
     .limit(1);
   if (!owned) return { message: "Breach not found." };
 
-  await db.insert(breachUpdates).values({ breachId, userId: user.id, note });
+  await db.insert(breachUpdates).values({ breachId, userId: user.id, note, inNotice });
   revalidatePath(`/breaches/${breachId}`);
   return { message: "Note added." };
+}
+
+/** Sets which incident-log entries go into the draft notification. */
+export async function chooseNoticeEntries(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { org } = await requireOrgContext();
+  const breachId = String(formData.get("breachId") ?? "");
+  const ids = (name: string) => formData.getAll(name).map(String).filter(isUuid);
+  // Only the entries that were on the page: one added since then keeps its own setting.
+  const shown = ids("shown");
+  const chosen = ids("inNotice");
+
+  const found = await db.transaction(async (tx) => {
+    const [owned] = isUuid(breachId)
+      ? await tx
+          .select({ id: breaches.id })
+          .from(breaches)
+          .where(and(eq(breaches.id, breachId), eq(breaches.orgId, org.id)))
+      : [];
+    if (!owned) return false;
+    const set = async (entries: string[], inNotice: boolean) => {
+      if (entries.length === 0) return;
+      await tx
+        .update(breachUpdates)
+        .set({ inNotice })
+        .where(and(eq(breachUpdates.breachId, breachId), inArray(breachUpdates.id, entries)));
+    };
+    await set(shown.filter((id) => !chosen.includes(id)), false);
+    await set(shown.filter((id) => chosen.includes(id)), true);
+    return true;
+  });
+  if (!found) return { message: "Breach not found." };
+  revalidatePath(`/breaches/${breachId}`, "layout");
+  return { message: "Draft updated." };
 }
 
 export async function deleteBreach(id: string): Promise<void> {

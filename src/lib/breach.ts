@@ -277,7 +277,14 @@ function noSubjectNoticeGrounds(b: NoticeBreach): string | null {
  */
 export function notificationSections(
   b: NoticeBreach,
-  ctx: { orgName: string; certificateNumber?: string | null; activities: string[]; log: { createdAt: Date; note: string }[]; now: Date },
+  ctx: {
+    orgName: string;
+    certificateNumber?: string | null;
+    activities: string[];
+    /** The whole incident log. Only entries someone chose for the notification go into it. */
+    log: { createdAt: Date; note: string; inNotice: boolean }[];
+    now: Date;
+  },
 ): NoticeSection[] {
   const affected = [
     b.dataSubjects && `People affected: ${b.dataSubjects}`,
@@ -315,7 +322,8 @@ export function notificationSections(
     section("Likely consequences", b.riskNotes),
     section(
       "Steps taken since we became aware",
-      [...ctx.log]
+      ctx.log
+        .filter((u) => u.inNotice)
         .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
         .map((u) => `${formatDateTime(u.createdAt)}: ${u.note}`)
         .join("\n"),

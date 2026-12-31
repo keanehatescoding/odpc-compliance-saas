@@ -120,7 +120,13 @@ export function breachActivityList(breachId: string) {
 
 export function listBreachUpdates(breachId: string) {
   return db
-    .select({ id: breachUpdates.id, note: breachUpdates.note, createdAt: breachUpdates.createdAt, author: users.name })
+    .select({
+      id: breachUpdates.id,
+      note: breachUpdates.note,
+      inNotice: breachUpdates.inNotice,
+      createdAt: breachUpdates.createdAt,
+      author: users.name,
+    })
     .from(breachUpdates)
     .leftJoin(users, eq(users.id, breachUpdates.userId))
     .where(eq(breachUpdates.breachId, breachId))

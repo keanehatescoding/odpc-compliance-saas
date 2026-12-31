@@ -48,7 +48,7 @@ Smaller gaps against the Third Schedule template: who owns each risk, and who ke
 **Done since this was written:**
 
 - Kinga asks whether listed data was exposed. A controller can't choose "unlikely" without answering, and is warned if it was. They can still confirm that harm is unlikely, with reasons. Breaches ruled out before this keep their status and are flagged for a check.
-- The draft ODPC notice says how the organisation became aware (reg. 38(1)(a)), lists the steps taken from the incident log (reg. 38(1)(b)), and gives the grounds if affected people won't be told (reg. 38(2)).
+- The draft ODPC notice says how the organisation became aware (reg. 38(1)(a)), lists the steps taken from the incident log entries you choose (reg. 38(1)(b)), and gives the grounds if affected people won't be told (reg. 38(2)).
 
 **Question for the lawyer:** reg. 37 says such a breach "is taken" to carry a real risk. Can an organisation still conclude that harm is unlikely, for example because nobody got the data?
 

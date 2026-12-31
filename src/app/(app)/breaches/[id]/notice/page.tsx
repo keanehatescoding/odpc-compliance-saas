@@ -3,10 +3,11 @@ import { notFound } from "next/navigation";
 import { PrintButton } from "@/components/print-button";
 import { BackLink, Card } from "@/components/ui";
 import { notificationSections, subjectNoticeSections } from "@/lib/breach";
-import { formatDate, todayInKenya } from "@/lib/dates";
+import { formatDate, formatDateTime, todayInKenya } from "@/lib/dates";
 import { breachActivityList, getBreach, listBreachUpdates, listRegistrations } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
+import { EntryPicker } from "./entry-picker";
 
 export const metadata: Metadata = { title: "Breach notification" };
 
@@ -58,16 +59,25 @@ export default async function BreachNoticePage({ params, searchParams }: PagePro
         </p>
         {!forSubjects && (
           <p className="mt-2">
-            The steps taken come from the whole incident log, with the time each was written down. Check that nothing in it is private to
-            your organisation, and add any step that is missing.
+            The steps taken come from the incident log entries you tick below, with the time each was written down.
           </p>
         )}
         {gaps.length > 0 && (
           <p className="mt-2">
-            Still to fill in: {gaps.map((g) => g.heading.toLowerCase()).join(", ")}. Edit the breach to complete them.
+            Still to fill in: {gaps.map((g) => g.heading.toLowerCase()).join(", ")}. Edit the breach{!forSubjects && ", or tick log entries below,"} to
+            complete them.
           </p>
         )}
       </Card>
+
+      {!forSubjects && (
+        <Card className="no-print mb-8 max-w-3xl">
+          <EntryPicker
+            breachId={breach.id}
+            entries={log.map((u) => ({ id: u.id, note: u.note, inNotice: u.inNotice, at: formatDateTime(u.createdAt) })).reverse()}
+          />
+        </Card>
+      )}
 
       <article className="max-w-3xl">
         <header className="mb-6 border-b border-stone-300 pb-4">

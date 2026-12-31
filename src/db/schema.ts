@@ -693,6 +693,8 @@ export const breachUpdates = pgTable(
       .references(() => breaches.id, { onDelete: "cascade" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     note: text("note").notNull(),
+    // Whether someone chose to put it in the draft notification. Off by default, as notes can be private.
+    inNotice: boolean("in_notice").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("breach_updates_breach_idx").on(t.breachId, t.createdAt)],
