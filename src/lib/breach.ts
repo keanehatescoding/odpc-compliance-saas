@@ -281,8 +281,11 @@ export function notificationSections(
     orgName: string;
     certificateNumber?: string | null;
     activities: string[];
-    /** The whole incident log. Only entries someone chose for the notification go into it. */
-    log: { createdAt: Date; note: string; inNotice: boolean }[];
+    /**
+     * The whole incident log. Only entries chosen for this recipient go into the notification.
+     * `role` is the breach's when the log was read, which can be after a colleague changed it.
+     */
+    log: { createdAt: Date; note: string; inNotice: boolean; role: string }[];
     now: Date;
   },
 ): NoticeSection[] {
@@ -323,7 +326,7 @@ export function notificationSections(
     section(
       "Steps taken since we became aware",
       ctx.log
-        .filter((u) => u.inNotice)
+        .filter((u) => u.inNotice && u.role === b.role)
         .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())
         .map((u) => `${formatDateTime(u.createdAt)}: ${u.note}`)
         .join("\n"),

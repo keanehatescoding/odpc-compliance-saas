@@ -277,9 +277,9 @@ describe("notificationSections", () => {
     const b = breach({ discoveryNotes: "A parent phoned the bursar.", listedData: ["login", "debts_credit"] });
     // The incident log comes newest first.
     const log = [
-      { createdAt: at(3), note: "Asked members to delete it.", inNotice: true },
-      { createdAt: at(2), note: "Private: speak to the bursar about discipline.", inNotice: false },
-      { createdAt: at(1), note: "Removed the message.", inNotice: true },
+      { createdAt: at(3), note: "Asked members to delete it.", inNotice: true, role: "controller" },
+      { createdAt: at(2), note: "Private: speak to the bursar about discipline.", inNotice: false, role: "controller" },
+      { createdAt: at(1), note: "Removed the message.", inNotice: true, role: "controller" },
     ];
     const s = notificationSections(b, { ...ctx, log });
     const body = (heading: string) => s.find((x) => x.heading === heading)?.body;
@@ -287,8 +287,11 @@ describe("notificationSections", () => {
     expect(body("Steps taken since we became aware")).toBe(
       `${formatDateTime(at(1))}: Removed the message.\n${formatDateTime(at(3))}: Asked members to delete it.`,
     );
-    const none = notificationSections(b, { ...ctx, log: log.map((u) => ({ ...u, inNotice: false })) });
-    expect(none.find((x) => x.heading === "Steps taken since we became aware")?.missing).toBe(true);
+    // Entries that weren't chosen, or were chosen for another recipient while the page loaded, stay out.
+    for (const change of [{ inNotice: false }, { role: "processor" }]) {
+      const none = notificationSections(b, { ...ctx, log: log.map((u) => ({ ...u, ...change })) });
+      expect(none.find((x) => x.heading === "Steps taken since we became aware")?.missing).toBe(true);
+    }
     expect(body("Data and people affected")).toMatch(/real risk of harm \(reg\. 37 and Second Schedule\): Debts and balances.*; An account name/);
   });
 

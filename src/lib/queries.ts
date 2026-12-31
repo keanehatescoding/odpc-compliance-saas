@@ -124,10 +124,13 @@ export function listBreachUpdates(breachId: string) {
       id: breachUpdates.id,
       note: breachUpdates.note,
       inNotice: breachUpdates.inNotice,
+      // Read together with the choice, so a draft can tell who the entry was chosen for.
+      role: breaches.role,
       createdAt: breachUpdates.createdAt,
       author: users.name,
     })
     .from(breachUpdates)
+    .innerJoin(breaches, eq(breaches.id, breachUpdates.breachId))
     .leftJoin(users, eq(users.id, breachUpdates.userId))
     .where(eq(breachUpdates.breachId, breachId))
     .orderBy(desc(breachUpdates.createdAt));
