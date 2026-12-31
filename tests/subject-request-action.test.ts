@@ -57,6 +57,16 @@ it("asks again when the kind of request changes", async () => {
   expect(await current()).toMatchObject({ kind: "restriction", thirdParties: null, thirdPartiesToldOn: null, thirdPartiesNotes: told.thirdPartiesNotes });
 });
 
+it("doesn't check a date it's about to clear, but still checks one it keeps", async () => {
+  const { id } = await current();
+  await expect(save({ id, ...told })).rejects.toThrow("redirect:");
+  // Received after the day recorded for telling them about the erasure.
+  const later = { id, ...told, receivedOn: "2026-09-05" };
+  expect((await save(later))?.errors).toHaveProperty("thirdPartiesToldOn");
+  await expect(save({ ...later, kind: "restriction" })).rejects.toThrow("redirect:");
+  expect(await current()).toMatchObject({ kind: "restriction", receivedOn: "2026-09-05", thirdParties: null, thirdPartiesToldOn: null });
+});
+
 it("refuses a save made on an older version, without losing what was typed", async () => {
   const { id, updatedAt } = await current();
   await ctx.db.update(subjectRequests).set({ updatedAt: new Date(updatedAt.getTime() - 60_000) }).where(eq(subjectRequests.id, id));

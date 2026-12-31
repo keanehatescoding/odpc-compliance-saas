@@ -167,7 +167,7 @@ export function thirdPartiesOutstanding(r: ThirdPartyLike): boolean {
   return Boolean(kindInfo(r.kind).tellThirdParties) && r.outcome === "completed" && !r.thirdParties;
 }
 
-interface ThirdPartyRecord {
+export interface ThirdPartyRecord {
   kind: string;
   thirdParties: string | null;
   thirdPartiesToldOn: string | null;

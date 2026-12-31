@@ -5,9 +5,11 @@ import {
   REQUEST_KIND_KEYS,
   REQUEST_OUTCOME_KEYS,
   THIRD_PARTY_ANSWER_KEYS,
+  thirdPartyRecord,
   type RequestKind,
   type RequestOutcome,
   type ThirdPartyAnswer,
+  type ThirdPartyRecord,
 } from "./subject-request";
 
 // Parses the data subject request form. Kept apart from ./subject-request so
@@ -83,7 +85,11 @@ export function subjectRequestSchema(today: string) {
 
 export type SubjectRequestFormData = z.output<ReturnType<typeof subjectRequestSchema>>;
 
-export function parseSubjectRequestForm(formData: FormData, today: string) {
+/**
+ * Parses the form. For an edit, `before` is the saved request: it decides which
+ * third-party answers still stand, so one that's being cleared isn't checked.
+ */
+export function parseSubjectRequestForm(formData: FormData, today: string, before?: ThirdPartyRecord) {
   const fields = [
     "kind",
     "receivedOn",
@@ -101,5 +107,13 @@ export function parseSubjectRequestForm(formData: FormData, today: string) {
     "thirdPartiesNotes",
   ] as const;
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
+  if (before) {
+    const text = (key: string) => String(formData.get(key) ?? "").trim();
+    const submitted = formData.has("thirdParties")
+      ? { thirdParties: text("thirdParties") || null, thirdPartiesToldOn: text("thirdPartiesToldOn") || null, thirdPartiesNotes: text("thirdPartiesNotes") }
+      : null;
+    const kept = thirdPartyRecord(before, text("kind"), submitted);
+    Object.assign(input, { ...kept, thirdParties: kept.thirdParties ?? "", thirdPartiesToldOn: kept.thirdPartiesToldOn ?? "" });
+  }
   return subjectRequestSchema(today).safeParse(input);
 }
