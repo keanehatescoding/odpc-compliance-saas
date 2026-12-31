@@ -34,15 +34,24 @@ export function BreachForm({
   // The role chosen on the form, which may not be saved yet.
   const [role, setRole] = useState<string | undefined>(breach?.role);
   const savedListed = listedDataKey(breach?.listedData ?? []);
+  const conflictOf = (r: unknown, risk: unknown, data: string[]) => (r === "controller" && risk === "unlikely" ? listedDataKey(data) : "");
   // The listed data an "unlikely" assessment contradicts, to warn before saving. Empty when there's no conflict.
-  const [conflict, setConflict] = useState(breach?.role === "controller" && breach.risk === "unlikely" ? savedListed : "");
+  const [conflict, setConflict] = useState(conflictOf(breach?.role, breach?.risk, breach?.listedData ?? []));
   const confirmedFor = f.values ? f.values.unlikelyConfirmed : breach?.unlikelyConfirmed ? savedListed : undefined;
   const followChoices = (form: HTMLFormElement) => {
     const data = new FormData(form);
     setRole(String(data.get("role")));
-    const unlikely = data.get("role") === "controller" && data.get("risk") === "unlikely";
-    setConflict(unlikely ? listedDataKey(data.getAll("listedData").map(String)) : "");
+    setConflict(conflictOf(data.get("role"), data.get("risk"), data.getAll("listedData").map(String)));
   };
+  // A refused save puts the fields back to what was submitted without a change event, so follow it here.
+  const [seen, setSeen] = useState(state);
+  if (state !== seen) {
+    setSeen(state);
+    if (state?.values) {
+      setRole(String(state.values.role));
+      setConflict(conflictOf(state.values.role, state.values.risk, [...listed]));
+    }
+  }
 
   return (
     <form action={action} onChange={(e) => followChoices(e.currentTarget)} className="max-w-3xl space-y-6">
@@ -240,26 +249,25 @@ export function BreachForm({
               <TextField name="subjectsNotifiedAt" label="Affected people notified on" type="datetime-local" initial={local(breach.subjectsNotifiedAt)} {...f} />
               <TextField name="subjectsNotifiedHow" label="How" placeholder="e.g. SMS and email to each parent" initial={breach.subjectsNotifiedHow} {...f} />
             </div>
-            {role === "controller" && (
-              <>
-                <SelectField
-                  name="noSubjectNoticeGround"
-                  label="If you won't tell them, or not yet, why"
-                  options={NO_SUBJECT_NOTICE_GROUNDS}
-                  placeholder="We have told them, or will"
-                  hint="If nobody could read the data, tick that box under “People and data affected” instead."
-                  initial={breach.noSubjectNoticeGround ?? ""}
-                  {...f}
-                />
-                <TextArea
-                  name="noSubjectNoticeReason"
-                  label="Explain why"
-                  hint="Goes into the notification to the ODPC, which has to give the grounds for not telling people (reg. 38(2))."
-                  initial={breach.noSubjectNoticeReason}
-                  {...f}
-                />
-              </>
-            )}
+            {/* Hidden, not removed, so switching role and back keeps what was typed. Disabled fields aren't submitted. */}
+            <fieldset hidden={role !== "controller"} disabled={role !== "controller"} className="space-y-5">
+              <SelectField
+                name="noSubjectNoticeGround"
+                label="If you won't tell them, or not yet, why"
+                options={NO_SUBJECT_NOTICE_GROUNDS}
+                placeholder="We have told them, or will"
+                hint="If nobody could read the data, tick that box under “People and data affected” instead."
+                initial={breach.noSubjectNoticeGround ?? ""}
+                {...f}
+              />
+              <TextArea
+                name="noSubjectNoticeReason"
+                label="Explain why"
+                hint="Goes into the notification to the ODPC, which has to give the grounds for not telling people (reg. 38(2))."
+                initial={breach.noSubjectNoticeReason}
+                {...f}
+              />
+            </fieldset>
           </Card>
 
           <Card className="space-y-5">

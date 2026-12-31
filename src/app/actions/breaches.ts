@@ -119,7 +119,7 @@ function changeNotes(before: Breach | null, after: Omit<BreachFormData, "recipie
     notes.push(
       `Harm confirmed as unlikely although the breach exposed data the law takes to carry a real risk of harm (${listedDataLabels(after.listedData).join("; ")}). Reasons: ${after.riskNotes}`,
     );
-  if (after.notifiedAt && !before?.notifiedAt) notes.push(`Notified ${whom} on ${formatDateTime(after.notifiedAt)}.`);
+  if (after.notifiedAt && (!before?.notifiedAt || before.role !== after.role)) notes.push(`Notified ${whom} on ${formatDateTime(after.notifiedAt)}.`);
   if (after.subjectsNotifiedAt && !before?.subjectsNotifiedAt)
     notes.push(`Affected people notified on ${formatDateTime(after.subjectsNotifiedAt)}.`);
   if (after.closedAt && !before?.closedAt) notes.push(`Breach closed on ${formatDateTime(after.closedAt)}.`);

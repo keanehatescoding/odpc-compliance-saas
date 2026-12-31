@@ -80,6 +80,11 @@ it("doesn't let notifying the controller stand for notifying the ODPC", async ()
 
   // A new date, no date, or saying the date is right will do.
   await expect(save({ ...notified, id: b.id, recipientConfirmed: "on" })).rejects.toThrow("redirect:");
+  const log = (await ctx.db.select().from(breachUpdates).where(eq(breachUpdates.breachId, b.id))).map((u) => u.note);
+  expect(log.filter((n) => n.startsWith("Notified "))).toEqual([
+    expect.stringMatching(/^Notified the data controller on/),
+    expect.stringMatching(/^Notified the ODPC on/),
+  ]);
   await expect(save({ ...notified, id: b.id, role: "processor", notifiedAt: "2026-09-27T13:00" })).rejects.toThrow("redirect:");
   await expect(save({ ...notified, id: b.id, notifiedAt: "" })).rejects.toThrow("redirect:");
   expect((await ctx.db.select().from(breaches))[0]).toMatchObject({ role: "controller", notifiedAt: null });
