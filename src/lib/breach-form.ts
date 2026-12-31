@@ -3,6 +3,7 @@ import {
   BREACH_KIND_KEYS,
   BREACH_RISK_KEYS,
   LISTED_DATA_KEYS,
+  listedDataKey,
   NO_SUBJECT_NOTICE_GROUND_KEYS,
   notificationRequired,
   notifiedLate,
@@ -83,7 +84,9 @@ export function breachFormSchema(now: Date) {
         .max(LISTED_DATA_KEYS.length)
         .default([]),
       listedDataNone: checkbox,
-      unlikelyConfirmed: checkbox,
+      // The listed data the confirmation was given for: see listedDataKey.
+      unlikelyConfirmed: text(1000),
+      recipientConfirmed: checkbox,
       risk: z.enum(BREACH_RISK_KEYS as [BreachRisk, ...BreachRisk[]], { error: "Choose a risk level." }),
       riskNotes: text(5000),
       measures: text(5000),
@@ -126,7 +129,7 @@ export function breachFormSchema(now: Date) {
       } else if (v.risk === "unlikely" && v.role === "controller") {
         if (v.listedData.length === 0 && !v.listedDataNone) {
           issue("listedData", "Check this list before you conclude harm is unlikely. Tick what was exposed, or “None of these”.");
-        } else if (v.listedData.length > 0 && !v.unlikelyConfirmed) {
+        } else if (v.listedData.length > 0 && v.unlikelyConfirmed !== listedDataKey(v.listedData)) {
           issue(
             "risk",
             "The law takes a breach of the data you ticked to carry a real risk of harm, so you must notify the ODPC (reg. 37). Choose “Real risk of harm”, or confirm below why this breach is different.",
@@ -149,7 +152,7 @@ export function breachFormSchema(now: Date) {
     // Kept only while it overrides something, so it can't carry over to a later assessment.
     .transform((v) => ({
       ...v,
-      unlikelyConfirmed: v.unlikelyConfirmed && v.risk === "unlikely" && v.role === "controller" && v.listedData.length > 0,
+      unlikelyConfirmed: v.risk === "unlikely" && v.role === "controller" && v.listedData.length > 0,
     }));
 }
 
@@ -171,6 +174,7 @@ export function parseBreachForm(formData: FormData, now: Date) {
     "dataUnintelligible",
     "listedDataNone",
     "unlikelyConfirmed",
+    "recipientConfirmed",
     "risk",
     "riskNotes",
     "measures",

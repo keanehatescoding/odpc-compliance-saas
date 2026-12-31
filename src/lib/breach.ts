@@ -144,6 +144,14 @@ export function listedDataLabels(keys: string[]): string[] {
   return LISTED_DATA_KEYS.filter((k) => keys.includes(k)).map((k) => LISTED_DATA[k]);
 }
 
+/**
+ * What a confirmation that harm is unlikely covers. The form submits this as
+ * the tick box's value, so ticking other data asks for the confirmation again.
+ */
+export function listedDataKey(keys: string[]): string {
+  return LISTED_DATA_KEYS.filter((k) => keys.includes(k)).join(",");
+}
+
 export type BreachStatus = "open" | "overdue" | "notified" | "not_required" | "closed";
 
 export function breachStatus(b: BreachLike, now: Date): BreachStatus {

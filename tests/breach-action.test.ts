@@ -48,11 +48,39 @@ it("refuses to rule out harm for listed data until it's confirmed, then logs tha
   expect((await save(unlikely, ["debts_credit"]))?.errors?.risk?.[0]).toMatch(/reg\. 37/);
   expect((await ctx.db.select().from(breaches))[0].risk).toBe("unassessed");
 
-  const confirmed = { ...unlikely, unlikelyConfirmed: "on" };
+  const confirmed = { ...unlikely, unlikelyConfirmed: "debts_credit" };
   await expect(save(confirmed, ["debts_credit"])).rejects.toThrow("redirect:/breaches/");
   // Saving again adds nothing to the log.
   await expect(save(confirmed, ["debts_credit"])).rejects.toThrow("redirect:/breaches/");
   expect((await ctx.db.select().from(breaches))[0]).toMatchObject({ risk: "unlikely", unlikelyConfirmed: true, discoveryNotes: "A parent phoned." });
-  const log = (await ctx.db.select().from(breachUpdates).where(eq(breachUpdates.breachId, b.id))).map((u) => u.note);
-  expect(log.filter((n) => n.startsWith("Harm confirmed as unlikely"))).toHaveLength(1);
+  const confirmations = async () =>
+    (await ctx.db.select().from(breachUpdates).where(eq(breachUpdates.breachId, b.id)))
+      .map((u) => u.note)
+      .filter((n) => n.startsWith("Harm confirmed as unlikely"));
+  expect(await confirmations()).toEqual([expect.stringMatching(/Debts and balances.*Reasons: Deleted unread\.$/)]);
+
+  // More data needs a new confirmation, and new reasons are logged too.
+  expect((await save(confirmed, ["debts_credit", "login"]))?.errors?.risk?.[0]).toMatch(/reg\. 37/);
+  await expect(save({ ...confirmed, unlikelyConfirmed: "debts_credit,login" }, ["debts_credit", "login"])).rejects.toThrow("redirect:");
+  await expect(
+    save({ ...confirmed, unlikelyConfirmed: "debts_credit,login", riskNotes: "Nobody opened it." }, ["debts_credit", "login"]),
+  ).rejects.toThrow("redirect:");
+  expect(await confirmations()).toHaveLength(3);
+});
+
+it("doesn't let notifying the controller stand for notifying the ODPC", async () => {
+  const notified = { risk: "real_risk", notifiedAt: "2026-09-27T12:00" };
+  await expect(save({ ...notified, role: "processor" })).rejects.toThrow("redirect:/breaches/");
+  const [b] = await ctx.db.select().from(breaches);
+
+  const refused = await save({ ...notified, id: b.id });
+  expect(refused?.errors?.notifiedAt?.[0]).toMatch(/recorded as notifying the data controller.*notified the ODPC/);
+  expect(refused?.values).toMatchObject({ role: "controller" });
+  expect((await ctx.db.select().from(breaches))[0].role).toBe("processor");
+
+  // A new date, no date, or saying the date is right will do.
+  await expect(save({ ...notified, id: b.id, recipientConfirmed: "on" })).rejects.toThrow("redirect:");
+  await expect(save({ ...notified, id: b.id, role: "processor", notifiedAt: "2026-09-27T13:00" })).rejects.toThrow("redirect:");
+  await expect(save({ ...notified, id: b.id, notifiedAt: "" })).rejects.toThrow("redirect:");
+  expect((await ctx.db.select().from(breaches))[0]).toMatchObject({ role: "controller", notifiedAt: null });
 });

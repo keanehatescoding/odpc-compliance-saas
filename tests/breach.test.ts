@@ -203,9 +203,11 @@ describe("parseBreachForm", () => {
     for (const key of LISTED_DATA_KEYS) {
       expect(errors(form({ ...unlikely, listedData: key })).risk, key).toMatch(/reg\. 37/);
     }
-    const confirmed = form({ ...unlikely, listedData: ["debts_credit", "login"], unlikelyConfirmed: "on" });
-    expect(confirmed.data).toMatchObject({ listedData: ["debts_credit", "login"], unlikelyConfirmed: true });
-    expect(errors(form({ ...unlikely, listedData: "login", unlikelyConfirmed: "on", riskNotes: "" })).riskNotes).toMatch(/why/);
+    const confirmed = form({ ...unlikely, listedData: ["login", "debts_credit"], unlikelyConfirmed: "debts_credit,login" });
+    expect(confirmed.data).toMatchObject({ listedData: ["login", "debts_credit"], unlikelyConfirmed: true });
+    // A confirmation covers only the data it was given for.
+    expect(errors(form({ ...unlikely, listedData: ["debts_credit", "login"], unlikelyConfirmed: "debts_credit" })).risk).toMatch(/reg\. 37/);
+    expect(errors(form({ ...unlikely, listedData: "login", unlikelyConfirmed: "login", riskNotes: "" })).riskNotes).toMatch(/why/);
   });
 
   it("refuses contradictory or unknown listed data", () => {
@@ -215,7 +217,7 @@ describe("parseBreachForm", () => {
 
   it("keeps the confirmation only while it overrides something", () => {
     for (const over of [{ role: "controller", risk: "real_risk" }, { role: "processor", risk: "unlikely" }]) {
-      expect(form({ ...over, listedData: "login", unlikelyConfirmed: "on" }).data?.unlikelyConfirmed).toBe(false);
+      expect(form({ ...over, listedData: "login", unlikelyConfirmed: "login" }).data?.unlikelyConfirmed).toBe(false);
     }
   });
 

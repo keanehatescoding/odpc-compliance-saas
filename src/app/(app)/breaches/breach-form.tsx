@@ -5,7 +5,7 @@ import { saveBreach } from "@/app/actions/breaches";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, CheckboxField, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Breach } from "@/db/schema";
-import { BREACH_KINDS, BREACH_RISKS, LISTED_DATA, LISTED_DATA_KEYS, NO_SUBJECT_NOTICE_GROUNDS } from "@/lib/breach";
+import { BREACH_KINDS, BREACH_RISKS, LISTED_DATA, LISTED_DATA_KEYS, listedDataKey, NO_SUBJECT_NOTICE_GROUNDS, NOTIFY_WHOM } from "@/lib/breach";
 import { toKenyaDateTimeLocal } from "@/lib/dates";
 import { REGISTRATION_ROLES, SENSITIVE_CATEGORIES } from "@/lib/dpa";
 
@@ -31,17 +31,21 @@ export function BreachForm({
   const linked = pick("activityIds", linkedActivityIds);
   const listed = pick("listedData", breach?.listedData ?? []);
 
-  // Whether the assessment contradicts the listed data, to warn before saving.
-  const [conflict, setConflict] = useState(
-    breach?.role === "controller" && breach.risk === "unlikely" && breach.listedData.length > 0,
-  );
-  const checkConflict = (form: HTMLFormElement) => {
+  // The role chosen on the form, which may not be saved yet.
+  const [role, setRole] = useState<string | undefined>(breach?.role);
+  const savedListed = listedDataKey(breach?.listedData ?? []);
+  // The listed data an "unlikely" assessment contradicts, to warn before saving. Empty when there's no conflict.
+  const [conflict, setConflict] = useState(breach?.role === "controller" && breach.risk === "unlikely" ? savedListed : "");
+  const confirmedFor = f.values ? f.values.unlikelyConfirmed : breach?.unlikelyConfirmed ? savedListed : undefined;
+  const followChoices = (form: HTMLFormElement) => {
     const data = new FormData(form);
-    setConflict(data.get("role") === "controller" && data.get("risk") === "unlikely" && data.has("listedData"));
+    setRole(String(data.get("role")));
+    const unlikely = data.get("role") === "controller" && data.get("risk") === "unlikely";
+    setConflict(unlikely ? listedDataKey(data.getAll("listedData").map(String)) : "");
   };
 
   return (
-    <form action={action} onChange={(e) => checkConflict(e.currentTarget)} className="max-w-3xl space-y-6">
+    <form action={action} onChange={(e) => followChoices(e.currentTarget)} className="max-w-3xl space-y-6">
       {breach && <input type="hidden" name="id" value={breach.id} />}
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
@@ -175,13 +179,21 @@ export function BreachForm({
               if you think harm is unlikely. Choose “Real risk of harm” unless this breach is different, for example because nobody
               unauthorised accessed or got the data.
             </p>
-            <CheckboxField
-              name="unlikelyConfirmed"
-              label="This breach is different, and we don't need to notify the ODPC"
-              hint="Explain why below. The ODPC may ask to see your reasoning."
-              initial={breach?.unlikelyConfirmed}
-              values={f.values}
-            />
+            <label className="flex items-start gap-3">
+              {/* Keyed so that ticking other listed data clears the confirmation. */}
+              <input
+                key={conflict}
+                type="checkbox"
+                name="unlikelyConfirmed"
+                value={conflict}
+                defaultChecked={confirmedFor === conflict}
+                className="mt-0.5 size-4 accent-brand-600"
+              />
+              <span>
+                <span className="font-medium">This breach is different, and we don&apos;t need to notify the ODPC</span>
+                <span className="block text-xs text-stone-600">Explain why below. The ODPC may ask to see your reasoning.</span>
+              </span>
+            </label>
           </div>
         )}
         <TextArea name="riskNotes" label="Likely consequences and your reasoning" rows={4} initial={breach?.riskNotes} {...f} />
@@ -205,10 +217,18 @@ export function BreachForm({
         <>
           <Card className="space-y-5">
             <h2 className="font-semibold">Notifications</h2>
+            {breach.notifiedAt && role !== breach.role && (
+              <CheckboxField
+                name="recipientConfirmed"
+                label={`The date below is when we notified ${NOTIFY_WHOM[role === "processor" ? "processor" : "controller"]}`}
+                hint={`It was recorded as notifying ${NOTIFY_WHOM[breach.role]}. If that is right, change or clear the date instead.`}
+                values={f.values}
+              />
+            )}
             <div className="grid gap-5 sm:grid-cols-2">
               <TextField
                 name="notifiedAt"
-                label={breach.role === "processor" ? "Controller notified on" : "ODPC notified on"}
+                label={role === "processor" ? "Controller notified on" : "ODPC notified on"}
                 type="datetime-local"
                 initial={local(breach.notifiedAt)}
                 {...f}
@@ -220,7 +240,7 @@ export function BreachForm({
               <TextField name="subjectsNotifiedAt" label="Affected people notified on" type="datetime-local" initial={local(breach.subjectsNotifiedAt)} {...f} />
               <TextField name="subjectsNotifiedHow" label="How" placeholder="e.g. SMS and email to each parent" initial={breach.subjectsNotifiedHow} {...f} />
             </div>
-            {breach.role === "controller" && (
+            {role === "controller" && (
               <>
                 <SelectField
                   name="noSubjectNoticeGround"
