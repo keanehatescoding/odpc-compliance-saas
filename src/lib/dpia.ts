@@ -471,37 +471,9 @@ const automatedDecisionRisk = () =>
     ["possible", "significant"],
   );
 
-/** Starting risks for an activity with no matching template, based on its screening flags. */
-export function screeningRisks(a: ActivityForDraft): RiskInput[] {
+/** Risks for the reg. 49(1) answers that DPIA templates are not written around, so templated drafts get them too. */
+function addedFactorRisks(a: ActivityForDraft): RiskInput[] {
   const out: RiskInput[] = [];
-  if (a.automatedDecisions) out.push(automatedDecisionRisk());
-  if (a.systematicMonitoring)
-    out.push(
-      risk(
-        "Monitoring is more intrusive than needed, or people do not know they are being monitored.",
-        ["possible", "significant"],
-        "",
-        ["possible", "significant"],
-      ),
-    );
-  if (a.sensitiveCategories.length > 0)
-    out.push(
-      risk(
-        `Sensitive data (${a.sensitiveCategories.join(", ").toLowerCase()}) is accessed or disclosed without authority, causing discrimination or distress.`,
-        ["possible", a.largeScale ? "severe" : "significant"],
-        "",
-        ["possible", a.largeScale ? "severe" : "significant"],
-      ),
-    );
-  if (a.involvesChildren)
-    out.push(
-      risk(
-        "Children's data is used or shared in ways they or their parents would not expect.",
-        ["possible", "significant"],
-        "",
-        ["possible", "significant"],
-      ),
-    );
   if (a.vulnerableGroups)
     out.push(
       risk(
@@ -548,6 +520,41 @@ export function screeningRisks(a: ActivityForDraft): RiskInput[] {
         "significant",
       ]),
     );
+  return out;
+}
+
+/** Starting risks for an activity with no matching template, based on its screening flags. */
+export function screeningRisks(a: ActivityForDraft): RiskInput[] {
+  const out: RiskInput[] = [];
+  if (a.automatedDecisions) out.push(automatedDecisionRisk());
+  if (a.systematicMonitoring)
+    out.push(
+      risk(
+        "Monitoring is more intrusive than needed, or people do not know they are being monitored.",
+        ["possible", "significant"],
+        "",
+        ["possible", "significant"],
+      ),
+    );
+  if (a.sensitiveCategories.length > 0)
+    out.push(
+      risk(
+        `Sensitive data (${a.sensitiveCategories.join(", ").toLowerCase()}) is accessed or disclosed without authority, causing discrimination or distress.`,
+        ["possible", a.largeScale ? "severe" : "significant"],
+        "",
+        ["possible", a.largeScale ? "severe" : "significant"],
+      ),
+    );
+  if (a.involvesChildren)
+    out.push(
+      risk(
+        "Children's data is used or shared in ways they or their parents would not expect.",
+        ["possible", "significant"],
+        "",
+        ["possible", "significant"],
+      ),
+    );
+  out.push(...addedFactorRisks(a));
   if (a.crossBorder)
     out.push(
       risk(
@@ -611,7 +618,9 @@ export function draftDpia(activity: ActivityForDraft | null, template: DpiaTempl
     description: t ? `${t.description}\n\n${facts}` : facts,
     purposes: activity.purpose,
     necessity: t?.necessity ?? `Lawful basis: ${LAWFUL_BASES[activity.lawfulBasis as LawfulBasis] ?? activity.lawfulBasis}.`,
-    // No template expects automated decisions, so a templated activity that takes them gets the risk added.
-    risks: !t ? screeningRisks(activity) : activity.automatedDecisions ? [automatedDecisionRisk(), ...t.risks] : t.risks,
+    // Templates are not written around these answers, so a templated activity gets their risks added.
+    risks: t
+      ? [...(activity.automatedDecisions ? [automatedDecisionRisk()] : []), ...addedFactorRisks(activity), ...t.risks]
+      : screeningRisks(activity),
   };
 }
