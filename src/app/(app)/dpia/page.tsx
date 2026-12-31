@@ -42,7 +42,10 @@ export default async function DpiaListPage() {
           <h2 className="font-semibold">
             {outstanding.length === 1 ? "1 activity needs" : `${outstanding.length} activities need`} a DPIA
           </h2>
-          <p className="text-sm text-stone-700">Screening of your RoPA flagged these as likely to be high risk.</p>
+          <p className="text-sm text-stone-700">
+            Screening of your RoPA flagged these as likely to be high risk. It now follows the list in regulation 49 of the General
+            Regulations, where one match is enough, so activities that weren&apos;t flagged before may be now.
+          </p>
           <ul className="mt-3 divide-y divide-amber-200">
             {outstanding.map((a) => (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 py-3">

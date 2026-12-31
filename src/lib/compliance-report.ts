@@ -472,7 +472,7 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
   return {
     key: "dpia",
     heading: "Data protection impact assessments",
-    basis: "Data Protection Act, 2019, s.31",
+    basis: "Data Protection Act, 2019, s.31; Data Protection (General) Regulations, 2021, reg. 49",
     href: "/dpia",
     facts: [
       { label: "Activities flagged by screening", value: count(flagged.length) },

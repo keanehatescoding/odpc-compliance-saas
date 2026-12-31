@@ -359,7 +359,11 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
 
       <Card className="space-y-4">
         <h2 className="font-semibold">Risk screening</h2>
-        <p className="text-sm text-stone-600">Used to flag activities that may need a Data Protection Impact Assessment.</p>
+        <p className="text-sm text-stone-600">
+          Regulation 49 of the General Regulations lists processing considered high risk, which needs a Data Protection Impact Assessment
+          before it starts. Tick any that apply. Sensitive data, children&apos;s data and automated decisions count too, from your answers in
+          the other sections.
+        </p>
         <CheckboxField
           name="systematicMonitoring"
           label="Systematic monitoring"
@@ -372,6 +376,48 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
           label="Large scale"
           hint="A large number of people, or a large share of your customers or community"
           initial={activity?.largeScale}
+          values={f.values}
+        />
+        <CheckboxField
+          name="vulnerableGroups"
+          label="Vulnerable groups"
+          hint="People who may find it hard to object or protect themselves, such as patients, refugees, or older people who rely on care"
+          initial={activity?.vulnerableGroups}
+          values={f.values}
+        />
+        <CheckboxField
+          name="largeScaleReuse"
+          label="Large-scale use for a new purpose"
+          hint="Data about many people, used for something other than what it was first collected for"
+          initial={activity?.largeScaleReuse}
+          values={f.values}
+        />
+        <CheckboxField
+          name="combinesDatasets"
+          label="Combined datasets"
+          hint="Data from different sources, held for different purposes, is combined, linked or cross-checked"
+          initial={activity?.combinesDatasets}
+          values={f.values}
+        />
+        <CheckboxField
+          name="newTechnology"
+          label="New technology or ways of working"
+          hint="Something innovative, such as AI, facial recognition or connected devices"
+          initial={activity?.newTechnology}
+          values={f.values}
+        />
+        <CheckboxField
+          name="limitsRights"
+          label="Prevents people from using a right"
+          hint="The processing stops someone exercising a right, such as objecting or getting a copy of their data"
+          initial={activity?.limitsRights}
+          values={f.values}
+        />
+        <CheckboxField
+          name="riskIncreased"
+          label="A change that may raise the risk"
+          hint="For example a new system, new recipients or more data than before. If the activity already has a DPIA, update that too"
+          initial={activity?.riskIncreased}
           values={f.values}
         />
       </Card>

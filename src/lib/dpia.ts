@@ -471,6 +471,58 @@ const automatedDecisionRisk = () =>
     ["possible", "significant"],
   );
 
+/** Risks for the reg. 49(1) answers that DPIA templates are not written around, so templated drafts get them too. */
+function addedFactorRisks(a: ActivityForDraft): RiskInput[] {
+  const out: RiskInput[] = [];
+  if (a.vulnerableGroups)
+    out.push(
+      risk(
+        "People in vulnerable groups are harmed or treated unfairly, or can't easily object to how their data is used.",
+        ["possible", "significant"],
+        "",
+        ["possible", "significant"],
+      ),
+    );
+  if (a.largeScaleReuse)
+    out.push(
+      risk("Data is used for a purpose people were not told about and would not expect.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  if (a.combinesDatasets)
+    out.push(
+      risk(
+        "Combining data from different sources reveals more about a person than they would expect, or links records to the wrong person.",
+        ["possible", "significant"],
+        "",
+        ["possible", "significant"],
+      ),
+    );
+  if (a.newTechnology)
+    out.push(
+      risk("New technology affects people in ways that were not foreseen or tested for.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  if (a.limitsRights)
+    out.push(
+      risk("People can't exercise a right over their data, and have no other way to be heard.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  if (a.riskIncreased)
+    out.push(
+      risk("A change to the processing brings risks the existing safeguards don't cover.", ["possible", "significant"], "", [
+        "possible",
+        "significant",
+      ]),
+    );
+  return out;
+}
+
 /** Starting risks for an activity with no matching template, based on its screening flags. */
 export function screeningRisks(a: ActivityForDraft): RiskInput[] {
   const out: RiskInput[] = [];
@@ -502,6 +554,7 @@ export function screeningRisks(a: ActivityForDraft): RiskInput[] {
         ["possible", "significant"],
       ),
     );
+  out.push(...addedFactorRisks(a));
   if (a.crossBorder)
     out.push(
       risk(
@@ -565,7 +618,9 @@ export function draftDpia(activity: ActivityForDraft | null, template: DpiaTempl
     description: t ? `${t.description}\n\n${facts}` : facts,
     purposes: activity.purpose,
     necessity: t?.necessity ?? `Lawful basis: ${LAWFUL_BASES[activity.lawfulBasis as LawfulBasis] ?? activity.lawfulBasis}.`,
-    // No template expects automated decisions, so a templated activity that takes them gets the risk added.
-    risks: !t ? screeningRisks(activity) : activity.automatedDecisions ? [automatedDecisionRisk(), ...t.risks] : t.risks,
+    // Templates are not written around these answers, so a templated activity gets their risks added.
+    risks: t
+      ? [...(activity.automatedDecisions ? [automatedDecisionRisk()] : []), ...addedFactorRisks(activity), ...t.risks]
+      : screeningRisks(activity),
   };
 }

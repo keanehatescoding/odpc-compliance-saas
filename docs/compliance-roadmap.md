@@ -10,7 +10,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 
 | | What | Why now | Size |
 |---|---|---|---|
-| 1 | Correct when Kinga recommends a DPIA | It can say "No" where the law lists the processing as high risk | Small |
+| 1 | Correct when Kinga recommends a DPIA | Done: it now follows reg. 49 | Small |
 | 2 | Track the 60 days after sending a DPIA to the ODPC | Processing may have to wait for it | Small |
 | 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | A breach can be marked "unlikely" to cause harm when the law says otherwise | Medium |
 | 4 | Finish the request steps: telling third parties, lifting a restriction, automated decisions | Duties with no prompt anywhere | Medium |
@@ -27,24 +27,9 @@ Items 1 to 3 come first because Kinga may give the wrong impression there. The o
 
 **Law:** Act s.31(1), reg. 49. Regulation 49(1) lists processing considered high risk, and reg. 49(2) requires a DPIA before it starts. Each item stands on its own.
 
-**Today:** `dpiaRecommended` in `src/lib/ropa.ts` needs two triggers, unless the activity has automated decisions or systematic monitoring.
+**Done since this was written:** any one item in reg. 49(1) now recommends a DPIA, the activity form asks about the items it didn't cover, and each reason names its paragraph. Before, two reasons were needed unless the activity had automated decisions or systematic monitoring.
 
-| Reg. 49(1) | Today |
-|---|---|
-| (a) automated decisions with significant effects | Recommended |
-| (b) large-scale use for a new purpose | Not asked |
-| (c) biometric or genetic data | Only with another trigger |
-| (d) a change that may raise the risk | Not asked |
-| (e) sensitive data, or data about children or vulnerable groups | Only with another trigger; vulnerable groups not asked |
-| (f) combining datasets from different sources and purposes | Not asked |
-| (g) large-scale processing | Not a trigger alone |
-| (h) large-scale monitoring of a public area | Recommended (Kinga is broader) |
-| (i) innovative technology | Not asked |
-| (j) processing that stops someone exercising a right | Not asked |
-
-**To do:** let (c), (e) and (g) recommend a DPIA alone, ask about the rest, and name the regulation in each reason. The result also feeds the dashboard, the CSV export and the compliance report.
-
-**Watch out:** many ordinary activities hold sensitive data, such as staff records, so many customers will see new DPIA prompts. Consider letting one DPIA cover several similar activities, and explain the change to existing customers.
+**Still open:** a DPIA belongs to one activity, so similar activities each need their own. Consider letting one cover several.
 
 ### 2. Sending a DPIA to the ODPC
 
@@ -172,7 +157,6 @@ Kinga has a feature for each of these. The gaps above still apply.
 - `src/lib/dpa.ts` says the fees come from the First Schedule. They are in the Second, and the amounts match.
 - The README and `src/lib/dpa.ts` say the size bands' thresholds aren't given here. The Second Schedule sets them by staff numbers and turnover, so the Settings page could show them.
 - The README calls the 24-month certificate "assumed". Registration Regulations reg. 9 confirms it.
-- The README says the DPIA screening isn't based on official criteria. Update it with item 1.
 
 ## Not confirmed
 

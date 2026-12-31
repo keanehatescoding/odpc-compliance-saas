@@ -80,6 +80,18 @@ export interface ActivityInput {
   owner: string;
   largeScale: boolean;
   systematicMonitoring: boolean;
+  /** Used on a large scale for a purpose other than the one it was collected for (reg. 49(1)(b) of the General Regulations). */
+  largeScaleReuse: boolean;
+  /** Datasets from different sources, processed for different purposes, are combined, linked or cross-referenced (reg. 49(1)(f)). */
+  combinesDatasets: boolean;
+  /** Data about vulnerable groups other than children (reg. 49(1)(e)). */
+  vulnerableGroups: boolean;
+  /** New technology, or a new way of organising the work, is used or applied innovatively (reg. 49(1)(i)). */
+  newTechnology: boolean;
+  /** The processing prevents people from exercising a right (reg. 49(1)(j)). */
+  limitsRights: boolean;
+  /** Something about the processing changed in a way that may raise the risk to people (reg. 49(1)(d)). */
+  riskIncreased: boolean;
   /** Children's data is processed (s.33; reg. 13(2) of the General Regulations). */
   involvesChildren: boolean;
   /** How a child's data is told apart from an adult's (s.33(2)). */
@@ -197,6 +209,12 @@ export const activityFormSchema = z
     owner: z.string().trim().max(200).default(""),
     largeScale: checkbox,
     systematicMonitoring: checkbox,
+    largeScaleReuse: checkbox,
+    combinesDatasets: checkbox,
+    vulnerableGroups: checkbox,
+    newTechnology: checkbox,
+    limitsRights: checkbox,
+    riskIncreased: checkbox,
     involvesChildren: checkbox,
     childAgeCheck: z.string().trim().max(2000).default(""),
     childCounselling: checkbox,
@@ -282,6 +300,12 @@ export function parseActivityForm(formData: FormData) {
     owner: get("owner"),
     largeScale: get("largeScale"),
     systematicMonitoring: get("systematicMonitoring"),
+    largeScaleReuse: get("largeScaleReuse"),
+    combinesDatasets: get("combinesDatasets"),
+    vulnerableGroups: get("vulnerableGroups"),
+    newTechnology: get("newTechnology"),
+    limitsRights: get("limitsRights"),
+    riskIncreased: get("riskIncreased"),
     involvesChildren: get("involvesChildren"),
     childAgeCheck: get("childAgeCheck"),
     childCounselling: get("childCounselling"),
@@ -347,33 +371,68 @@ export function activityToSave<T extends ActivityInput>(a: T): T {
 
 type DpiaInput = Pick<
   ActivityInput,
-  "sensitiveCategories" | "crossBorder" | "largeScale" | "systematicMonitoring" | "involvesChildren" | "automatedDecisions"
+  | "sensitiveCategories"
+  | "crossBorder"
+  | "largeScale"
+  | "systematicMonitoring"
+  | "involvesChildren"
+  | "automatedDecisions"
+  | "largeScaleReuse"
+  | "combinesDatasets"
+  | "vulnerableGroups"
+  | "newTechnology"
+  | "limitsRights"
+  | "riskIncreased"
 >;
+
+/** Sensitive categories that reg. 49(1)(c) lists by name, apart from (e)'s sensitive data in general. */
+const BIOMETRIC_OR_GENETIC: readonly string[] = ["Biometric data", "Genetic data"] satisfies (typeof SENSITIVE_CATEGORIES)[number][];
+
+/**
+ * The kinds of processing reg. 49(1) of the General Regulations considers high
+ * risk that an activity matches, in the order the regulation lists them. Each
+ * one is enough on its own to need a DPIA before the processing (reg. 49(2)).
+ */
+function highRiskProcessing(a: DpiaInput): string[] {
+  const reasons: string[] = [];
+  const add = (applies: boolean, reason: string, paragraph: string) => {
+    if (applies) reasons.push(`${reason} (reg. 49(1)(${paragraph}))`);
+  };
+  const named = a.sensitiveCategories.filter((c) => BIOMETRIC_OR_GENETIC.includes(c));
+  add(a.automatedDecisions, "Decisions about people taken by automated means alone", "a");
+  add(a.largeScaleReuse, "Large-scale use of data for a new purpose", "b");
+  add(named.length > 0, named.length > 1 ? "Biometric and genetic data" : (named[0] ?? ""), "c");
+  add(a.riskIncreased, "A change that may raise the risk to people", "d");
+  add(a.sensitiveCategories.length > named.length, "Sensitive personal data", "e");
+  add(a.involvesChildren, "Children's data", "e");
+  add(a.vulnerableGroups, "Data about vulnerable groups", "e");
+  add(a.combinesDatasets, "Datasets from different sources combined", "f");
+  add(a.largeScale, "Large-scale processing", "g");
+  // Broader than the regulation, which names large-scale monitoring of public areas.
+  add(a.systematicMonitoring, "Systematic monitoring, such as CCTV, location or behaviour tracking", "h");
+  add(a.newTechnology, "Innovative use of technology or ways of working", "i");
+  add(a.limitsRights, "Processing that prevents people from exercising a right", "j");
+  return reasons;
+}
 
 /**
  * Reasons an activity is likely to need a Data Protection Impact Assessment
- * (s.31 of the Act: processing "likely to result in high risk"). This is a
- * screening aid, not a legal determination.
+ * (s.31 of the Act: processing "likely to result in high risk"), and other
+ * factors a DPIA should look at. This is a screening aid, not a legal
+ * determination.
  */
 export function dpiaTriggers(a: DpiaInput): string[] {
-  const reasons: string[] = [];
-  if (a.automatedDecisions) reasons.push("Decisions about people taken by automated means alone (reg. 49(1)(a) of the General Regulations)");
-  if (a.systematicMonitoring) reasons.push("Systematic monitoring (e.g. CCTV, location or behaviour tracking)");
-  if (a.sensitiveCategories.length > 0 && a.largeScale) reasons.push("Large-scale processing of sensitive personal data");
-  else if (a.sensitiveCategories.length > 0) reasons.push("Processing of sensitive personal data");
-  if (a.involvesChildren) reasons.push("Processing of children's data");
+  const reasons = highRiskProcessing(a);
   if (a.crossBorder) reasons.push("Transfer of personal data outside Kenya");
   return reasons;
 }
 
 /**
- * Two or more triggers, or systematic monitoring or automated decisions alone,
- * means a DPIA is recommended. Regulation 49(1)(a) names automated decisions
- * with legal or similarly significant effects as high risk in themselves.
+ * Any one kind of processing listed in reg. 49(1) means a DPIA is recommended.
+ * A transfer outside Kenya isn't on that list, so it doesn't on its own.
  */
 export function dpiaRecommended(a: DpiaInput): boolean {
-  const reasons = dpiaTriggers(a);
-  return reasons.length >= 2 || a.systematicMonitoring || a.automatedDecisions;
+  return highRiskProcessing(a).length > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -449,6 +508,7 @@ export const ROPA_COLUMNS: { header: string; value: (a: ActivityInput) => string
   { header: "How people opt out of marketing", value: (a) => (a.directMarketing ? a.marketingOptOut : "") },
   { header: "Where marketing opt-outs are kept", value: (a) => (a.directMarketing ? a.marketingOptOutRecords : "") },
   { header: "DPIA recommended", value: (a) => (dpiaRecommended(a) ? "Yes" : "No") },
+  { header: "Risk factors for a DPIA", value: (a) => dpiaTriggers(a).join("; ") },
 ];
 
 function csvCell(value: string): string {
@@ -495,6 +555,12 @@ const base = {
   kenyaDataCentre: "",
   largeScale: false,
   systematicMonitoring: false,
+  largeScaleReuse: false,
+  combinesDatasets: false,
+  vulnerableGroups: false,
+  newTechnology: false,
+  limitsRights: false,
+  riskIncreased: false,
   involvesChildren: false,
   childAgeCheck: "",
   childCounselling: false,

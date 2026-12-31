@@ -124,7 +124,8 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
               <>
                 <p className="mt-3 text-xs text-stone-600">
                   Section 31 of the Data Protection Act requires a DPIA before processing that is likely to result in high risk
-                  to people&apos;s rights. This is a screening prompt, not a legal determination.
+                  to people&apos;s rights, and regulation 49 of the General Regulations lists processing considered high risk. One
+                  match is enough. This is a screening prompt, not a legal determination.
                 </p>
                 <form action={startDpia} className="mt-4">
                   <input type="hidden" name="activityId" value={activity.id} />

@@ -271,6 +271,12 @@ describe("draftDpia", () => {
     owner: "",
     largeScale: false,
     systematicMonitoring: false,
+    largeScaleReuse: false,
+    combinesDatasets: false,
+    vulnerableGroups: false,
+    newTechnology: false,
+    limitsRights: false,
+    riskIncreased: false,
     involvesChildren: false,
     childAgeCheck: "",
     childCounselling: false,
@@ -293,7 +299,7 @@ describe("draftDpia", () => {
     const d = draftDpia({ ...activity, name: "Cameras", templateId: "cctv" }, undefined);
     expect(d.templateId).toBe("cctv");
     expect(d.title).toBe("Cameras");
-    expect(d.risks).toBe(getDpiaTemplate("cctv")!.risks);
+    expect(d.risks).toEqual(getDpiaTemplate("cctv")!.risks);
     expect(d.description).toContain("Whose data: Visitors.");
   });
 
@@ -321,6 +327,25 @@ describe("draftDpia", () => {
     expect(templated.risks[0].description).toMatch(/automated decision/);
     expect(templated.risks.slice(1)).toEqual(getDpiaTemplate("cctv")!.risks);
     expect(draftDpia(activity, undefined).risks.map((r) => r.description).join(" ")).not.toMatch(/automated decision/);
+  });
+
+  it.each([
+    ["vulnerableGroups", /vulnerable groups/],
+    ["largeScaleReuse", /not told about/],
+    ["combinesDatasets", /Combining data/],
+    ["newTechnology", /New technology/],
+    ["limitsRights", /exercise a right/],
+    ["riskIncreased", /change to the processing/],
+  ] as const)("adds the risk for %s once, with or without a template", (flag, expected) => {
+    for (const templateId of [null, "cctv"]) {
+      const before = draftDpia({ ...activity, templateId }, undefined).risks;
+      const after = draftDpia({ ...activity, templateId, [flag]: true }, undefined).risks;
+      const added = after.filter((r) => !before.some((b) => b.description === r.description));
+      expect(added).toHaveLength(1);
+      expect(added[0].description).toMatch(expected);
+      expect(after).toHaveLength(before.length + 1);
+      expect(after).toEqual(expect.arrayContaining(before));
+    }
   });
 
   it("starts new processing from a template or blank", () => {
