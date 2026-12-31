@@ -1,5 +1,5 @@
 import { AUTOMATED_DECISION_GROUNDS, AUTOMATED_DECISION_PROVISION, automatedDecisionFinding, automatedDecisionIssues } from "./automated-decision";
-import { notificationDeadline, notificationRequired, notifiedLate, outstandingTasks, type BreachLike } from "./breach";
+import { CHECK_LISTED_DATA, listedDataUnchecked, notificationDeadline, notificationRequired, notifiedLate, outstandingTasks, type BreachLike } from "./breach";
 import {
   awaitsResponse,
   COMPLAINT_STATUS_LABEL,
@@ -682,7 +682,8 @@ function marketingSection(input: ReportInput): ReportSection {
 /** What the record says about notifying the ODPC, or the controller. */
 function breachNotification(b: ReportBreach, now: Date): string {
   if (b.notifiedAt) return `${formatDateTime(b.notifiedAt)} (${notifiedLate(b) ? "after the deadline" : "on time"})`;
-  if (!notificationRequired(b)) return "Not required: harm assessed as unlikely";
+  if (!notificationRequired(b))
+    return `Not required: harm assessed as unlikely${b.listedData.length > 0 ? ", although it exposed data listed in the Second Schedule" : ""}`;
   if (b.closedAt) return "Closed without a notification on record";
   const deadline = notificationDeadline(b);
   return now > deadline ? `Overdue since ${formatDateTime(deadline)}` : `Due by ${formatDateTime(deadline)}`;
@@ -694,7 +695,8 @@ function breachNotification(b: ReportBreach, now: Date): string {
  * unlike the dashboard's tasks these don't stop at closure.
  */
 function unmetDuties(b: ReportBreach): string[] {
-  return outstandingTasks({ ...b, closedAt: null });
+  const tasks = outstandingTasks({ ...b, closedAt: null });
+  return listedDataUnchecked(b) ? [...tasks, CHECK_LISTED_DATA] : tasks;
 }
 
 function breachSection(input: ReportInput, periodFrom: string): ReportSection {
@@ -725,7 +727,7 @@ function breachSection(input: ReportInput, periodFrom: string): ReportSection {
   return {
     key: "breach",
     heading: "Personal data breaches",
-    basis: "Data Protection Act, 2019, s.43",
+    basis: "Data Protection Act, 2019, s.43; Data Protection (General) Regulations, 2021, regs. 37 and 38",
     href: "/breaches",
     facts: [
       { label: "Breaches logged in the period", value: count(inPeriod.length) },

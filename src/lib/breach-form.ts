@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   BREACH_KIND_KEYS,
   BREACH_RISK_KEYS,
+  LISTED_DATA_KEYS,
+  NO_SUBJECT_NOTICE_GROUND_KEYS,
   notificationRequired,
   notifiedLate,
   NOTIFY_WHOM,
@@ -10,6 +12,8 @@ import {
   subjectNoticeRequired,
   type BreachKind,
   type BreachRisk,
+  type ListedData,
+  type NoSubjectNoticeGround,
 } from "./breach";
 import { parseKenyaDateTime } from "./dates";
 import { SENSITIVE_CATEGORIES } from "./dpa";
@@ -56,6 +60,7 @@ export function breachFormSchema(now: Date) {
       kind: z.enum(BREACH_KIND_KEYS as [BreachKind, ...BreachKind[]], { error: "Choose what happened." }),
       role: z.enum(["controller", "processor"], { error: "Choose controller or processor." }),
       description: z.string().trim().min(10, { error: "Describe what happened." }).max(5000),
+      discoveryNotes: text(5000),
       occurredAt: dateTime(now),
       discoveredAt: dateTime(now, { required: "Enter when you became aware of the breach." }),
       dataSubjects: text(1000),
@@ -73,6 +78,12 @@ export function breachFormSchema(now: Date) {
         .max(SENSITIVE_CATEGORIES.length)
         .default([]),
       dataUnintelligible: checkbox,
+      listedData: z
+        .array(z.enum(LISTED_DATA_KEYS as [ListedData, ...ListedData[]], { error: "Choose from the listed data." }))
+        .max(LISTED_DATA_KEYS.length)
+        .default([]),
+      listedDataNone: checkbox,
+      unlikelyConfirmed: checkbox,
       risk: z.enum(BREACH_RISK_KEYS as [BreachRisk, ...BreachRisk[]], { error: "Choose a risk level." }),
       riskNotes: text(5000),
       measures: text(5000),
@@ -84,6 +95,13 @@ export function breachFormSchema(now: Date) {
       delayReason: text(5000),
       subjectsNotifiedAt: dateTime(now),
       subjectsNotifiedHow: text(1000),
+      noSubjectNoticeGround: z
+        .union([
+          z.literal("").transform(() => null),
+          z.enum(NO_SUBJECT_NOTICE_GROUND_KEYS as [NoSubjectNoticeGround, ...NoSubjectNoticeGround[]]),
+        ], { error: "Choose from the listed reasons." })
+        .default(null),
+      noSubjectNoticeReason: text(5000),
       closedAt: dateTime(now),
       lessons: text(5000),
     })
@@ -103,6 +121,21 @@ export function breachFormSchema(now: Date) {
       if (v.risk === "unlikely" && v.role === "controller" && !v.riskNotes) {
         issue("riskNotes", "Record why you concluded harm is unlikely. The ODPC may ask to see your reasoning.");
       }
+      if (v.listedDataNone && v.listedData.length > 0) {
+        issue("listedData", "You ticked data from the list and “None of these”. Untick one or the other.");
+      } else if (v.risk === "unlikely" && v.role === "controller") {
+        if (v.listedData.length === 0 && !v.listedDataNone) {
+          issue("listedData", "Check this list before you conclude harm is unlikely. Tick what was exposed, or “None of these”.");
+        } else if (v.listedData.length > 0 && !v.unlikelyConfirmed) {
+          issue(
+            "risk",
+            "The law takes a breach of the data you ticked to carry a real risk of harm, so you must notify the ODPC (reg. 37). Choose “Real risk of harm”, or confirm below why this breach is different.",
+          );
+        }
+      }
+      if (v.noSubjectNoticeGround && !v.noSubjectNoticeReason) {
+        issue("noSubjectNoticeReason", "Explain why. Your notification to the ODPC has to give the grounds (reg. 38(2)).");
+      }
       if (v.closedAt) {
         if (notificationRequired(v) && !v.notifiedAt) {
           issue("closedAt", `Record when you notified ${NOTIFY_WHOM[roleOf(v)]} before closing this breach.`);
@@ -112,7 +145,12 @@ export function breachFormSchema(now: Date) {
         }
         if (v.risk === "unassessed") issue("closedAt", "Assess the risk before closing this breach.");
       }
-    });
+    })
+    // Kept only while it overrides something, so it can't carry over to a later assessment.
+    .transform((v) => ({
+      ...v,
+      unlikelyConfirmed: v.unlikelyConfirmed && v.risk === "unlikely" && v.role === "controller" && v.listedData.length > 0,
+    }));
 }
 
 export type BreachFormData = z.output<ReturnType<typeof breachFormSchema>>;
@@ -124,12 +162,15 @@ export function parseBreachForm(formData: FormData, now: Date) {
     "kind",
     "role",
     "description",
+    "discoveryNotes",
     "occurredAt",
     "discoveredAt",
     "dataSubjects",
     "approxSubjects",
     "dataCategories",
     "dataUnintelligible",
+    "listedDataNone",
+    "unlikelyConfirmed",
     "risk",
     "riskNotes",
     "measures",
@@ -141,10 +182,13 @@ export function parseBreachForm(formData: FormData, now: Date) {
     "delayReason",
     "subjectsNotifiedAt",
     "subjectsNotifiedHow",
+    "noSubjectNoticeGround",
+    "noSubjectNoticeReason",
     "closedAt",
     "lessons",
   ] as const;
   const input: Record<string, unknown> = Object.fromEntries(fields.map((k) => [k, get(k)]));
   input.sensitiveCategories = formData.getAll("sensitiveCategories").map(String);
+  input.listedData = formData.getAll("listedData").map(String);
   return breachFormSchema(now).safeParse(input);
 }

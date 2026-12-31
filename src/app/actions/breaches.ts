@@ -95,6 +95,8 @@ function changeNotes(before: Breach | null, after: BreachFormData): string[] {
   const whom = NOTIFY_WHOM[after.role];
   const notes: string[] = [];
   if (after.risk !== (before?.risk ?? "unassessed")) notes.push(`Risk assessed: ${BREACH_RISKS[after.risk]}.`);
+  if (after.unlikelyConfirmed && !before?.unlikelyConfirmed)
+    notes.push("Harm confirmed as unlikely although the breach exposed data the law takes to carry a real risk of harm.");
   if (after.notifiedAt && !before?.notifiedAt) notes.push(`Notified ${whom} on ${formatDateTime(after.notifiedAt)}.`);
   if (after.subjectsNotifiedAt && !before?.subjectsNotifiedAt)
     notes.push(`Affected people notified on ${formatDateTime(after.subjectsNotifiedAt)}.`);

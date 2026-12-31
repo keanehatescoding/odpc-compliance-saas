@@ -1,11 +1,11 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { saveBreach } from "@/app/actions/breaches";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, CheckboxField, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Breach } from "@/db/schema";
-import { BREACH_KINDS, BREACH_RISKS } from "@/lib/breach";
+import { BREACH_KINDS, BREACH_RISKS, LISTED_DATA, LISTED_DATA_KEYS, NO_SUBJECT_NOTICE_GROUNDS } from "@/lib/breach";
 import { toKenyaDateTimeLocal } from "@/lib/dates";
 import { REGISTRATION_ROLES, SENSITIVE_CATEGORIES } from "@/lib/dpa";
 
@@ -29,9 +29,19 @@ export function BreachForm({
   const pick = (name: string, saved: string[]) => new Set(state?.values ? [state.values[name] ?? []].flat() : saved);
   const sensitive = pick("sensitiveCategories", breach?.sensitiveCategories ?? []);
   const linked = pick("activityIds", linkedActivityIds);
+  const listed = pick("listedData", breach?.listedData ?? []);
+
+  // Whether the assessment contradicts the listed data, to warn before saving.
+  const [conflict, setConflict] = useState(
+    breach?.role === "controller" && breach.risk === "unlikely" && breach.listedData.length > 0,
+  );
+  const checkConflict = (form: HTMLFormElement) => {
+    const data = new FormData(form);
+    setConflict(data.get("role") === "controller" && data.get("risk") === "unlikely" && data.has("listedData"));
+  };
 
   return (
-    <form action={action} className="max-w-3xl space-y-6">
+    <form action={action} onChange={(e) => checkConflict(e.currentTarget)} className="max-w-3xl space-y-6">
       {breach && <input type="hidden" name="id" value={breach.id} />}
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
@@ -67,7 +77,8 @@ export function BreachForm({
             {...f}
           />
         </div>
-        <TextArea name="description" label="Description" rows={4} hint="What happened, how it was found, and what is known so far." initial={breach?.description} {...f} />
+        <TextArea name="description" label="Description" rows={4} hint="What happened, and what is known so far." initial={breach?.description} {...f} />
+        <TextArea name="discoveryNotes" label="How you became aware" rows={2} hint="Who noticed, and how. The notification has to say this (reg. 38)." initial={breach?.discoveryNotes} {...f} />
       </Card>
 
       <Card className="space-y-5">
@@ -94,6 +105,36 @@ export function BreachForm({
               </label>
             ))}
           </div>
+        </fieldset>
+        <fieldset aria-describedby="listedData-hint">
+          <legend className="text-sm font-medium text-stone-800">Did the breach expose any of this?</legend>
+          <p id="listedData-hint" className="mt-1 text-xs text-stone-500">
+            The law takes a breach of this data to carry a real risk of harm (reg. 37). Tick a line only if people&apos;s full names or ID
+            numbers were exposed with it, except the last, which counts without them. Leave out data that was already public before the
+            breach, or that a written law requires or permits to be disclosed.
+          </p>
+          <div className="mt-2 grid gap-2">
+            {LISTED_DATA_KEYS.map((k) => (
+              <label key={k} className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="listedData" value={k} defaultChecked={listed.has(k)} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
+                {LISTED_DATA[k]}
+              </label>
+            ))}
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                name="listedDataNone"
+                defaultChecked={f.values ? f.values.listedDataNone === "on" : breach?.listedDataNone}
+                className="mt-0.5 size-4 shrink-0 accent-brand-600"
+              />
+              None of these
+            </label>
+          </div>
+          {state?.errors?.listedData?.map((e) => (
+            <p key={e} className="mt-1.5 text-xs text-red-700">
+              {e}
+            </p>
+          ))}
         </fieldset>
         {activities.length > 0 && (
           <fieldset>
@@ -127,6 +168,22 @@ export function BreachForm({
           hint="Consider identity theft, fraud, financial loss, discrimination, distress, and whether sensitive or children's data is involved."
           {...f}
         />
+        {conflict && (
+          <div className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-stone-800">
+            <p>
+              You ticked data the law takes to carry a real risk of harm. A breach of it must be notified to the ODPC within 72 hours, even
+              if you think harm is unlikely. Choose “Real risk of harm” unless this breach is different, for example because nobody
+              unauthorised accessed or got the data.
+            </p>
+            <CheckboxField
+              name="unlikelyConfirmed"
+              label="This breach is different, and we don't need to notify the ODPC"
+              hint="Explain why below. The ODPC may ask to see your reasoning."
+              initial={breach?.unlikelyConfirmed}
+              values={f.values}
+            />
+          </div>
+        )}
         <TextArea name="riskNotes" label="Likely consequences and your reasoning" rows={4} initial={breach?.riskNotes} {...f} />
       </Card>
 
@@ -163,6 +220,26 @@ export function BreachForm({
               <TextField name="subjectsNotifiedAt" label="Affected people notified on" type="datetime-local" initial={local(breach.subjectsNotifiedAt)} {...f} />
               <TextField name="subjectsNotifiedHow" label="How" placeholder="e.g. SMS and email to each parent" initial={breach.subjectsNotifiedHow} {...f} />
             </div>
+            {breach.role === "controller" && (
+              <>
+                <SelectField
+                  name="noSubjectNoticeGround"
+                  label="If you won't tell them, or not yet, why"
+                  options={NO_SUBJECT_NOTICE_GROUNDS}
+                  placeholder="We have told them, or will"
+                  hint="If nobody could read the data, tick that box under “People and data affected” instead."
+                  initial={breach.noSubjectNoticeGround ?? ""}
+                  {...f}
+                />
+                <TextArea
+                  name="noSubjectNoticeReason"
+                  label="Explain why"
+                  hint="Goes into the notification to the ODPC, which has to give the grounds for not telling people (reg. 38(2))."
+                  initial={breach.noSubjectNoticeReason}
+                  {...f}
+                />
+              </>
+            )}
           </Card>
 
           <Card className="space-y-5">

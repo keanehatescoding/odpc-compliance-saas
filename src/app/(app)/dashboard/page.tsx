@@ -8,7 +8,7 @@ import { activitiesWithChildrenDataIssues, childrenDataTodo } from "@/lib/childr
 import { activitiesWithDataLocalisationIssues, dataLocalisationTodo, processorsByActivity } from "@/lib/data-localisation";
 import { activitiesWithIndirectCollectionIssues, indirectCollectionTodo } from "@/lib/indirect-collection";
 import { activitiesWithSensitiveDataIssues, sensitiveDataTodo } from "@/lib/sensitive-data";
-import { breachStatus, notificationDeadline, NOTIFY_WHOM, outstandingTasks } from "@/lib/breach";
+import { breachStatus, CHECK_LISTED_DATA, listedDataUnchecked, notificationDeadline, NOTIFY_WHOM, outstandingTasks } from "@/lib/breach";
 import { awaitsResponse, complaintStatus, daysToAct, kindInfo as complaintKindInfo } from "@/lib/complaint";
 import { activitiesWithoutConsent, consentStatus } from "@/lib/consent";
 import { formatDate, formatDateTime, todayInKenya } from "@/lib/dates";
@@ -88,6 +88,7 @@ export default async function DashboardPage() {
   for (const b of breaches) {
     if (urgentBreaches.some((u) => u.id === b.id)) continue; // shown in the banner
     for (const task of outstandingTasks(b)) todos.push({ text: `${task}: ${b.title}`, href: `/breaches/${b.id}` });
+    if (listedDataUnchecked(b)) todos.push({ text: `${CHECK_LISTED_DATA}: ${b.title}`, href: `/breaches/${b.id}` });
   }
   const openRequests = requests
     .filter((r) => isOpen(requestStatus(r, today)))

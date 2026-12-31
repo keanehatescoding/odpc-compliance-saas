@@ -12,7 +12,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 |---|---|---|---|
 | 1 | Correct when Kinga recommends a DPIA | Done: it now follows reg. 49 | Small |
 | 2 | Track the 60 days after sending a DPIA to the ODPC | Done: the DPIA shows when they end, and keeps the reply | Small |
-| 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | A breach can be marked "unlikely" to cause harm when the law says otherwise | Medium |
+| 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | Done: Kinga asks about the listed data first, and the draft follows reg. 38 | Medium |
 | 4 | Finish the request steps: telling third parties, lifting a restriction, automated decisions | Duties with no prompt anywhere | Medium |
 | 5 | "Do I need to register?" check, and the missing fee band | The first question a small business asks, and charities may be shown the wrong fee | Medium |
 | 6 | Complete the processor contract terms, and record sub-processors | The checklist leaves out required terms | Medium |
@@ -45,12 +45,12 @@ Smaller gaps against the Third Schedule template: who owns each risk, and who ke
 
 **Law:** Act s.43, regs. 37 and 38, Second Schedule. A breach is taken to carry a real risk of harm if it involves listed data (for example pay, card or account numbers, debts and certain health details), or an account identifier together with a password or similar. Data that was already public is excluded.
 
-**Today:** the user judges the risk, with no mention of the list. Choosing "unlikely" stops the 72-hour clock.
+**Done since this was written:**
 
-**To do:**
+- Kinga asks whether listed data was exposed. A controller can't choose "unlikely" without answering, and is warned if it was. They can still confirm that harm is unlikely, with reasons. Breaches ruled out before this keep their status and are flagged for a check.
+- The draft ODPC notice says how the organisation became aware (reg. 38(1)(a)), lists the steps taken from the incident log (reg. 38(1)(b)), and gives the grounds if affected people won't be told (reg. 38(2)).
 
-- Ask whether listed data is involved, and warn before "unlikely" is accepted.
-- Add to the draft ODPC notice: how the organisation became aware (reg. 38(1)(a)), a dated account of the steps taken (reg. 38(1)(b)), and the grounds if affected people won't be told (reg. 38(2)). The incident log already holds much of the second.
+**Question for the lawyer:** reg. 37 says such a breach "is taken" to carry a real risk. Can an organisation still conclude that harm is unlikely, for example because nobody got the data?
 
 ### 4. Data subject requests
 
