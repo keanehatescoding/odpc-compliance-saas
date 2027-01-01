@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { addMonths } from "./dates";
 import type { OrgKind } from "./dpa";
+import type { RegistrationStatus } from "./registration";
 import {
   CHECK_PURPOSES,
   CHECK_ROLES,
@@ -56,8 +57,19 @@ export function savedCheck(org: CheckedOrg, today: string): SavedCheck | null {
   return { answers: answers.data, result, checkedOn: org.registrationCheckedOn, outOfDate, exempt: result.outcome === "exempt" && !outOfDate };
 }
 
-/** The dashboard's next step for an organisation with no registration recorded, or null when it has none to take. */
-export function registrationTodo(check: SavedCheck | null): { text: string; href: string } | null {
+/** Whether every registration recorded, if any, is a draft: nothing applied for and no certificate. */
+export const nothingFiled = (statuses: RegistrationStatus[]) => statuses.every((s) => s === "not_started");
+
+/** Drafts are worth applying for unless the check found the organisation exempt, or has to be done again first. */
+export const applyForDrafts = (check: SavedCheck | null) => !check?.exempt && !check?.outOfDate;
+
+/**
+ * The dashboard's next step on whether to register, or null when there's none to take.
+ * Certificates, applications and drafts have to-dos of their own, except that
+ * an out of date check has to be done again before a draft is applied for.
+ */
+export function registrationTodo(check: SavedCheck | null, statuses: RegistrationStatus[]): { text: string; href: string } | null {
+  if (statuses.length > 0 && !(check?.outOfDate && statuses.includes("not_started"))) return null;
   if (!check) return { text: "Add your ODPC registration, or check whether you need one", href: "/registrations" };
   if (check.exempt) return null;
   if (check.outOfDate) return { text: "Check again whether you have to register with the ODPC", href: "/registrations/check" };

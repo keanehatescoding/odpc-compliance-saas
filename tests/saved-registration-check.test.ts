@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import { todayInKenya } from "@/lib/dates";
-import { registrationTodo, savedCheck } from "@/lib/saved-registration-check";
+import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
 import { openTestDb } from "./helpers/db";
 
 const ctx = vi.hoisted(() => ({ db: undefined as unknown as Db, user: { id: "" }, org: { id: "" }, role: "owner" as "owner" | "admin" | "member" }));
@@ -35,12 +35,27 @@ describe("savedCheck", () => {
 });
 
 describe("registrationTodo", () => {
-  const todo = (over = {}, today = "2026-03-01") => registrationTodo(savedCheck(org(over), today));
+  const todo = (over = {}, today = "2026-03-01") => registrationTodo(savedCheck(org(over), today), []);
   it("asks only what's left to do", () => {
-    expect(registrationTodo(null)).toMatchObject({ href: "/registrations" });
+    expect(registrationTodo(null, [])).toMatchObject({ href: "/registrations" });
     expect(todo()).toBeNull();
     expect(todo({}, "2027-03-01")).toMatchObject({ href: "/registrations/check" });
     expect(todo({ kind: "public" })).toMatchObject({ href: "/registrations/new" });
+  });
+
+  it("puts a new check before applying for a draft, once the old one is out of date", () => {
+    const current = savedCheck(org(), "2026-03-01");
+    const stale = savedCheck(org(), "2027-03-01");
+    expect(registrationTodo(stale, ["not_started"])).toMatchObject({ href: "/registrations/check" });
+    expect(registrationTodo(stale, ["expired", "not_started"])).toMatchObject({ href: "/registrations/check" });
+    for (const check of [null, current]) expect(registrationTodo(check, ["not_started"])).toBeNull();
+    expect(registrationTodo(stale, ["active"])).toBeNull();
+    expect([null, current, stale].map(applyForDrafts)).toEqual([true, false, false]);
+    expect(applyForDrafts(savedCheck(org({ kind: "public" }), "2026-03-01"))).toBe(true);
+  });
+
+  it("tells drafts from applications and certificates", () => {
+    expect([[], ["not_started"], ["not_started", "applied"], ["expired"]].map((s) => nothingFiled(s as never))).toEqual([true, true, false, false]);
   });
 });
 

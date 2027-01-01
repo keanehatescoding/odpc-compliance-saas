@@ -7,7 +7,7 @@ import { FEE_BANDS, ODPC_FEES, REGISTRATION_ROLES, feeBand, formatKsh, type Regi
 import { daysToNotify, formatDaysLeft, notifiedLate, notifyBy, particularChangeStatus, roleLabel } from "@/lib/particulars";
 import { listParticularChanges, listRegistrations } from "@/lib/queries";
 import { daysUntilExpiry, registrationStatus, renewalFiled } from "@/lib/registration";
-import { savedCheck } from "@/lib/saved-registration-check";
+import { nothingFiled, savedCheck } from "@/lib/saved-registration-check";
 import { requireOrgContext } from "@/lib/session";
 
 export const metadata: Metadata = { title: "ODPC registration" };
@@ -49,7 +49,7 @@ export default async function RegistrationsPage() {
           {check.outOfDate && (
             <p className="mt-3 font-medium">This check is over a year old. Your income or staff may have changed, so check again.</p>
           )}
-          {regs.length === 0 && <CheckAnswer result={check.result} />}
+          {nothingFiled(regs.map((r) => registrationStatus(r, today))) && <CheckAnswer result={check.result} />}
           {check.result.band !== band && (
             <p className="mt-3">
               These answers put you in a different fee band ({FEE_BANDS[check.result.band].toLowerCase()}) from your size in Settings (

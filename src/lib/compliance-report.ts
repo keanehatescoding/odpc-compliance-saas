@@ -318,7 +318,7 @@ function registrationSection(input: ReportInput, today: string): ReportSection {
   const facts: ReportSection["facts"] = [];
   if (check) {
     const answer = { required: "Required", odpc_expects: "The ODPC expects it", exempt: "Probably exempt" }[check.result.outcome];
-    facts.push({ label: "Whether it has to register", value: `${answer}, by the check saved on ${formatDate(check.checkedOn)}` });
+    facts.push({ label: "Whether it has to register", value: `${answer}, by the check saved on ${formatDate(check.checkedOn)}${check.outOfDate ? ". It's over a year old, so a new check is needed" : ""}` });
   }
   // Regulation 15 of the Registration Regulations: 14 days to tell the Data Commissioner of a change.
   const changes = input.particularChanges;

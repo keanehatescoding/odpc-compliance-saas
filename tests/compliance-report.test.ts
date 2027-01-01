@@ -287,6 +287,13 @@ describe("registration", () => {
     expect(section({ registrations: [], org: { ...exempt, kind: "charity" } }, "registration").open).toEqual([expect.stringContaining("says the ODPC expects one")]);
   });
 
+  it("says a check is out of date even when a certificate is active", () => {
+    const stale = section({ org: { ...exempt, registrationCheckedOn: "2025-10-09" } }, "registration");
+    expect(stale.open).toEqual([]);
+    expect(fact(stale, "Whether it has to register")).toMatch(/^Probably exempt, .* so a new check is needed$/);
+    expect(fact(section({ org: exempt }, "registration"), "Whether it has to register")).not.toContain("new check");
+  });
+
   it("says when the check found registration is required", () => {
     const s = section({ registrations: [], org: { ...exempt, registrationCheck: { ...exempt.registrationCheck, staff: "10_50" } } }, "registration");
     expect(s.open).toEqual([expect.stringContaining("says one is required")]);
