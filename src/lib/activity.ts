@@ -333,6 +333,7 @@ export const FIELD_LABELS = {
   organization: {
     name: "name",
     sector: "sector",
+    kind: "type of organisation",
     size: "size",
     kraPin: "KRA PIN",
     reminderEmail: "where reminders go",

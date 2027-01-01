@@ -59,6 +59,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             Sign in
           </Link>
         </div>
+        <p className="mt-5 text-sm text-stone-600">
+          Not sure the law applies to you?{" "}
+          <Link href="/do-i-need-to-register" className={buttonClass.link}>
+            Check whether you need to register
+          </Link>
+        </p>
 
         <div className="mt-20 grid gap-6 sm:grid-cols-3">
           {features.map((f) => (

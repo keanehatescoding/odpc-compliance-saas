@@ -330,6 +330,13 @@
       "when": 1798792261169,
       "tag": "0046_talented_marvex",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798798775301,
+      "tag": "0047_thin_stranger",
+      "breakpoints": true
     }
   ]
 }

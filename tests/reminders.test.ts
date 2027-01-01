@@ -47,6 +47,70 @@ describe("runReminders", () => {
     expect(log).toMatchObject([{ registrationId: reg.id, expiresOn: "2026-10-18", thresholdDays: 30 }]);
   });
 
+  it("quotes a large charity the flat fee, not the one for its size", async () => {
+    await setup({}, { kind: "charity", size: "large" });
+    await runReminders(db, send, { today: "2026-09-28" });
+    expect(outbox[0].text).toContain("Indicative renewal fee (charities and religious organisations): KSh 2,000.");
+  });
+
+  it("quotes the fee for a type changed while the run was sending", async () => {
+    await setup({}, { kind: "charity", size: "large" });
+    await setup({}, { kind: "charity", size: "large" });
+    await runReminders(
+      db,
+      async (m) => {
+        await send(m);
+        await db.update(schema.organizations).set({ kind: "private" });
+      },
+      { today: "2026-09-28" },
+    );
+    expect(outbox).toHaveLength(2);
+    expect(outbox[0].text).toContain("KSh 2,000.");
+    expect(outbox[1].text).toContain("Indicative renewal fee (large enterprise): KSh 25,000.");
+  });
+
+  it("sends to a reminder address changed while the run was sending", async () => {
+    await setup({});
+    await setup({});
+    await runReminders(
+      db,
+      async (msg) => {
+        await send(msg);
+        await db.update(schema.organizations).set({ reminderEmail: "new@example.test" });
+      },
+      { today: "2026-09-28" },
+    );
+    expect(outbox).toHaveLength(2);
+    expect(outbox[1].to).toEqual(["new@example.test"]);
+  });
+
+  it("releases the claim and carries on when the organisation can't be read again", async () => {
+    await setup({});
+    await setup({});
+    let claims = 0;
+    let fail = false;
+    const flaky = new Proxy(db, {
+      get(target, key) {
+        if (key === "insert" && ++claims === 1) fail = true;
+        if (key === "select" && fail) {
+          fail = false;
+          return () => {
+            throw new Error("connection lost");
+          };
+        }
+        const value = Reflect.get(target, key);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const r1 = await runReminders(flaky, send, { today: "2026-09-28" });
+    expect(r1.failed).toEqual([expect.objectContaining({ error: "connection lost" })]);
+    expect(r1.sent).toHaveLength(1);
+
+    const r2 = await runReminders(db, send, { today: "2026-09-28" });
+    expect(r2.sent.map((x) => x.registrationId)).toEqual([r1.failed[0].registrationId]);
+    expect(outbox).toHaveLength(2);
+  });
+
   it("is idempotent within a day and fires again at the next threshold", async () => {
     await setup({});
     await runReminders(db, send, { today: "2026-09-28" });

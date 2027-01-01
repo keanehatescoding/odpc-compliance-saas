@@ -3,7 +3,7 @@ import type { Db } from "@/db";
 import { memberships, organizations, registrations, reminderLog, users } from "@/db/schema";
 import { abandoned, deliverClaimed, ownClaim, sentOrClaimed } from "./alert-delivery";
 import { daysBetween, formatDate, todayInKenya } from "./dates";
-import { ODPC_FEES, formatKsh, type OrgSize } from "./dpa";
+import { FEE_BANDS, ODPC_FEES, feeBand, formatKsh, type FeeBand } from "./dpa";
 import type { SendEmail } from "./email";
 import { dueReminderThreshold, reminderSubject, renewalFiled } from "./registration";
 
@@ -67,24 +67,31 @@ export async function runReminders(
 
     const daysLeft = daysBetween(today, expiresOn);
     const role = reg.role; // "controller" | "processor"
+    const email = (o: typeof org, recipients: string[]) => ({
+      to: recipients,
+      subject: reminderSubject(o.name, role, daysLeft),
+      text: reminderBody({
+        orgName: o.name,
+        role,
+        certificateNumber: reg.certificateNumber,
+        expiresOn,
+        daysLeft,
+        band: feeBand(o),
+        link: `${appUrl}/registrations`,
+      }),
+    });
     const mine = ownClaim(reminderLog, eq(reminderLog.id, claimed[0].id), claimedAt);
     const delivery = await deliverClaimed(
       sendEmail,
-      {
-        to,
-        subject: reminderSubject(org.name, role, daysLeft),
-        text: reminderBody({
-          orgName: org.name,
-          role,
-          certificateNumber: reg.certificateNumber,
-          expiresOn,
-          daysLeft,
-          renewalFee: ODPC_FEES[org.size as OrgSize].renewal,
-          link: `${appUrl}/registrations`,
-        }),
-      },
+      email(org, to),
       {
         label: "renewal reminder",
+        // The type, size or reminder address may have been corrected while earlier reminders went out.
+        current: async () => {
+          const [latest] = await db.select().from(organizations).where(eq(organizations.id, org.id));
+          const recipients = latest ? await reminderRecipients(db, latest) : [];
+          return recipients.length > 0 ? email(latest, recipients) : null;
+        },
         markSent: (recipients) =>
           db.update(reminderLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: reminderLog.id }),
         release: () => db.delete(reminderLog).where(mine),
@@ -123,7 +130,7 @@ function reminderBody(p: {
   certificateNumber: string | null;
   expiresOn: string;
   daysLeft: number;
-  renewalFee: number;
+  band: FeeBand;
   link: string;
 }): string {
   const cert = p.certificateNumber ? ` (certificate ${p.certificateNumber})` : "";
@@ -140,7 +147,7 @@ function reminderBody(p: {
       ? `Renew through the ODPC registration portal before it lapses. Processing personal data without a valid registration can lead to enforcement action and fines of up to KSh 5 million or 1% of annual turnover.`
       : `Operating without a valid registration exposes ${p.orgName} to ODPC enforcement. Renew through the ODPC registration portal as soon as possible.`,
     ``,
-    `Indicative renewal fee for your size band: ${formatKsh(p.renewalFee)}.`,
+    `Indicative renewal fee (${FEE_BANDS[p.band].toLowerCase()}): ${formatKsh(ODPC_FEES[p.band].renewal)}.`,
     ``,
     `Once you've applied, record the application date so these reminders stop:`,
     p.link,

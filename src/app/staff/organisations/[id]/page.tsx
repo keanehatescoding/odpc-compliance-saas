@@ -5,7 +5,7 @@ import { BackLink, Card, PageHeader, Pill } from "@/components/ui";
 import { db } from "@/db";
 import { formatPaymentAmount, formatReceiptNumber, paymentMethod, receiptDescription } from "@/lib/billing";
 import { formatDate, formatDateTime, todayInKenya } from "@/lib/dates";
-import { ORG_SIZES, SECTORS, type OrgSize, type Sector } from "@/lib/dpa";
+import { ORG_KINDS, ORG_SIZES, SECTORS, type OrgKind, type OrgSize, type Sector } from "@/lib/dpa";
 import { BILLING_INTERVALS, cardExpiry, cardLabel, type BillingInterval } from "@/lib/plans";
 import { ROLE_LABEL } from "@/lib/roles";
 import { SERVICE_ORDER_STATUSES, SERVICES, type ServiceKey, type ServiceOrderStatus } from "@/lib/services";
@@ -65,7 +65,7 @@ export default async function StaffOrganisationPage({ params }: PageProps<"/staf
   return (
     <>
       <BackLink href="/staff/organisations">Organisations</BackLink>
-      <PageHeader title={org.name} description={`${SECTORS[org.sector as Sector]} · ${ORG_SIZES[org.size as OrgSize]}`} />
+      <PageHeader title={org.name} description={`${SECTORS[org.sector as Sector]} · ${ORG_KINDS[org.kind as OrgKind]} · ${ORG_SIZES[org.size as OrgSize]}`} />
       <div className="space-y-6">
         <Card>
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

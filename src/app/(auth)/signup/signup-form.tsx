@@ -6,7 +6,7 @@ import { signup } from "@/app/actions/auth";
 import { SubmitButton } from "@/components/submit-button";
 import { TermsConsent } from "@/components/terms-consent";
 import { Card, FormMessage, SelectField, TextField } from "@/components/ui";
-import { ORG_SIZES, SECTORS } from "@/lib/dpa";
+import { ORG_KINDS, ORG_SIZE_HINT, ORG_SIZES, SECTORS } from "@/lib/dpa";
 
 export function SignupForm() {
   const [state, action] = useActionState(signup, undefined);
@@ -32,11 +32,19 @@ export function SignupForm() {
         <TextField name="orgName" label="Organisation name" autoComplete="organization" required {...f} />
         <SelectField name="sector" label="Sector" options={SECTORS} placeholder="Choose a sector" {...f} />
         <SelectField
+          name="kind"
+          label="Type of organisation"
+          options={ORG_KINDS}
+          initial="private"
+          hint="Public bodies and charities pay the ODPC a flat fee."
+          {...f}
+        />
+        <SelectField
           name="size"
           label="Size"
           options={ORG_SIZES}
           placeholder="Choose a size"
-          hint="Sets the indicative ODPC fee band."
+          hint={ORG_SIZE_HINT}
           {...f}
         />
         <TermsConsent errors={state?.errors} dpa />

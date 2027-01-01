@@ -33,9 +33,11 @@ export const SENSITIVE_CATEGORIES = [
 ] as const;
 
 /**
- * Size bands used by the ODPC fee schedule. The staff/turnover thresholds
- * that define each band are set in the Registration Regulations; confirm them
- * there rather than here.
+ * Size bands in the ODPC's fee schedule (Second Schedule, Registration
+ * Regulations 2021): micro or small is 1 to 50 employees and up to KSh 5
+ * million a year, medium 51 to 99 and up to KSh 50 million, large more than
+ * both. The ODPC's FAQ says an organisation moves up only when it passes both
+ * limits. Size also sets Kinga's own price.
  */
 export const ORG_SIZES = {
   micro_small: "Micro or small enterprise",
@@ -46,16 +48,44 @@ export const ORG_SIZES = {
 export type OrgSize = keyof typeof ORG_SIZES;
 export const ORG_SIZE_KEYS = Object.keys(ORG_SIZES) as OrgSize[];
 
+export const ORG_SIZE_HINT =
+  "Medium is more than 50 staff and more than KSh 5 million a year. Large is more than 99 staff and more than KSh 50 million. If you pass only one limit, choose the smaller size.";
+
+/** The kinds of organisation the fee schedule tells apart. Public bodies and charities pay a flat fee, whatever their size. */
+export const ORG_KINDS = {
+  private: "Business or other private organisation",
+  charity: "Charity, NGO or religious organisation",
+  public: "Public body",
+} as const;
+
+export type OrgKind = keyof typeof ORG_KINDS;
+export const ORG_KIND_KEYS = Object.keys(ORG_KINDS) as OrgKind[];
+
+export type FeeBand = OrgSize | Exclude<OrgKind, "private">;
+
+export const FEE_BANDS: Record<FeeBand, string> = {
+  ...ORG_SIZES,
+  charity: "Charities and religious organisations",
+  public: "Public bodies",
+};
+
 /**
- * Indicative ODPC fees in KSh (First Schedule, Registration Regulations 2021).
- * Shown as guidance only. Confirm against the ODPC's current schedule before
- * quoting to a customer.
+ * Indicative ODPC fees in KSh for each registration (Second Schedule,
+ * Registration Regulations 2021). Renewal is every two years. Confirm against
+ * the ODPC's current schedule before quoting to a customer.
  */
-export const ODPC_FEES: Record<OrgSize, { registration: number; renewal: number }> = {
+export const ODPC_FEES: Record<FeeBand, { registration: number; renewal: number }> = {
   micro_small: { registration: 4_000, renewal: 2_000 },
   medium: { registration: 16_000, renewal: 9_000 },
   large: { registration: 40_000, renewal: 25_000 },
+  charity: { registration: 4_000, renewal: 2_000 },
+  public: { registration: 4_000, renewal: 2_000 },
 };
+
+/** The fee band an organisation falls in, from the kind and size it gave. */
+export function feeBand(org: { kind: string; size: string }): FeeBand {
+  return org.kind === "private" ? (org.size as OrgSize) : (org.kind as Exclude<OrgKind, "private">);
+}
 
 export const SECTORS = {
   education: "Education (schools, colleges)",

@@ -7,7 +7,7 @@ import { ParticularsPrompt } from "@/components/particulars-prompt";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Organization } from "@/db/schema";
-import { ORG_SIZES, SECTORS } from "@/lib/dpa";
+import { ORG_KINDS, ORG_SIZE_HINT, ORG_SIZES, SECTORS } from "@/lib/dpa";
 import { DPO_CHECKLIST, dpoIssues, dpoTodo } from "@/lib/dpo";
 
 /** The organisation's settings, with its data protection officer and what that record still needs; read-only for members. */
@@ -24,8 +24,16 @@ export function SettingsForm({ org, canEdit, ownerEmails }: { org: Organization;
           <TextField name="name" label="Organisation name" initial={org.name} {...f} />
           <div className="grid gap-5 sm:grid-cols-2">
             <SelectField name="sector" label="Sector" options={SECTORS} initial={org.sector} {...f} />
-            <SelectField name="size" label="Size" options={ORG_SIZES} initial={org.size} {...f} />
+            <SelectField
+              name="kind"
+              label="Type of organisation"
+              options={ORG_KINDS}
+              initial={org.kind}
+              hint="Public bodies and charities pay the ODPC a flat fee."
+              {...f}
+            />
           </div>
+          <SelectField name="size" label="Size" options={ORG_SIZES} initial={org.size} hint={ORG_SIZE_HINT} {...f} />
           <TextField name="kraPin" label="KRA PIN" placeholder="P051234567X" initial={org.kraPin ?? ""} {...f} />
           <TextField
             name="reminderEmail"

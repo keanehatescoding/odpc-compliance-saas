@@ -9,7 +9,7 @@ import { memberships, organizations, users } from "@/db/schema";
 import { recordActivity } from "@/lib/activity";
 import { PASSWORD_CHANGED, RESET_LINK_INVALID, RESET_LINK_SENT, VERIFY_LINK_SENT } from "@/lib/auth-messages";
 import { isUniqueViolation } from "@/lib/db-errors";
-import { ORG_SIZE_KEYS, SECTOR_KEYS, type OrgSize, type Sector } from "@/lib/dpa";
+import { ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS, type OrgKind, type OrgSize, type Sector } from "@/lib/dpa";
 import { createEmailSender } from "@/lib/email";
 import { changeEmail, issueVerificationToken, verificationEmail } from "@/lib/email-verification";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
@@ -31,6 +31,7 @@ const signupSchema = z.object({
   password: newPassword,
   orgName: z.string().trim().min(2, { error: "Enter your organisation's name." }).max(200),
   sector: z.enum(SECTOR_KEYS as [Sector, ...Sector[]], { error: "Choose a sector." }),
+  kind: z.enum(ORG_KIND_KEYS as [OrgKind, ...OrgKind[]], { error: "Choose a type." }).default("private"),
   size: z.enum(ORG_SIZE_KEYS as [OrgSize, ...OrgSize[]], { error: "Choose a size." }),
   terms: termsAgreed,
 });
@@ -99,7 +100,7 @@ export async function signup(_prev: FormState, formData: FormData): Promise<Form
         .returning({ id: users.id });
       const [org] = await tx
         .insert(organizations)
-        .values({ name: d.orgName, sector: d.sector, size: d.size })
+        .values({ name: d.orgName, sector: d.sector, kind: d.kind, size: d.size })
         .returning({ id: organizations.id });
       await tx.insert(memberships).values({ userId: user.id, orgId: org.id, role: "owner" });
       await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "organization", subjectId: org.id, summary: "created the organisation" });

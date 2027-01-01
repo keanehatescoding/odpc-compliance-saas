@@ -14,7 +14,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 | 2 | Track the 60 days after sending a DPIA to the ODPC | Done: the DPIA shows when they end, and keeps the reply | Small |
 | 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | Done: Kinga asks about the listed data first, and the draft follows reg. 38 | Medium |
 | 4 | Finish the request steps | Done: third parties, restricting data, automated decisions, representatives and anonymity | Medium |
-| 5 | "Do I need to register?" check, and the missing fee band | The first question a small business asks, and charities may be shown the wrong fee | Medium |
+| 5 | "Do I need to register?" check, and the missing fee band | Done: a public page answers it, and charities and public bodies see their flat fee | Medium |
 | 6 | Complete the processor contract terms, and record sub-processors | The checklist leaves out required terms | Medium |
 | 7 | Record data sharing agreements | Nothing exists for sharing between controllers | Medium |
 | 8 | Email reminders for reviews | Not a legal duty, but a review date only helps if someone sees it | Medium |
@@ -70,7 +70,7 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 
 **Law:** Registration Regulations, Second Schedule. Public bodies, and charities and religious institutions, have their own band: KSh 4,000 to register and 2,000 to renew, whatever their size.
 
-**Today:** three sizes only, so a large charity is shown KSh 40,000 and 25,000. Size also sets Kinga's own price, so store the kind of organisation separately.
+**Done since this was written:** Settings and sign-up ask for the type of organisation, separately from size, and every fee Kinga shows follows it.
 
 ### 6. Processor contracts
 
@@ -98,7 +98,9 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 
 **Law:** Registration Regulations, reg. 13 and Third Schedule. An organisation with turnover below KSh 5 million **and** fewer than 10 employees is exempt, unless it processes data for a listed purpose. Those include education, health, financial services, hospitality, property management, transport, telecoms, gambling, direct marketing businesses and security CCTV. Exempt organisations must still follow Parts IV and VI of the Act.
 
-**To do:** a short check with a clear answer. It could be public, since it would also bring in customers. Later, fill in the registration form from the RoPA.
+**Done since this was written:** a public page, `/do-i-need-to-register`, gives one of three answers: the Regulations require it, the ODPC expects it, or probably exempt. The middle one is there because the ODPC's FAQ names more organisations than the Third Schedule does.
+
+**Still to do:** save the answer, so an exempt organisation isn't prompted to register, and fill in the registration form from the RoPA.
 
 The numbering inside reg. 13(4) and (5) is muddled in the Gazette copy, so have the reading checked.
 
@@ -149,12 +151,6 @@ Kinga has a feature for each of these. The gaps above still apply.
 | Transfers outside Kenya | Act ss.48–49 |
 | Data kept in Kenya | Act s.50; reg. 26 |
 | ODPC complaints and notices | Act ss.56–58, 62–64; Complaints Regulations, reg. 11 |
-
-## Small corrections to make
-
-- `src/lib/dpa.ts` says the fees come from the First Schedule. They are in the Second, and the amounts match.
-- The README and `src/lib/dpa.ts` say the size bands' thresholds aren't given here. The Second Schedule sets them by staff numbers and turnover, so the Settings page could show them.
-- The README calls the 24-month certificate "assumed". Registration Regulations reg. 9 confirms it.
 
 ## Not confirmed
 
