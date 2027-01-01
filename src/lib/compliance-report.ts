@@ -81,6 +81,7 @@ import {
   type TransferLike,
 } from "./transfer";
 import { notifiedLate as particularsNotifiedLate, notifyBy, roleLabel, type ParticularChangeLike, type RegisteredRole } from "./particulars";
+import { savedCheck, type CheckedOrg } from "./saved-registration-check";
 import { daysUntilExpiry, registrationStatus, STATUS_LABEL, type RegistrationLike } from "./registration";
 import { dpiaRecommended, type ActivityInput } from "./ropa";
 import {
@@ -128,7 +129,7 @@ import { refreshedIds, TRAINING_STATUS_LABEL, trainingStatus, type TrainingLike 
 /** Breaches, requests, disposals and training are reported over this many months up to the day of the report. */
 export const REPORT_PERIOD_MONTHS = 12;
 
-export interface ReportOrg extends DpoLike {
+export interface ReportOrg extends DpoLike, CheckedOrg {
   privacyContact: string | null;
   privacyEmail: string | null;
   privacyPhone: string | null;
@@ -281,6 +282,7 @@ const days = (n: number) => plural(Math.abs(n), "day");
 
 function registrationSection(input: ReportInput, today: string): ReportSection {
   const open: string[] = [];
+  const check = savedCheck(input.org, today);
   const rows = input.registrations.map((r) => {
     const role = REGISTRATION_ROLES[r.role as RegistrationRole];
     const status = registrationStatus(r, today);
@@ -289,15 +291,18 @@ function registrationSection(input: ReportInput, today: string): ReportSection {
       open.push(`The ${role.toLowerCase()} certificate expired on ${formatDate(r.expiresOn)}, ${days(left!)} ago, and no renewal application is recorded.`);
     } else if (status === "expiring_soon" || status === "renewal_due") {
       open.push(`The ${role.toLowerCase()} certificate expires on ${formatDate(r.expiresOn)}, in ${days(left!)}, and no renewal application is recorded.`);
-    } else if (status === "not_started") {
+    } else if (status === "not_started" && !check?.exempt) {
       open.push(`No application for registration as a ${role.toLowerCase()} is recorded.`);
     }
     return [role, r.certificateNumber || "—", formatDate(r.issuedOn), formatDate(r.expiresOn), STATUS_LABEL[status]];
   });
 
   if (input.registrations.length === 0) {
-    open.push("No ODPC registration is recorded.");
-  } else {
+    const found = check?.result.outcome === "required" ? "says one is required" : "says the ODPC expects one";
+    if (!check) open.push("No ODPC registration is recorded.");
+    else if (check.result.outcome !== "exempt") open.push(`No ODPC registration is recorded, and the registration check saved on ${formatDate(check.checkedOn)} ${found}.`);
+    else if (check.outOfDate) open.push(`No ODPC registration is recorded, and the registration check that found it exempt, saved on ${formatDate(check.checkedOn)}, is over a year old.`);
+  } else if (!check?.exempt) {
     // The RoPA says which roles the organisation plays, so a role with no registration at all shows up here.
     for (const role of ["controller", "processor"] as const) {
       if (input.registrations.some((r) => r.role === role)) continue;
@@ -310,8 +315,12 @@ function registrationSection(input: ReportInput, today: string): ReportSection {
     }
   }
 
-  // Regulation 15 of the Registration Regulations: 14 days to tell the Data Commissioner of a change.
   const facts: ReportSection["facts"] = [];
+  if (check) {
+    const answer = { required: "Required", odpc_expects: "The ODPC expects it", exempt: "Probably exempt" }[check.result.outcome];
+    facts.push({ label: "Whether it has to register", value: `${answer}, by the check saved on ${formatDate(check.checkedOn)}${check.outOfDate ? ". It's over a year old, so a new check is needed" : ""}` });
+  }
+  // Regulation 15 of the Registration Regulations: 14 days to tell the Data Commissioner of a change.
   const changes = input.particularChanges;
   if (changes.length > 0) {
     const late = changes.filter(particularsNotifiedLate).length;
@@ -346,7 +355,7 @@ function registrationSection(input: ReportInput, today: string): ReportSection {
   return {
     key: "registration",
     heading: "ODPC registration",
-    basis: "Data Protection Act, 2019, ss.18–19; Registration Regulations, 2021, reg. 15",
+    basis: "Data Protection Act, 2019, ss.18–19; Registration Regulations, 2021, regs. 13 and 15",
     href: "/registrations",
     facts,
     table: rows.length > 0 ? { columns: ["Registered as", "Certificate no.", "Issued", "Expires", "Status"], rows } : undefined,

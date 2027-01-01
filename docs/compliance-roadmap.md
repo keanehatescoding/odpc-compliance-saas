@@ -100,7 +100,9 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 
 **Done since this was written:** a public page, `/do-i-need-to-register`, gives one of three answers: the Regulations require it, the ODPC expects it, or probably exempt. The middle one is there because the ODPC's FAQ names more organisations than the Third Schedule does.
 
-**Still to do:** save the answer, so an exempt organisation isn't prompted to register, and fill in the registration form from the RoPA.
+Signed in, an organisation can save its answer, and an exempt one is no longer prompted to register. It's asked to check again after a year.
+
+**Still to do:** fill in the registration form from the RoPA.
 
 The numbering inside reg. 13(4) and (5) is muddled in the Gazette copy, so have the reading checked.
 

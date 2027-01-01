@@ -213,7 +213,7 @@ const noDpo = {
   dpoNotifiedOn: null,
   dpoDetailsChangedOn: null,
 };
-const org: ReportInput["org"] = { privacyContact: "The Bursar", privacyEmail: "privacy@sunrise.test", privacyPhone: null, address: "PO Box 1, Nakuru", ...noDpo };
+const org: ReportInput["org"] = { privacyContact: "The Bursar", privacyEmail: "privacy@sunrise.test", privacyPhone: null, address: "PO Box 1, Nakuru", kind: "private", registrationCheck: null, registrationCheckedOn: null, ...noDpo };
 
 /** An organisation with everything in order. */
 function input(over: Partial<ReportInput> = {}): ReportInput {
@@ -267,6 +267,37 @@ describe("buildComplianceReport", () => {
 
 describe("registration", () => {
   const reg = { role: "controller", certificateNumber: "DC-001", appliedOn: "2023-12-01", issuedOn: "2024-01-10" };
+
+  const exempt = { ...org, registrationCheck: { staff: "under_10", turnover: "under_5m", role: "controller", purposes: [] }, registrationCheckedOn: "2026-02-01" };
+
+  it("has nothing open for an organisation found exempt", () => {
+    const s = section({ registrations: [], org: exempt }, "registration");
+    expect(s.open).toEqual([]);
+    expect(fact(s, "Whether it has to register")).toMatch(/^Probably exempt, by the check saved on /);
+  });
+
+  it("doesn't ask an exempt organisation to apply, but still reports an expired certificate", () => {
+    const blank = { role: "processor", certificateNumber: null, appliedOn: null, issuedOn: null, expiresOn: null };
+    const s = section({ registrations: [blank, { ...reg, expiresOn: "2026-01-10" }], org: exempt }, "registration");
+    expect(s.open).toEqual([expect.stringMatching(/controller certificate expired/)]);
+  });
+
+  it("stops relying on an exemption found over a year ago, or once the type changes", () => {
+    expect(section({ registrations: [], org: { ...exempt, registrationCheckedOn: "2025-10-09" } }, "registration").open).toEqual([expect.stringContaining("over a year old")]);
+    expect(section({ registrations: [], org: { ...exempt, kind: "charity" } }, "registration").open).toEqual([expect.stringContaining("says the ODPC expects one")]);
+  });
+
+  it("says a check is out of date even when a certificate is active", () => {
+    const stale = section({ org: { ...exempt, registrationCheckedOn: "2025-10-09" } }, "registration");
+    expect(stale.open).toEqual([]);
+    expect(fact(stale, "Whether it has to register")).toMatch(/^Probably exempt, .* so a new check is needed$/);
+    expect(fact(section({ org: exempt }, "registration"), "Whether it has to register")).not.toContain("new check");
+  });
+
+  it("says when the check found registration is required", () => {
+    const s = section({ registrations: [], org: { ...exempt, registrationCheck: { ...exempt.registrationCheck, staff: "10_50" } } }, "registration");
+    expect(s.open).toEqual([expect.stringContaining("says one is required")]);
+  });
 
   it("says when nothing is recorded", () => {
     const s = section({ registrations: [] }, "registration");

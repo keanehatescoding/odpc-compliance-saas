@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Countdown } from "@/components/countdown";
-import { BreachStatusBadge, buttonClass, Card, cx, PageHeader, StatusBadge } from "@/components/ui";
+import { CHECK_ANSWER } from "@/components/registration-check";
+import { BreachStatusBadge, buttonClass, Card, cx, PageHeader, Pill, StatusBadge } from "@/components/ui";
 import { activitiesWithAutomatedDecisionIssues, automatedDecisionTodo } from "@/lib/automated-decision";
 import { activitiesWithDirectMarketingIssues, directMarketingTodo } from "@/lib/direct-marketing";
 import { activitiesWithChildrenDataIssues, childrenDataTodo } from "@/lib/children-data";
@@ -20,6 +21,7 @@ import { activitiesWithoutAssessment, liaStatus, stillReliedOn } from "@/lib/lia
 import { daysToNotify, roleLabel } from "@/lib/particulars";
 import { policyStatus } from "@/lib/policy";
 import { processorStatus } from "@/lib/processor";
+import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
 import { activitiesWithoutTransfer, transferGaps, transferStatus } from "@/lib/transfer";
 import {
   listActivities,
@@ -78,7 +80,11 @@ export default async function DashboardPage() {
   const regRows = regs
     .map((r) => ({ ...r, status: registrationStatus(r, today), daysLeft: daysUntilExpiry(r, today) }))
     .sort((a, b) => STATUS_SEVERITY[b.status] - STATUS_SEVERITY[a.status]);
-  const headline = worstStatus(regRows.map((r) => r.status));
+  const regStatuses = regRows.map((r) => r.status);
+  const headline = worstStatus(regStatuses);
+  const check = savedCheck(org, today);
+  const unfiled = nothingFiled(regStatuses);
+  const exempt = unfiled && Boolean(check?.exempt);
   const assessed = new Set(dpias.map((d) => d.dpia.activityId));
   const needsDpia = activities.filter((a) => dpiaRecommended(a) && !assessed.has(a.id));
   const sensitive = activities.filter((a) => a.sensitiveCategories.length > 0);
@@ -129,13 +135,14 @@ export default async function DashboardPage() {
   for (const c of unnotified) {
     todos.push({ text: `Tell the ODPC about the change to ${roleLabel(c.role)} (${formatDaysLeft(c.daysLeft)})`, href: `/registrations/changes/${c.id}` });
   }
-  if (regRows.length === 0) todos.push({ text: "Add your ODPC registration certificate", href: "/registrations/new" });
+  const toRegister = registrationTodo(check, regStatuses);
+  if (toRegister) todos.push(toRegister);
   for (const r of regRows) {
     const role = REGISTRATION_ROLES[r.role as RegistrationRole].toLowerCase();
     if (r.status === "expired") todos.push({ text: `Renew your ${role} registration. It has expired.`, href: `/registrations/${r.id}` });
     else if (r.status === "expiring_soon" || r.status === "renewal_due")
       todos.push({ text: `Renew your ${role} registration (${r.daysLeft} days left)`, href: `/registrations/${r.id}` });
-    else if (r.status === "not_started") todos.push({ text: `Apply for your ${role} registration`, href: `/registrations/${r.id}` });
+    else if (r.status === "not_started" && applyForDrafts(check)) todos.push({ text: `Apply for your ${role} registration`, href: `/registrations/${r.id}` });
   }
   if (activities.length === 0) todos.push({ text: "Start your Record of Processing Activities", href: "/ropa/templates" });
   if (needsDpia.length > 0)
@@ -276,17 +283,26 @@ export default async function DashboardPage() {
         <Card className="md:col-span-2">
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">ODPC registration</h2>
-            <StatusBadge status={headline} />
+            {exempt ? <Pill>Probably exempt</Pill> : <StatusBadge status={headline} />}
           </div>
-          {regRows.length === 0 ? (
+          {unfiled && check ? (
+            <p className="mt-4 text-sm text-stone-600">
+              {CHECK_ANSWER[check.result.outcome].title}, going by the answers saved on {formatDate(check.checkedOn)}.
+              {check.outOfDate && " That was over a year ago, so check again."}{" "}
+              <Link href="/registrations" className={buttonClass.link}>
+                See why
+              </Link>
+            </p>
+          ) : regRows.length === 0 && (
             <p className="mt-4 text-sm text-stone-600">
               No registration recorded yet. Most organisations that process personal data must register with the ODPC as
               a data controller, a data processor, or both.{" "}
-              <Link href="/do-i-need-to-register" className={buttonClass.link}>
+              <Link href="/registrations/check" className={buttonClass.link}>
                 Check whether you need to
               </Link>
             </p>
-          ) : (
+          )}
+          {regRows.length > 0 && (
             <ul className="mt-4 divide-y divide-stone-100">
               {regRows.map((r) => (
                 <li key={r.id} className="flex items-center justify-between py-3">
@@ -313,9 +329,11 @@ export default async function DashboardPage() {
               ))}
             </ul>
           )}
-          <p className="mt-4 text-xs text-stone-500">
-            Indicative renewal fee ({FEE_BANDS[feeBand(org)].toLowerCase()}): {formatKsh(ODPC_FEES[feeBand(org)].renewal)}
-          </p>
+          {!exempt && (
+            <p className="mt-4 text-xs text-stone-500">
+              Indicative renewal fee ({FEE_BANDS[feeBand(org)].toLowerCase()}): {formatKsh(ODPC_FEES[feeBand(org)].renewal)}
+            </p>
+          )}
         </Card>
 
         <Card>
