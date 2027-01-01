@@ -1295,6 +1295,16 @@ describe("processors", () => {
       "Payroll Bureau passes data outside Kenya to Backup Co, but the RoPA records no transfer for: Fee payments.",
     ]);
   });
+
+  it("reports a sub-processor abroad that no transfer record names", () => {
+    const sub = { processorId: "p1", name: "Cloud Host", location: "Ireland", outsideKenya: true, authorisedOn: "2026-02-01", sameTerms: true };
+    const activities = [activity({ crossBorder: true, transferSafeguards: "Standard clauses" })];
+    const transfer = { id: "t1", recipient: "Someone Else", activityId: "a1", countries: "Ireland", basis: "safeguards", basisDetail: "Clauses", reviewOn: null, subjectConsent: "", evidence: "File" };
+    expect(section({ subProcessors: [sub], activities, transfers: [transfer] }, "processor").open).toEqual([
+      "No transfer record names those outside Kenya that Payroll Bureau passes data to: Cloud Host.",
+    ]);
+    expect(section({ subProcessors: [sub], activities, transfers: [{ ...transfer, recipient: "Cloud Host" }] }, "processor").open).toEqual([]);
+  });
 });
 
 describe("disposal", () => {

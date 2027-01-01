@@ -130,3 +130,28 @@ export function activitiesWithoutTransfer<A extends { id: string; crossBorder: b
   const covered = new Set(transfers.map((t) => t.activityId));
   return activities.filter((a) => a.crossBorder && !covered.has(a.id));
 }
+
+const words = (name: string) => ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+
+/** Whether two records name the same recipient, allowing for a longer form of the name ("Acme" and "Acme Ltd"). */
+function sameRecipient(a: string, b: string): boolean {
+  const [x, y] = [words(a), words(b)];
+  return x.trim() !== "" && y.trim() !== "" && (x.includes(y) || y.includes(x));
+}
+
+/**
+ * The recipients abroad that no transfer record names, among the records for
+ * `activities`. A record for one recipient doesn't show what sending data to
+ * another relies on. Empty when none of the activities is marked as sending
+ * data abroad, since that is the first thing to put right.
+ */
+export function recipientsWithoutTransfer<R extends { name: string; outsideKenya: boolean }>(
+  recipients: R[],
+  activities: { id: string; crossBorder: boolean }[],
+  transfers: { activityId: string | null; recipient: string }[],
+): R[] {
+  const sending = new Set(activities.filter((a) => a.crossBorder).map((a) => a.id));
+  if (sending.size === 0) return [];
+  const named = transfers.filter((t) => t.activityId && sending.has(t.activityId));
+  return recipients.filter((r) => r.outsideKenya && !named.some((t) => sameRecipient(t.recipient, r.name)));
+}

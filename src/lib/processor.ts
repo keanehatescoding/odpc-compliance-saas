@@ -1,4 +1,5 @@
 import { daysBetween } from "./dates";
+import { recipientsWithoutTransfer } from "./transfer";
 
 // The outside organisations that handle personal data for this one. Under
 // s.42(2) of the Data Protection Act, 2019 a controller using a processor
@@ -92,9 +93,15 @@ export interface SubProcessorLike {
 
 /**
  * What a sub-processor's record still needs, under reg. 25. `activities` are
- * the RoPA activities linked to the processor that uses it.
+ * the RoPA activities linked to the processor that uses it, and `transfers`
+ * the organisation's transfer records.
  */
-export function subProcessorGaps(s: SubProcessorLike, processorName: string, activities: { name: string; crossBorder: boolean }[]): string[] {
+export function subProcessorGaps(
+  s: SubProcessorLike,
+  processorName: string,
+  activities: { id: string; name: string; crossBorder: boolean }[],
+  transfers: { activityId: string | null; recipient: string }[],
+): string[] {
   const gaps: string[] = [];
   if (!s.authorisedOn) gaps.push(`Decide whether ${processorName} may use them. They need your authorisation before passing on any data.`);
   if (!s.sameTerms) gaps.push(`Ask ${processorName} to confirm that their contract with ${s.name} has the same terms as yours.`);
@@ -104,6 +111,26 @@ export function subProcessorGaps(s: SubProcessorLike, processorName: string, act
     if (untransferred.length > 0) {
       gaps.push(`They hold data outside Kenya, but your RoPA doesn't record a transfer for: ${untransferred.map((a) => a.name).join(", ")}.`);
     }
+    if (recipientsWithoutTransfer([s], activities, transfers).length > 0) {
+      gaps.push(`No transfer record names ${s.name}. Add one saying what sending the data to them relies on.`);
+    }
   }
   return gaps;
+}
+
+type SubProcessorScope = Pick<SubProcessorLike, "name" | "location" | "outsideKenya" | "authorisedOn" | "sameTerms"> & { service: string };
+
+/**
+ * What an edit would carry over to a different supplier or different work: the
+ * authorisation, the confirmed contract terms, or both. They were given for
+ * who the record named and what it said they do, so changing that needs
+ * someone to say they still apply. Empty when nothing is carried over.
+ */
+export function carriedOver(before: SubProcessorScope, after: SubProcessorScope): string[] {
+  const changed = (["name", "service", "location", "outsideKenya"] as const).some((k) => before[k] !== after[k]);
+  if (!changed) return [];
+  const kept: string[] = [];
+  if (before.authorisedOn && after.authorisedOn === before.authorisedOn) kept.push("authorisation");
+  if (before.sameTerms && after.sameTerms) kept.push("contract terms");
+  return kept;
 }

@@ -73,6 +73,7 @@ import { controlled, noticeAudiences } from "./privacy-notice";
 import { PROCESSOR_STATUS_LABEL, processorStatus, type SubProcessorLike } from "./processor";
 import {
   activitiesWithoutTransfer,
+  recipientsWithoutTransfer,
   needsSubjectConsent,
   TRANSFER_BASES,
   TRANSFER_STATUS_LABEL,
@@ -1005,11 +1006,12 @@ function processorSection(input: ReportInput, today: string): ReportSection {
   if (unchecked.length > 0) open.push(`How their security was checked isn't recorded for: ${names(unchecked)}.`);
 
   const activity = new Map(input.activities.map((a) => [a.id, a]));
-  const untransferredFor = (processorId: string) =>
+  const linkedTo = (processorId: string) =>
     input.processorLinks
       .filter((l) => l.processorId === processorId)
       .map((l) => activity.get(l.activityId))
-      .filter((a) => a !== undefined && !a.crossBorder) as ReportActivity[];
+      .filter((a) => a !== undefined);
+  const untransferredFor = (processorId: string) => linkedTo(processorId).filter((a) => !a.crossBorder);
   for (const p of processors.filter((x) => x.outsideKenya)) {
     const untransferred = untransferredFor(p.id);
     if (untransferred.length > 0) open.push(`${p.name} holds data outside Kenya, but the RoPA records no transfer for: ${names(untransferred)}.`);
@@ -1028,6 +1030,8 @@ function processorSection(input: ReportInput, today: string): ReportSection {
     if (!p.outsideKenya && abroad.length > 0 && untransferred.length > 0) {
       open.push(`${p.name} passes data outside Kenya to ${names(abroad)}, but the RoPA records no transfer for: ${names(untransferred)}.`);
     }
+    const unnamed = recipientsWithoutTransfer(subs, linkedTo(p.id), input.transfers);
+    if (unnamed.length > 0) open.push(`No transfer record names those outside Kenya that ${p.name} passes data to: ${names(unnamed)}.`);
   }
 
   const rows = processors.map((p) => [

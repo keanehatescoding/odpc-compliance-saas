@@ -16,6 +16,9 @@ export function SubProcessorForm({
   today: string;
 }) {
   const [state, action] = useActionState(saveSubProcessor.bind(null, processor.id), undefined);
+  // Asked only once the server has seen details change under an authorisation that stays.
+  const stillCovered = state?.errors?.stillCovered?.[0];
+  const askStillCovered = Boolean(stillCovered) || state?.values?.stillCovered === "on";
   const f = { errors: state?.errors, values: state?.values };
 
   return (
@@ -48,6 +51,17 @@ export function SubProcessorForm({
 
       <Card className="space-y-5">
         <h2 className="font-semibold">Authorisation and contract</h2>
+        {askStillCovered && (
+          <div className="space-y-3 rounded-md border border-amber-300 bg-amber-50 p-3">
+            {stillCovered && <p className="text-sm text-stone-800">{stillCovered}</p>}
+            <CheckboxField
+              name="stillCovered"
+              label="What's recorded below also covers the new details"
+              hint="For a correction, or a change it already allowed. Otherwise, change or clear what no longer applies. For a different supplier, add a new sub-processor instead."
+              values={f.values}
+            />
+          </div>
+        )}
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
             name="authorisedOn"

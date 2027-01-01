@@ -22,7 +22,7 @@ import { daysToNotify, roleLabel } from "@/lib/particulars";
 import { policyStatus } from "@/lib/policy";
 import { processorStatus } from "@/lib/processor";
 import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
-import { activitiesWithoutTransfer, transferGaps, transferStatus } from "@/lib/transfer";
+import { activitiesWithoutTransfer, recipientsWithoutTransfer, transferGaps, transferStatus } from "@/lib/transfer";
 import {
   listActivities,
   listBreaches,
@@ -222,6 +222,10 @@ export default async function DashboardPage() {
         text: `Decide whether ${p.name} may use ${unauthorised.length === 1 ? unauthorised[0].name : `${unauthorised.length} sub-processors`}`,
         href: `/processors/${p.id}`,
       });
+    }
+    const linked = activities.filter((a) => processorLinks.some((l) => l.processorId === p.id && l.activityId === a.id));
+    for (const s of recipientsWithoutTransfer(subProcessors.filter((x) => x.processorId === p.id), linked, transfers)) {
+      todos.push({ text: `Record the transfer outside Kenya to ${s.name}, which ${p.name} uses`, href: `/processors/${p.id}` });
     }
   }
   for (const a of activitiesWithoutTransfer(activities, transfers)) {

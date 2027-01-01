@@ -8,6 +8,7 @@ import { processingActivities, processorActivities, processors, subProcessors, t
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
+import { carriedOver } from "@/lib/processor";
 import { parseProcessorForm, parseSubProcessorForm } from "@/lib/processor-form";
 import { requireActiveOrg } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -85,13 +86,22 @@ export async function deleteProcessor(id: string): Promise<void> {
   const { user, org } = await requireActiveOrg();
   if (typeof id === "string" && isUuid(id)) {
     await db.transaction(async (tx) => {
-      const [gone] = await tx
-        .delete(processors)
-        .where(and(eq(processors.id, id), eq(processors.orgId, org.id)))
-        .returning();
-      if (gone) {
-        await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "processor", subjectId: id, summary: `deleted ${describe.processor(gone)}` });
-      }
+      const mine = and(eq(processors.id, id), eq(processors.orgId, org.id));
+      const [gone] = await tx.select().from(processors).where(mine).for("update");
+      if (!gone) return;
+      // Its sub-processors go with it, so the history names each one.
+      const subs = await tx.delete(subProcessors).where(eq(subProcessors.processorId, id)).returning();
+      await tx.delete(processors).where(mine);
+      await recordActivity(
+        tx,
+        [...subs.map((s) => describe.subProcessor(s, gone)), describe.processor(gone)].map((noun) => ({
+          orgId: org.id,
+          actorId: user.id,
+          area: "processor" as const,
+          subjectId: id,
+          summary: `deleted ${noun}`,
+        })),
+      );
     });
   }
   revalidatePath("/", "layout");
@@ -112,14 +122,14 @@ export async function saveSubProcessor(processorId: string, _prev: FormState, fo
   if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
   const data = parsed.data;
 
-  const problem = await db.transaction(async (tx) => {
+  const problem = await db.transaction(async (tx): Promise<FormState | null> => {
     // Locked so the processor can't be deleted while this is saved.
     const [processor] = await tx
       .select()
       .from(processors)
       .where(and(eq(processors.id, processorId), eq(processors.orgId, org.id)))
       .for("update");
-    if (!processor) return "Processor not found.";
+    if (!processor) return { message: "Processor not found." };
     const log = (summary: string) =>
       recordActivity(tx, { orgId: org.id, actorId: user.id, area: "processor", subjectId: processor.id, summary });
     const noun = describe.subProcessor(data, processor);
@@ -131,10 +141,20 @@ export async function saveSubProcessor(processorId: string, _prev: FormState, fo
     }
     const mine = and(eq(subProcessors.id, id), eq(subProcessors.processorId, processor.id));
     const [before] = await tx.select().from(subProcessors).where(mine);
-    if (!before) return "Sub-processor not found.";
+    if (!before) return { message: "Sub-processor not found." };
     // A form opened before someone else saved would put back what they changed.
     if (formData.get("updatedAt") !== before.updatedAt.toISOString()) {
-      return "Someone else changed this since you opened it. Reload the page to see their changes, then make yours again.";
+      return { message: "Someone else changed this since you opened it. Reload the page to see their changes, then make yours again." };
+    }
+    const carried = carriedOver(before, data);
+    if (carried.length > 0 && formData.get("stillCovered") !== "on") {
+      return {
+        errors: {
+          stillCovered: [
+            `You changed who this is or what they do. The ${carried.join(" and ")} on record ${carried.length === 1 && carried[0] === "authorisation" ? "was" : "were"} for the earlier details.`,
+          ],
+        },
+      };
     }
     await tx.update(subProcessors).set(data).where(mine);
 
@@ -146,9 +166,13 @@ export async function saveSubProcessor(processorId: string, _prev: FormState, fo
     }
     const summary = editSummary(noun, fields);
     if (summary) await log(summary);
+    if (carried.length > 0) {
+      const renamed = before.name === data.name ? "" : `, recorded before as “${before.name}”`;
+      await log(`confirmed that the ${carried.join(" and ")} on record still cover${carried.length === 1 && carried[0] === "authorisation" ? "s" : ""} ${noun}${renamed}`);
+    }
     return null;
   });
-  if (problem) return { message: problem, values: formValues(formData) };
+  if (problem) return { ...problem, values: formValues(formData) };
 
   revalidatePath("/", "layout");
   redirect(`/processors/${processorId}`);

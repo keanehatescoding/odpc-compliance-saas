@@ -7,7 +7,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { BackLink, buttonClass, Card, cx, PageHeader, Pill, ProcessorStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { CONTRACT_TERMS, daysToReview, processorGaps, processorStatus, subProcessorGaps } from "@/lib/processor";
-import { getProcessor, listActivities, listProcessorLinks, listSubProcessors } from "@/lib/queries";
+import { getProcessor, listActivities, listProcessorLinks, listSubProcessors, listTransfers } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 import { ProcessorForm } from "../processor-form";
@@ -20,13 +20,18 @@ export default async function ProcessorPage({ params }: PageProps<"/processors/[
   const processor = isUuid(id) ? await getProcessor(org.id, id) : null;
   if (!processor) notFound();
 
-  const [activities, links, allSubs] = await Promise.all([listActivities(org.id), listProcessorLinks(org.id), listSubProcessors(org.id)]);
+  const [activities, links, allSubs, transfers] = await Promise.all([
+    listActivities(org.id),
+    listProcessorLinks(org.id),
+    listSubProcessors(org.id),
+    listTransfers(org.id),
+  ]);
   const linkedIds = links.filter((l) => l.processorId === processor.id).map((l) => l.activityId);
   const linked = activities.filter((a) => linkedIds.includes(a.id));
 
   const subs = allSubs
     .filter((s) => s.processorId === processor.id)
-    .map((s) => ({ ...s, gaps: subProcessorGaps(s, processor.name, linked) }));
+    .map((s) => ({ ...s, gaps: subProcessorGaps(s, processor.name, linked, transfers) }));
   // Where the organisation is itself the processor, its own suppliers need the controller's authorisation.
   const onBehalf = linked.filter((a) => a.role === "processor");
 
@@ -38,7 +43,19 @@ export default async function ProcessorPage({ params }: PageProps<"/processors/[
   return (
     <>
       <BackLink href="/processors">Processors</BackLink>
-      <PageHeader title={processor.name} actions={<DeleteButton action={deleteProcessor.bind(null, processor.id)} />} />
+      <PageHeader
+        title={processor.name}
+        actions={
+          <DeleteButton
+            action={deleteProcessor.bind(null, processor.id)}
+            also={
+              subs.length > 0
+                ? `This also deletes the record of ${subs.length === 1 ? `its sub-processor ${subs[0].name}` : `its ${subs.length} sub-processors`}, with when you authorised them.`
+                : undefined
+            }
+          />
+        }
+      />
 
       <Card
         className={cx(

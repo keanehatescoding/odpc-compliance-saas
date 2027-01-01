@@ -12,7 +12,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => { throw new Error(`redirect:${url}`); } }));
 
-const { deleteSubProcessor, saveSubProcessor } = await import("@/app/actions/processors");
+const { deleteProcessor, deleteSubProcessor, saveSubProcessor } = await import("@/app/actions/processors");
 const { getSubProcessor, listSubProcessors } = await import("@/lib/queries");
 const { activityLog, organizations, processors, subProcessors, users } = schema;
 
@@ -79,6 +79,29 @@ describe("saveSubProcessor", () => {
     expect((await only()).name).toBe("Cloud Host");
   });
 
+  it("asks before an authorisation passes to different details, and logs the answer", async () => {
+    await saved({ authorisedOn: "2026-03-04", sameTerms: "on" });
+    const sub = await only();
+    const change = { id: sub.id, updatedAt: sub.updatedAt.toISOString(), name: "Other Host", authorisedOn: "2026-03-04", sameTerms: "on" };
+    const asked = await save(change);
+    expect(asked?.errors?.stillCovered?.[0]).toContain("authorisation and contract terms on record were for the earlier details");
+    expect(asked?.values?.name).toBe("Other Host");
+    expect((await only()).name).toBe("Cloud Host");
+
+    await saved({ ...change, stillCovered: "on" });
+    expect(await only()).toMatchObject({ name: "Other Host", authorisedOn: "2026-03-04" });
+    expect(await summaries()).toContain(
+      "confirmed that the authorisation and contract terms on record still cover “Other Host”, a sub-processor of “Elimu”, recorded before as “Cloud Host”",
+    );
+  });
+
+  it("doesn't ask once the authorisation and terms are cleared", async () => {
+    await saved({ authorisedOn: "2026-03-04", sameTerms: "on" });
+    const sub = await only();
+    await saved({ id: sub.id, updatedAt: sub.updatedAt.toISOString(), name: "Other Host" });
+    expect(await only()).toMatchObject({ name: "Other Host", authorisedOn: null, sameTerms: false });
+  });
+
   it("keeps to the organisation's own processors", async () => {
     expect((await save({}, otherProcessor))?.message).toBe("Processor not found.");
     const [theirs] = await ctx.db.insert(subProcessors).values({ processorId: otherProcessor, name: "Hidden", service: "Hosting" }).returning();
@@ -99,5 +122,21 @@ describe("deleteSubProcessor", () => {
     await expect(deleteSubProcessor(processorId, (await only()).id)).rejects.toThrow(`redirect:/processors/${processorId}`);
     expect(await ctx.db.select().from(subProcessors)).toEqual([]);
     expect(await summaries()).toContain("deleted “Cloud Host”, a sub-processor of “Elimu”");
+  });
+});
+
+describe("deleteProcessor", () => {
+  it("names the sub-processors that go with it", async () => {
+    await saved();
+    await expect(deleteProcessor(processorId)).rejects.toThrow("redirect:/processors");
+    expect(await ctx.db.select().from(subProcessors)).toEqual([]);
+    expect((await summaries()).slice(-2).sort()).toEqual(["deleted the processor “Elimu”", "deleted “Cloud Host”, a sub-processor of “Elimu”"]);
+  });
+
+  it("leaves another organisation's alone", async () => {
+    await ctx.db.insert(subProcessors).values({ processorId: otherProcessor, name: "Hidden", service: "Hosting" });
+    await expect(deleteProcessor(otherProcessor)).rejects.toThrow("redirect:/processors");
+    expect((await only()).name).toBe("Hidden");
+    expect(await ctx.db.select().from(processors)).toHaveLength(2);
   });
 });

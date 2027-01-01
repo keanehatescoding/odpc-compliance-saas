@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import { changedFields, describe as describeRecord, FIELD_LABELS, recordActivity, subjectLinks } from "@/lib/activity";
-import { CONTRACT_TERMS, daysToReview, processorGaps, processorStatus, subProcessorGaps, type ProcessorGapInput } from "@/lib/processor";
+import { carriedOver, CONTRACT_TERMS, daysToReview, processorGaps, processorStatus, subProcessorGaps, type ProcessorGapInput } from "@/lib/processor";
 import { parseProcessorForm, parseSubProcessorForm } from "@/lib/processor-form";
 import { openTestDb } from "./helpers/db";
 
@@ -75,24 +75,54 @@ describe("contract terms", () => {
 
 describe("subProcessorGaps", () => {
   const host = { name: "Cloud Host", location: "Nairobi", outsideKenya: false, authorisedOn: "2026-02-01", sameTerms: true };
-  const fees = { name: "Fees", crossBorder: false };
+  const fees = { id: "a1", name: "Fees", crossBorder: false };
+  const payroll = { id: "a2", name: "Payroll", crossBorder: true };
 
   it("finds nothing missing once they're authorised on the same terms", () => {
-    expect(subProcessorGaps(host, "Elimu", [fees])).toEqual([]);
+    expect(subProcessorGaps(host, "Elimu", [fees], [])).toEqual([]);
   });
 
   it("asks for the authorisation and the terms", () => {
-    const gaps = subProcessorGaps({ ...host, authorisedOn: null, sameTerms: false }, "Elimu", []);
+    const gaps = subProcessorGaps({ ...host, authorisedOn: null, sameTerms: false }, "Elimu", [], []);
     expect(gaps).toHaveLength(2);
     expect(gaps[0]).toContain("authorisation");
     expect(gaps[1]).toContain("contract with Cloud Host");
   });
 
   it("asks for the country and the transfer when they're abroad", () => {
-    expect(subProcessorGaps({ ...host, outsideKenya: true, location: "" }, "Elimu", [fees, { name: "Payroll", crossBorder: true }])).toEqual([
+    expect(subProcessorGaps({ ...host, outsideKenya: true, location: "" }, "Elimu", [fees, payroll], [])).toEqual([
       "Say which country they hold the data in.",
       "They hold data outside Kenya, but your RoPA doesn't record a transfer for: Fees.",
+      "No transfer record names Cloud Host. Add one saying what sending the data to them relies on.",
     ]);
+  });
+
+  it("wants a transfer record that names them, not just one for the activity", () => {
+    const abroad = { ...host, outsideKenya: true, location: "Ireland" };
+    const gaps = (recipient: string, activityId: string | null = "a2") => subProcessorGaps(abroad, "Elimu", [payroll], [{ activityId, recipient }]);
+    expect(gaps("CLOUD-HOST Ltd.")).toEqual([]);
+    expect(gaps("Cloud")).toEqual([]);
+    for (const missing of [gaps("Someone Else"), gaps("Cloud Hosting"), gaps("--"), gaps("Cloud Host", "a9"), gaps("Cloud Host", null)]) {
+      expect(missing).toEqual([expect.stringContaining("No transfer record names Cloud Host")]);
+    }
+  });
+});
+
+describe("carriedOver", () => {
+  const before = { name: "Cloud Host", service: "Hosting", location: "Kenya", outsideKenya: false, authorisedOn: "2026-02-01", sameTerms: true };
+
+  it("lists what would pass to different details", () => {
+    for (const change of [{ name: "Other Host" }, { service: "Support" }, { location: "Ireland" }, { outsideKenya: true }]) {
+      expect(carriedOver(before, { ...before, ...change })).toEqual(["authorisation", "contract terms"]);
+    }
+    expect(carriedOver(before, { ...before, name: "Other Host", authorisedOn: "2026-03-01" })).toEqual(["contract terms"]);
+    expect(carriedOver(before, { ...before, name: "Other Host", sameTerms: false })).toEqual(["authorisation"]);
+  });
+
+  it("is empty when the details stay, or there was nothing to carry", () => {
+    expect(carriedOver(before, { ...before, authorisedOn: null })).toEqual([]);
+    const fresh = { ...before, authorisedOn: null, sameTerms: false };
+    expect(carriedOver(fresh, { ...before, name: "Other Host" })).toEqual([]);
   });
 });
 
