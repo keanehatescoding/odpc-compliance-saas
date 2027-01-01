@@ -1,13 +1,16 @@
 import { z } from "zod";
 import { isIsoDate } from "./dates";
 import {
+  isRestriction,
   kindInfo,
+  liftRecord,
   REQUEST_KIND_KEYS,
   REQUEST_OUTCOME_KEYS,
   THIRD_PARTY_ANSWER_KEYS,
   thirdPartyRecord,
   type RequestKind,
   type RequestOutcome,
+  type RestrictionLike,
   type ThirdPartyAnswer,
   type ThirdPartyRecord,
 } from "./subject-request";
@@ -51,6 +54,9 @@ export function subjectRequestSchema(today: string) {
         .transform((v) => v || null),
       thirdPartiesToldOn: optionalDate,
       thirdPartiesNotes: text(5000),
+      liftToldOn: optionalDate,
+      liftedOn: optionalDate,
+      liftNotes: text(5000),
     })
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -65,6 +71,17 @@ export function subjectRequestSchema(today: string) {
       }
       if (v.outcome === "declined" && !v.response) {
         issue("response", "Record your reasons for declining. You must give them to the person in writing.");
+      }
+      if (v.outcome === "restricted") {
+        if (!kindInfo(v.kind).restrictInstead) issue("outcome", "Only a correction or erasure can be answered by restricting the data instead.");
+        else if (!v.response) issue("response", "Say what the data is needed as evidence for.");
+      }
+      if (isRestriction(v)) {
+        for (const path of ["liftToldOn", "liftedOn"] as const) {
+          const on = v[path];
+          if (on && on > today) issue(path, "This can't be in the future.");
+          else if (on && v.receivedOn && on < v.receivedOn) issue(path, "This can't be before you received the request.");
+        }
       }
       // The answer is dropped for any other kind of request, so there's nothing to check.
       if (!kindInfo(v.kind).tellThirdParties) return;
@@ -87,9 +104,10 @@ export type SubjectRequestFormData = z.output<ReturnType<typeof subjectRequestSc
 
 /**
  * Parses the form. For an edit, `before` is the saved request: it decides which
- * third-party answers still stand, so one that's being cleared isn't checked.
+ * answers about third parties and lifting a restriction still stand, so one
+ * that's being cleared isn't checked.
  */
-export function parseSubjectRequestForm(formData: FormData, today: string, before?: ThirdPartyRecord) {
+export function parseSubjectRequestForm(formData: FormData, today: string, before?: ThirdPartyRecord & RestrictionLike & { liftNotes: string }) {
   const fields = [
     "kind",
     "receivedOn",
@@ -105,6 +123,9 @@ export function parseSubjectRequestForm(formData: FormData, today: string, befor
     "thirdParties",
     "thirdPartiesToldOn",
     "thirdPartiesNotes",
+    "liftToldOn",
+    "liftedOn",
+    "liftNotes",
   ] as const;
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
   if (before) {
@@ -112,8 +133,15 @@ export function parseSubjectRequestForm(formData: FormData, today: string, befor
     const submitted = formData.has("thirdParties")
       ? { thirdParties: text("thirdParties") || null, thirdPartiesToldOn: text("thirdPartiesToldOn") || null, thirdPartiesNotes: text("thirdPartiesNotes") }
       : null;
-    const kept = thirdPartyRecord(before, text("kind"), submitted);
+    const now = { kind: text("kind"), outcome: text("outcome") || null };
+    const kept = thirdPartyRecord(before, now, submitted);
     Object.assign(input, { ...kept, thirdParties: kept.thirdParties ?? "", thirdPartiesToldOn: kept.thirdPartiesToldOn ?? "" });
+    const lift = liftRecord(
+      before,
+      now,
+      formData.has("liftedOn") ? { liftToldOn: text("liftToldOn") || null, liftedOn: text("liftedOn") || null, liftNotes: text("liftNotes") } : null,
+    );
+    Object.assign(input, { ...lift, liftToldOn: lift.liftToldOn ?? "", liftedOn: lift.liftedOn ?? "" });
   }
   return subjectRequestSchema(today).safeParse(input);
 }

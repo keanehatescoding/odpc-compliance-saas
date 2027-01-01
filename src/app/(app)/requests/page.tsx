@@ -8,9 +8,12 @@ import {
   daysToRespond,
   formatDaysLeft,
   isOpen,
+  isRestriction,
   kindInfo,
+  liftedUntold,
   requestStatus,
   respondedLate,
+  restrictionInForce,
   responseDueOn,
   thirdPartiesOutstanding,
 } from "@/lib/subject-request";
@@ -64,6 +67,10 @@ export default async function RequestsPage() {
                       <RequestStatusBadge status={r.status} />
                       {!isOpen(r.status) && respondedLate(r) && <Pill tone="amber">Late</Pill>}
                       {thirdPartiesOutstanding(r) && <Pill tone="amber">Third parties to tell</Pill>}
+                      {/* The status already says so when the data was restricted instead. */}
+                      {r.status === "completed" && restrictionInForce(r) && <Pill>Restricted</Pill>}
+                      {isRestriction(r) && r.liftedOn && <Pill>Restriction lifted</Pill>}
+                      {liftedUntold(r) && <Pill tone="amber">Person to tell</Pill>}
                     </div>
                     {isOpen(r.status) && (
                       <p className={cx("mt-1 text-xs", r.status === "overdue" ? "text-red-700" : "text-stone-600")}>

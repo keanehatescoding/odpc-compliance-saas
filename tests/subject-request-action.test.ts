@@ -67,6 +67,21 @@ it("doesn't check a date it's about to clear, but still checks one it keeps", as
   expect(await current()).toMatchObject({ kind: "restriction", receivedOn: "2026-09-05", thirdParties: null, thirdPartiesToldOn: null });
 });
 
+it("keeps the dates a restriction was lifted only while there is a restriction", async () => {
+  const { id } = await current();
+  const restricted = { ...done, outcome: "restricted", response: "Needed for the fees case." };
+  const lift = { liftToldOn: "2026-09-20", liftedOn: "2026-09-21", liftNotes: "Case settled; told by email." };
+  await expect(save({ id, ...restricted })).rejects.toThrow("redirect:");
+  expect((await summaries()).at(-2)).toMatch(/restricted instead, as it's needed as evidence on 3 Sept 2026/);
+  await expect(save({ id, ...restricted, ...lift })).rejects.toThrow("redirect:");
+  await expect(save({ id, ...restricted, channel: "Email" })).rejects.toThrow("redirect:");
+  expect(await current()).toMatchObject({ ...lift, channel: "Email" });
+
+  // Dates about to go aren't checked.
+  await expect(save({ id, ...done, ...lift, liftedOn: "2026-08-01" })).rejects.toThrow("redirect:");
+  expect(await current()).toMatchObject({ outcome: "completed", liftToldOn: null, liftedOn: null, liftNotes: lift.liftNotes });
+});
+
 it("refuses a save made on an older version, without losing what was typed", async () => {
   const { id, updatedAt } = await current();
   await ctx.db.update(subjectRequests).set({ updatedAt: new Date(updatedAt.getTime() - 60_000) }).where(eq(subjectRequests.id, id));

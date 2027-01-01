@@ -874,7 +874,7 @@ describe("direct marketing", () => {
 });
 
 describe("data subject requests", () => {
-  const request = { kind: "access", receivedOn: "2026-09-01", outcome: "completed", respondedOn: "2026-09-05", thirdParties: null };
+  const request = { kind: "access", receivedOn: "2026-09-01", outcome: "completed", respondedOn: "2026-09-05", thirdParties: null, liftToldOn: null, liftedOn: null };
 
   it("counts by type without naming anyone", () => {
     const s = section(
@@ -904,6 +904,26 @@ describe("data subject requests", () => {
   it("reports a request past its deadline", () => {
     const s = section({ requests: [{ ...request, receivedOn: "2026-10-01", outcome: null, respondedOn: null }] }, "request");
     expect(s.open).toEqual(["Access request received 1 Oct 2026: not answered, 2 days overdue (7 days allowed)."]);
+  });
+
+  it("counts restrictions in force and reports one lifted without telling the person", () => {
+    const told = { ...request, thirdParties: "not_shared" };
+    const s = section(
+      {
+        requests: [
+          { ...told, kind: "restriction" },
+          { ...told, kind: "erasure", outcome: "restricted", receivedOn: "2025-01-05", respondedOn: "2025-01-06" },
+          { ...told, kind: "erasure", outcome: "restricted", liftedOn: "2026-10-01", liftToldOn: "2026-09-30" },
+          { ...told, kind: "restriction", liftedOn: "2026-10-01" },
+        ],
+      },
+      "request",
+    );
+    expect(fact(s, "Restrictions in force, whenever asked for")).toBe("2");
+    expect(fact(s, "Restricted instead of corrected or erased")).toBe("1");
+    expect(s.open).toEqual([
+      "Restriction request received 1 Sept 2026: the restriction was lifted on 1 Oct 2026, but nothing says the person was told first (s.34(2)(b) of the Data Protection Act).",
+    ]);
   });
 
   it("reports one that was done with nothing about third parties, however old", () => {
