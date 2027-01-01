@@ -1,5 +1,5 @@
 {
-  "id": "a844a23b-32db-446d-8c92-1de83b18e0a3",
+  "id": "33eae9fa-a918-4b8c-979e-b292f75104c4",
   "prevId": "6cbab742-3c95-477a-9886-ab19058f06df",
   "version": "7",
   "dialect": "postgresql",
@@ -1625,6 +1625,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'{}'::text[]"
+        },
+        "new_risks_at": {
+          "name": "new_risks_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_by": {
           "name": "created_by",

@@ -1,4 +1,4 @@
-import { and, eq, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { Db } from "@/db";
 import {
@@ -7,6 +7,7 @@ import {
   interestAssessments,
   organizations,
   policies,
+  processingActivities,
   processors,
   reviewReminderLog,
   transfers,
@@ -15,20 +16,20 @@ import {
 import { abandoned, deliverClaimed, ownClaim, sentOrClaimed } from "./alert-delivery";
 import { consentStatus } from "./consent";
 import { formatDate, todayInKenya } from "./dates";
-import { dpiaStatus, reviewDatePassed } from "./dpia";
+import { reviewDatePassed } from "./dpia";
 import type { EmailMessage, SendEmail } from "./email";
-import { liaStatus } from "./lia";
+import { liaStatus, stillReliedOn } from "./lia";
 import { accessFor } from "./plans";
 import { policyStatus } from "./policy";
 import { processorStatus } from "./processor";
 import { reminderRecipients } from "./reminders";
-import { transferStatus } from "./transfer";
+import { transferGaps, transferStatus } from "./transfer";
 
 /** A record whose review is due, as the dashboard counts it. */
 export interface DueReview {
   orgId: string;
   itemId: string;
-  /** What made it due: the review date, or the new risks a DPIA hasn't covered. Something new here earns a new reminder. */
+  /** What made it due: the review date, or when its activity gained a new risk. Something new here earns a new reminder. */
   cause: string;
   dueOn: string | null;
   text: string;
@@ -53,9 +54,17 @@ export async function dueReviews(db: Db, today: string, orgId?: string): Promise
     .where(due(dpias.orgId, and(isNotNull(dpias.approvedOn), or(lte(dpias.reviewOn, today), sql`cardinality(${dpias.newRiskFactors}) > 0`))!));
   const policyRows = await db.select().from(policies).where(due(policies.orgId, lte(policies.reviewOn, today)));
   const processorRows = await db.select().from(processors).where(due(processors.orgId, lte(processors.contractReviewOn, today)));
-  const transferRows = await db.select().from(transfers).where(due(transfers.orgId, lte(transfers.reviewOn, today)));
+  const transferRows = await db
+    .select({ transfer: transfers, activity: processingActivities })
+    .from(transfers)
+    .leftJoin(processingActivities, eq(processingActivities.id, transfers.activityId))
+    .where(due(transfers.orgId, lte(transfers.reviewOn, today)));
   const consentRows = await db.select().from(consentRecords).where(due(consentRecords.orgId, lte(consentRecords.reviewOn, today)));
-  const liaRows = await db.select().from(interestAssessments).where(due(interestAssessments.orgId, lte(interestAssessments.reviewOn, today)));
+  const liaRows = await db
+    .select({ lia: interestAssessments, activity: processingActivities })
+    .from(interestAssessments)
+    .leftJoin(processingActivities, eq(processingActivities.id, interestAssessments.activityId))
+    .where(due(interestAssessments.orgId, lte(interestAssessments.reviewOn, today)));
 
   const dated = (r: { id: string; orgId: string }, on: string, text: string, path: string): DueReview => ({
     orgId: r.orgId,
@@ -65,19 +74,17 @@ export async function dueReviews(db: Db, today: string, orgId?: string): Promise
     text,
     path: `${path}/${r.id}`,
   });
-  // The status functions have the last word, so a draft or unfinished record isn't called due for review.
+  // As on the dashboard, a record that needs finishing or acting on first isn't called due for review.
   const reviews = [
+    ...dpiaRows.filter((d) => reviewDatePassed(d, today)).map((d) => dated(d, d.reviewOn!, `Review the DPIA: ${d.title}`, "/dpia")),
+    // Apart from the date, so a risk gained after the date was announced is still announced.
     ...dpiaRows
-      .filter((d) => dpiaStatus(d, today) === "review_due")
-      .map((d) =>
-        reviewDatePassed(d, today)
-          ? dated(d, d.reviewOn!, `Review the DPIA: ${d.title}`, "/dpia")
-          : {
-              ...dated(d, "", `Review the DPIA, as its activity has a new risk: ${d.title}`, "/dpia"),
-              cause: `risk:${[...d.newRiskFactors].sort().join(",")}`,
-              dueOn: null,
-            },
-      ),
+      .filter((d) => d.newRiskFactors.length > 0)
+      .map((d) => ({
+        ...dated(d, "", `Review the DPIA, as its activity has a new risk: ${d.title}`, "/dpia"),
+        cause: `risk:${d.newRisksAt?.toISOString() ?? "earlier"}`,
+        dueOn: null,
+      })),
     ...policyRows
       .filter((p) => policyStatus(p, today) === "review_due")
       .map((p) => dated(p, p.reviewOn!, `Review your policy: ${p.title}`, "/policies")),
@@ -85,14 +92,14 @@ export async function dueReviews(db: Db, today: string, orgId?: string): Promise
       .filter((p) => processorStatus(p, today) === "review_due")
       .map((p) => dated(p, p.contractReviewOn!, `Review your contract with ${p.name}`, "/processors")),
     ...transferRows
-      .filter((t) => transferStatus(t, today) === "review_due")
-      .map((t) => dated(t, t.reviewOn!, `Review the transfer to ${t.recipient}`, "/transfers")),
+      .filter(({ transfer: t, activity }) => transferStatus(t, today) === "review_due" && transferGaps(t, activity).length === 0)
+      .map(({ transfer: t }) => dated(t, t.reviewOn!, `Review the transfer to ${t.recipient}`, "/transfers")),
     ...consentRows
       .filter((c) => consentStatus(c, today) === "review_due")
       .map((c) => dated(c, c.reviewOn!, `Review the consent wording: ${c.name}`, "/consents")),
     ...liaRows
-      .filter((l) => liaStatus(l, today) === "review_due")
-      .map((l) => dated(l, l.reviewOn!, `Review the legitimate interest assessment: ${l.name}`, "/lia")),
+      .filter(({ lia: l, activity }) => liaStatus(l, today) === "review_due" && !stillReliedOn(l, activity ?? undefined))
+      .map(({ lia: l }) => dated(l, l.reviewOn!, `Review the legitimate interest assessment: ${l.name}`, "/lia")),
   ];
   // Those with no date come last.
   return reviews.sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") || a.text.localeCompare(b.text));
@@ -128,8 +135,8 @@ export async function runReviewReminders(
         .select()
         .from(reviewReminderLog)
         .where(and(eq(reviewReminderLog.orgId, orgId), sentOrClaimed(reviewReminderLog, claimedAt)));
-      // One email a day, counting one another run is sending now.
-      if (log.some((l) => todayInKenya(l.sentAt ?? l.claimedAt) === today)) return null;
+      // One email a day, and none while another run is still sending one, which may have begun before midnight.
+      if (log.some((l) => !l.sentAt || todayInKenya(l.sentAt) === today)) return null;
       const told = new Set(log.map(keyOf));
       const reviews = await dueReviews(tx, today, orgId);
       const fresh = reviews.filter((r) => !told.has(keyOf(r)));
@@ -145,9 +152,10 @@ export async function runReviewReminders(
           set: { recipients: to, claimedAt },
           setWhere: abandoned(reviewReminderLog, claimedAt),
         })
-        .returning({ itemId: reviewReminderLog.itemId, cause: reviewReminderLog.cause });
+        .returning({ id: reviewReminderLog.id, itemId: reviewReminderLog.itemId, cause: reviewReminderLog.cause });
       if (claimed.length === 0) return null;
-      return { keys: new Set(claimed.map(keyOf)), claimedAt, message: reviewEmail(org.name, to, reviews, new Set(claimed.map(keyOf)), appUrl) };
+      const keys = new Set(claimed.map(keyOf));
+      return { claimed, keys, told, claimedAt, message: reviewEmail(org.name, to, reviews, keys, appUrl) };
     });
     if (!claim) continue;
 
@@ -159,8 +167,13 @@ export async function runReviewReminders(
       current: async () => {
         const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
         if (!canReview(org, clock())) return null;
-        const reviews = await dueReviews(db, todayInKenya(clock()), orgId);
-        items = reviews.filter((r) => claim.keys.has(keyOf(r))).length;
+        // One that came due since the claim is left for the next email.
+        const reviews = (await dueReviews(db, todayInKenya(clock()), orgId)).filter((r) => claim.keys.has(keyOf(r)) || claim.told.has(keyOf(r)));
+        const due = new Set(reviews.map(keyOf));
+        const settled = claim.claimed.filter((c) => !due.has(keyOf(c)));
+        items = claim.claimed.length - settled.length;
+        // Those no longer due aren't in the email, so they mustn't be marked sent with it.
+        if (settled.length > 0) await db.delete(reviewReminderLog).where(and(mine, inArray(reviewReminderLog.id, settled.map((c) => c.id))));
         const to = await reminderRecipients(db, org);
         return items > 0 && to.length > 0 ? reviewEmail(org.name, to, reviews, claim.keys, appUrl) : null;
       },

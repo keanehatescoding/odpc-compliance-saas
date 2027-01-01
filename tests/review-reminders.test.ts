@@ -6,7 +6,7 @@ import type { EmailMessage, SendEmail } from "@/lib/email";
 import { dueReviews, runReviewReminders } from "@/lib/review-reminders";
 import { openTestDb } from "./helpers/db";
 
-const { consentRecords, dpias, interestAssessments, memberships, organizations, policies, processors, reviewReminderLog, transfers, users } = schema;
+const { consentRecords, dpias, interestAssessments, memberships, organizations, policies, processingActivities, processors, reviewReminderLog, transfers, users } = schema;
 
 let db: Db;
 let outbox: EmailMessage[];
@@ -24,6 +24,23 @@ async function addOrg(name = "Sunrise Academy", over: Partial<typeof organizatio
 }
 const addPolicy = async (title: string, reviewOn: string | null, over: Partial<typeof policies.$inferInsert> = {}) =>
   (await db.insert(policies).values({ orgId, title, kind: "data_protection", approvedOn: "2026-01-01", reviewOn, ...over }).returning({ id: policies.id }))[0].id;
+const addDpia = async (over: Partial<typeof dpias.$inferInsert> = {}) =>
+  (await db.insert(dpias).values({ orgId, title: "CCTV", description: "x", necessity: "x", approvedOn: "2026-01-10", reviewOn: "2027-12-01", ...over }).returning({ id: dpias.id }))[0].id;
+const addActivity = async (over: Partial<typeof processingActivities.$inferInsert> = {}) =>
+  (await db.insert(processingActivities).values({ orgId, name: "Hosting", purpose: "x", lawfulBasis: "contract", retentionPeriod: "1 year", crossBorder: true, ...over }).returning({ id: processingActivities.id }))[0].id;
+/** Runs `change` once the job has claimed its reviews, before the email goes. */
+const afterClaim = (change: () => Promise<unknown>) =>
+  new Proxy(db, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop);
+      if (prop !== "transaction") return typeof v === "function" ? v.bind(target) : v;
+      return async (work: Parameters<Db["transaction"]>[0]) => {
+        const claim = await target.transaction(work);
+        await change();
+        return claim;
+      };
+    },
+  });
 const log = () => db.select().from(reviewReminderLog);
 
 beforeEach(async () => {
@@ -38,7 +55,7 @@ describe("dueReviews", () => {
     await addPolicy("Retention schedule", reviewOn);
     await db.insert(dpias).values({ orgId, title: "CCTV", description: "x", necessity: "x", approvedOn: "2026-01-10", reviewOn });
     await db.insert(processors).values({ orgId, name: "Cloud Ltd", service: "Hosting", contractSignedOn: "2026-01-01", contractReviewOn: reviewOn });
-    await db.insert(transfers).values({ orgId, recipient: "Cloud Ltd", countries: "Ireland", basis: "safeguards", basisDetail: "Contract", reviewOn });
+    await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "Cloud Ltd", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", evidence: "Shared drive", reviewOn });
     await db.insert(consentRecords).values({ orgId, name: "Newsletter", method: "written", wording: "x", evidence: "x", withdrawal: "x", reviewOn });
     await db.insert(interestAssessments).values({ orgId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "justified", reviewOn });
 
@@ -51,6 +68,10 @@ describe("dueReviews", () => {
     await db.insert(dpias).values({ orgId, title: "Draft", description: "x", necessity: "x", newRiskFactors: ["cctv"] });
     await db.insert(processors).values({ orgId, name: "No contract", service: "x", contractReviewOn: "2027-01-10" });
     await db.insert(consentRecords).values({ orgId, name: "No proof", method: "written", reviewOn: "2027-01-10" });
+    // These have a more pressing step on the dashboard: finish the record, and stop the processing.
+    await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "No evidence", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", reviewOn: "2027-01-10" });
+    const activityId = await addActivity({ name: "Alumni", lawfulBasis: "legitimate_interests" });
+    await db.insert(interestAssessments).values({ orgId, activityId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "overridden", reviewOn: "2027-01-10" });
     expect(await dueReviews(db, "2027-02-01")).toEqual([]);
   });
 });
@@ -173,22 +194,64 @@ describe("runReviewReminders", () => {
 
   it("doesn't send a claimed review that was recorded just before the email went", async () => {
     await addPolicy("Retention schedule", "2027-01-10");
-    // The transaction makes the claim; the email goes after it.
-    const racing = new Proxy(db, {
-      get(target, prop) {
-        const v = Reflect.get(target, prop);
-        if (prop !== "transaction") return typeof v === "function" ? v.bind(target) : v;
-        return async (work: Parameters<Db["transaction"]>[0]) => {
-          const claim = await target.transaction(work);
-          expect(await log()).toHaveLength(1);
-          await target.update(policies).set({ reviewOn: "2028-01-10" });
-          return claim;
-        };
-      },
+    const racing = afterClaim(async () => {
+      expect(await log()).toHaveLength(1);
+      await db.update(policies).set({ reviewOn: "2028-01-10" });
     });
     const r = await runReviewReminders(racing, send, { now: at("2027-01-10") });
     expect(r).toMatchObject({ checked: 1, sent: [], failed: [] });
     expect(outbox).toEqual([]);
     expect(await log()).toEqual([]);
+  });
+
+  it("marks sent only the reviews the email named", async () => {
+    const done = await addPolicy("Retention schedule", "2027-01-10");
+    const left = await addPolicy("Breach plan", "2027-01-10");
+    const racing = afterClaim(() => db.update(policies).set({ reviewOn: "2028-01-10" }).where(eq(policies.id, done)));
+    const r = await runReviewReminders(racing, send, { now: at("2027-01-10") });
+    expect(r.sent).toMatchObject([{ items: 1 }]);
+    expect(outbox[0].text).not.toContain("Retention schedule");
+    expect(await log()).toMatchObject([{ itemId: left, sentAt: at("2027-01-10") }]);
+  });
+
+  it("leaves a review that came due after the claim for the next email", async () => {
+    await addPolicy("Retention schedule", "2027-01-10");
+    const racing = afterClaim(() => addPolicy("Breach plan", "2027-01-10"));
+    await runReviewReminders(racing, send, { now: at("2027-01-10") });
+    expect(outbox[0].text).not.toMatch(/Breach plan|Still waiting/);
+    await run("2027-01-11");
+    expect(outbox[1].text.split("Still waiting")[0]).toContain("Breach plan");
+  });
+
+  it("doesn't start a second email while one begun before midnight is still going", async () => {
+    await addPolicy("Retention schedule", "2027-01-10");
+    await run("2027-01-10", async (m) => {
+      await send(m);
+      await addPolicy("Breach plan", "2027-01-11");
+      expect(await run("2027-01-11", send, "00:05")).toMatchObject({ sent: [], failed: [] });
+    }, "23:50");
+    expect(outbox).toHaveLength(1);
+    await run("2027-01-11", send, "01:00");
+    expect(outbox).toHaveLength(2);
+  });
+
+  it("announces a DPIA's new risk even after its review date was, and each time one is gained", async () => {
+    const id = await addDpia({ reviewOn: "2027-01-10" });
+    const gain = (day: string) => db.update(dpias).set({ newRiskFactors: ["cctv"], newRisksAt: at(day) }).where(eq(dpias.id, id));
+    await run("2027-01-10");
+    await gain("2027-01-11");
+    await run("2027-01-11");
+    await run("2027-01-12");
+    expect(outbox).toHaveLength(2);
+    const [now, waiting] = outbox[1].text.split("Still waiting from earlier emails:");
+    expect(now).toContain("has a new risk: CCTV");
+    expect(waiting).toContain("- Review the DPIA: CCTV (due 10 Jan 2027)");
+    // Removed from the activity, then added again.
+    await db.update(dpias).set({ newRiskFactors: [] }).where(eq(dpias.id, id));
+    await run("2027-01-13");
+    expect(outbox).toHaveLength(2);
+    await gain("2027-01-14");
+    await run("2027-01-14");
+    expect(outbox).toHaveLength(3);
   });
 });
