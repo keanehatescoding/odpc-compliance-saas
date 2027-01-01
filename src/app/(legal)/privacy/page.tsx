@@ -53,7 +53,7 @@ export default async function PrivacyPage() {
               <td>Contract</td>
             </tr>
             <tr>
-              <td>Your organisation&apos;s name, sector, size, KRA PIN, reminder addresses and your role in it</td>
+              <td>Your organisation&apos;s name, type, sector, size, KRA PIN, reminder addresses and your role in it</td>
               <td>To set up the organisation, work out fees and deadlines, and send reminders and alerts</td>
               <td>Contract</td>
             </tr>

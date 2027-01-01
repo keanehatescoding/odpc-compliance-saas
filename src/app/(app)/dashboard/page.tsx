@@ -13,7 +13,7 @@ import { awaitsResponse, complaintStatus, daysToAct, kindInfo as complaintKindIn
 import { activitiesWithoutConsent, consentStatus } from "@/lib/consent";
 import { formatDate, formatDateTime, todayInKenya } from "@/lib/dates";
 import { disposalStatus, latestRoundByActivity } from "@/lib/disposal";
-import { ODPC_FEES, REGISTRATION_ROLES, formatKsh, type OrgSize, type RegistrationRole } from "@/lib/dpa";
+import { FEE_BANDS, ODPC_FEES, REGISTRATION_ROLES, feeBand, formatKsh, type RegistrationRole } from "@/lib/dpa";
 import { dpiaStatus, odpcReview } from "@/lib/dpia";
 import { dpoIssues, dpoTodo } from "@/lib/dpo";
 import { activitiesWithoutAssessment, liaStatus, stillReliedOn } from "@/lib/lia";
@@ -281,7 +281,10 @@ export default async function DashboardPage() {
           {regRows.length === 0 ? (
             <p className="mt-4 text-sm text-stone-600">
               No registration recorded yet. Most organisations that process personal data must register with the ODPC as
-              a data controller, a data processor, or both.
+              a data controller, a data processor, or both.{" "}
+              <Link href="/do-i-need-to-register" className={buttonClass.link}>
+                Check whether you need to
+              </Link>
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-stone-100">
@@ -311,7 +314,7 @@ export default async function DashboardPage() {
             </ul>
           )}
           <p className="mt-4 text-xs text-stone-500">
-            Indicative renewal fee for your size band: {formatKsh(ODPC_FEES[org.size as OrgSize].renewal)}
+            Indicative renewal fee ({FEE_BANDS[feeBand(org)].toLowerCase()}): {formatKsh(ODPC_FEES[feeBand(org)].renewal)}
           </p>
         </Card>
 

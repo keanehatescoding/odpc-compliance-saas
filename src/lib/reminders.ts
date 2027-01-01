@@ -3,7 +3,7 @@ import type { Db } from "@/db";
 import { memberships, organizations, registrations, reminderLog, users } from "@/db/schema";
 import { abandoned, deliverClaimed, ownClaim, sentOrClaimed } from "./alert-delivery";
 import { daysBetween, formatDate, todayInKenya } from "./dates";
-import { ODPC_FEES, formatKsh, type OrgSize } from "./dpa";
+import { FEE_BANDS, ODPC_FEES, feeBand, formatKsh, type FeeBand } from "./dpa";
 import type { SendEmail } from "./email";
 import { dueReminderThreshold, reminderSubject, renewalFiled } from "./registration";
 
@@ -79,7 +79,7 @@ export async function runReminders(
           certificateNumber: reg.certificateNumber,
           expiresOn,
           daysLeft,
-          renewalFee: ODPC_FEES[org.size as OrgSize].renewal,
+          band: feeBand(org),
           link: `${appUrl}/registrations`,
         }),
       },
@@ -123,7 +123,7 @@ function reminderBody(p: {
   certificateNumber: string | null;
   expiresOn: string;
   daysLeft: number;
-  renewalFee: number;
+  band: FeeBand;
   link: string;
 }): string {
   const cert = p.certificateNumber ? ` (certificate ${p.certificateNumber})` : "";
@@ -140,7 +140,7 @@ function reminderBody(p: {
       ? `Renew through the ODPC registration portal before it lapses. Processing personal data without a valid registration can lead to enforcement action and fines of up to KSh 5 million or 1% of annual turnover.`
       : `Operating without a valid registration exposes ${p.orgName} to ODPC enforcement. Renew through the ODPC registration portal as soon as possible.`,
     ``,
-    `Indicative renewal fee for your size band: ${formatKsh(p.renewalFee)}.`,
+    `Indicative renewal fee (${FEE_BANDS[p.band].toLowerCase()}): ${formatKsh(ODPC_FEES[p.band].renewal)}.`,
     ``,
     `Once you've applied, record the application date so these reminders stop:`,
     p.link,

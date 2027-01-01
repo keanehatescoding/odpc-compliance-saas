@@ -138,6 +138,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
       id: org.id,
       name: org.name,
       sector: org.sector,
+      kind: org.kind,
       size: org.size,
       kraPin: org.kraPin,
       reminderEmail: org.reminderEmail,

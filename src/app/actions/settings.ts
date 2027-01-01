@@ -8,7 +8,7 @@ import { organizations, registrations } from "@/db/schema";
 import { changedFields, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { isIsoDate, todayInKenya } from "@/lib/dates";
 import { nextDpoDetailsChangedOn } from "@/lib/dpo";
-import { ORG_SIZE_KEYS, SECTOR_KEYS, type OrgSize, type Sector } from "@/lib/dpa";
+import { ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS, type OrgKind, type OrgSize, type Sector } from "@/lib/dpa";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { organizationParticularChange, suggestionFor, type SuggestedChange } from "@/lib/particulars";
 import { requireOrgContext } from "@/lib/session";
@@ -36,6 +36,8 @@ const pastDate = z
 const schema = z.object({
   name: z.string().trim().min(2, { error: "Enter your organisation's name." }).max(200),
   sector: z.enum(SECTOR_KEYS as [Sector, ...Sector[]]),
+  // Absent from a page opened before the field existed, which leaves the saved answer alone.
+  kind: z.enum(ORG_KIND_KEYS as [OrgKind, ...OrgKind[]], { error: "Choose a type." }).optional(),
   size: z.enum(ORG_SIZE_KEYS as [OrgSize, ...OrgSize[]]),
   kraPin: z
     .string()

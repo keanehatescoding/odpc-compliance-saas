@@ -47,6 +47,12 @@ describe("runReminders", () => {
     expect(log).toMatchObject([{ registrationId: reg.id, expiresOn: "2026-10-18", thresholdDays: 30 }]);
   });
 
+  it("quotes a large charity the flat fee, not the one for its size", async () => {
+    await setup({}, { kind: "charity", size: "large" });
+    await runReminders(db, send, { today: "2026-09-28" });
+    expect(outbox[0].text).toContain("Indicative renewal fee (charities and religious organisations): KSh 2,000.");
+  });
+
   it("is idempotent within a day and fires again at the next threshold", async () => {
     await setup({});
     await runReminders(db, send, { today: "2026-09-28" });

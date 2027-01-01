@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { invitations, memberships, organizations, users, type MemberRole } from "@/db/schema";
 import { recordActivity } from "@/lib/activity";
 import { isUniqueViolation } from "@/lib/db-errors";
-import { ORG_SIZE_KEYS, SECTOR_KEYS, type OrgSize, type Sector } from "@/lib/dpa";
+import { ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS, type OrgKind, type OrgSize, type Sector } from "@/lib/dpa";
 import { createEmailSender } from "@/lib/email";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { termsAgreed, TERMS_VERSION } from "@/lib/legal";
@@ -173,6 +173,7 @@ export async function signupFromInvitation(_prev: FormState, formData: FormData)
 const orgSchema = z.object({
   orgName: z.string().trim().min(2, { error: "Enter your organisation's name." }).max(200),
   sector: z.enum(SECTOR_KEYS as [Sector, ...Sector[]], { error: "Choose a sector." }),
+  kind: z.enum(ORG_KIND_KEYS as [OrgKind, ...OrgKind[]], { error: "Choose a type." }).default("private"),
   size: z.enum(ORG_SIZE_KEYS as [OrgSize, ...OrgSize[]], { error: "Choose a size." }),
 });
 
@@ -191,7 +192,7 @@ export async function createOrganization(_prev: FormState, formData: FormData): 
     if (existing) return;
     const [org] = await tx
       .insert(organizations)
-      .values({ name: parsed.data.orgName, sector: parsed.data.sector, size: parsed.data.size })
+      .values({ name: parsed.data.orgName, sector: parsed.data.sector, kind: parsed.data.kind, size: parsed.data.size })
       .returning({ id: organizations.id });
     await tx.insert(memberships).values({ userId: user.id, orgId: org.id, role: "owner" });
     await recordActivity(tx, { orgId: org.id, actorId: user.id, area: "organization", subjectId: org.id, summary: "created the organisation" });

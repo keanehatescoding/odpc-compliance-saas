@@ -115,6 +115,13 @@ describe("updateOrganization", () => {
     expect((await stored()).dpoDetailsChangedOn).toBe(saved.dpoDetailsChangedOn);
   });
 
+  it("saves the type of organisation, and leaves it alone when an older page doesn't send it", async () => {
+    await updateOrganization(undefined, form({ kind: "charity" }));
+    expect((await stored()).kind).toBe("charity");
+    await updateOrganization(undefined, form({ address: "Kisumu" }));
+    expect(await stored()).toMatchObject({ kind: "charity", address: "Kisumu" });
+  });
+
   it("says the organisation is gone when its row was removed after sign-in", async () => {
     ctx.org = { id: randomUUID() };
     expect(await updateOrganization(undefined, form())).toMatchObject({ message: "This organisation has been deleted." });

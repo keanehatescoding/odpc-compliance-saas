@@ -36,11 +36,12 @@ import { TRANSFER_BASIS_KEYS } from "../lib/transfer";
 import { POLICY_KIND_KEYS } from "../lib/policy";
 import { RETENTION_UNIT_KEYS, type RetentionUnit } from "../lib/retention";
 import { BILLING_INTERVAL_KEYS, TRIAL_DAYS } from "../lib/plans";
-import { LAWFUL_BASIS_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS } from "../lib/dpa";
+import { LAWFUL_BASIS_KEYS, ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS } from "../lib/dpa";
 import { SERVICE_KEYS, SERVICE_ORDER_STATUS_KEYS } from "../lib/services";
 import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS, THIRD_PARTY_ANSWER_KEYS } from "../lib/subject-request";
 
 export const sectorEnum = pgEnum("sector", SECTOR_KEYS as [string, ...string[]]);
+export const orgKindEnum = pgEnum("org_kind", ORG_KIND_KEYS as [string, ...string[]]);
 export const orgSizeEnum = pgEnum("org_size", ORG_SIZE_KEYS as [string, ...string[]]);
 export const memberRoleEnum = pgEnum("member_role", ["owner", "admin", "member"]);
 export const registrationRoleEnum = pgEnum("registration_role", ["controller", "processor"]);
@@ -169,6 +170,8 @@ export const organizations = pgTable("organizations", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   sector: sectorEnum("sector").notNull(),
+  // Public bodies and charities pay the ODPC a flat fee; size sets everyone else's.
+  kind: orgKindEnum("kind").notNull().default("private"),
   size: orgSizeEnum("size").notNull(),
   kraPin: text("kra_pin"),
   // Where renewal reminders go. Falls back to owners' emails when empty.

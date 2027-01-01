@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClass, Card, EmptyState, PageHeader, ParticularChangeStatusBadge, Pill, StatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { ODPC_FEES, REGISTRATION_ROLES, formatKsh, type OrgSize, type RegistrationRole } from "@/lib/dpa";
+import { FEE_BANDS, ODPC_FEES, REGISTRATION_ROLES, feeBand, formatKsh, type RegistrationRole } from "@/lib/dpa";
 import { daysToNotify, formatDaysLeft, notifiedLate, notifyBy, particularChangeStatus, roleLabel } from "@/lib/particulars";
 import { listParticularChanges, listRegistrations } from "@/lib/queries";
 import { daysUntilExpiry, registrationStatus, renewalFiled } from "@/lib/registration";
@@ -15,7 +15,8 @@ export default async function RegistrationsPage() {
   const today = todayInKenya();
   const [regs, changes] = await Promise.all([listRegistrations(org.id), listParticularChanges(org.id)]);
   const registered = regs.some((r) => r.issuedOn);
-  const fees = ODPC_FEES[org.size as OrgSize];
+  const band = feeBand(org);
+  const fees = ODPC_FEES[band];
 
   return (
     <>
@@ -33,8 +34,11 @@ export default async function RegistrationsPage() {
 
       {regs.length === 0 ? (
         <EmptyState title="No registrations yet">
-          Add the certificate the ODPC issued you, or record the date you applied.
-          <div className="mt-4">
+          Add the certificate the ODPC issued you, or record the date you applied. Some small organisations don&apos;t have to register.
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
+            <Link href="/do-i-need-to-register" className={buttonClass.secondary}>
+              Do I need to register?
+            </Link>
             <Link href="/registrations/new" className={buttonClass.primary}>
               Add registration
             </Link>
@@ -127,10 +131,11 @@ export default async function RegistrationsPage() {
       )}
 
       <Card className="mt-6 text-sm text-stone-700">
-        <h2 className="font-semibold text-stone-900">Fees for your size band</h2>
+        <h2 className="font-semibold text-stone-900">ODPC fees</h2>
         <p className="mt-2">
-          Registration {formatKsh(fees.registration)} · Renewal {formatKsh(fees.renewal)}. These are indicative figures from the
-          Registration Regulations, 2021. Confirm them on the ODPC portal before paying.
+          {FEE_BANDS[band]}: registration {formatKsh(fees.registration)} · renewal {formatKsh(fees.renewal)} every two years, for each registration. These are
+          indicative figures from the Registration Regulations, 2021. Confirm them on the ODPC portal before paying. If this isn&apos;t your band, change
+          your type or size in <Link href="/settings" className="underline">Settings</Link>.
         </p>
       </Card>
     </>
