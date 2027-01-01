@@ -65,31 +65,33 @@ export async function runReminders(
       .returning({ id: reminderLog.id });
     if (claimed.length === 0) continue; // another run got there first
 
-    // Read again, since the type or size may have been corrected while earlier reminders went out.
-    const [current = org] = await db
-      .select({ kind: organizations.kind, size: organizations.size })
-      .from(organizations)
-      .where(eq(organizations.id, org.id));
     const daysLeft = daysBetween(today, expiresOn);
     const role = reg.role; // "controller" | "processor"
+    const email = (o: typeof org, recipients: string[]) => ({
+      to: recipients,
+      subject: reminderSubject(o.name, role, daysLeft),
+      text: reminderBody({
+        orgName: o.name,
+        role,
+        certificateNumber: reg.certificateNumber,
+        expiresOn,
+        daysLeft,
+        band: feeBand(o),
+        link: `${appUrl}/registrations`,
+      }),
+    });
     const mine = ownClaim(reminderLog, eq(reminderLog.id, claimed[0].id), claimedAt);
     const delivery = await deliverClaimed(
       sendEmail,
-      {
-        to,
-        subject: reminderSubject(org.name, role, daysLeft),
-        text: reminderBody({
-          orgName: org.name,
-          role,
-          certificateNumber: reg.certificateNumber,
-          expiresOn,
-          daysLeft,
-          band: feeBand(current),
-          link: `${appUrl}/registrations`,
-        }),
-      },
+      email(org, to),
       {
         label: "renewal reminder",
+        // The type, size or reminder address may have been corrected while earlier reminders went out.
+        current: async () => {
+          const [latest] = await db.select().from(organizations).where(eq(organizations.id, org.id));
+          const recipients = latest ? await reminderRecipients(db, latest) : [];
+          return recipients.length > 0 ? email(latest, recipients) : null;
+        },
         markSent: (recipients) =>
           db.update(reminderLog).set({ sentAt: clock(), recipients }).where(mine).returning({ id: reminderLog.id }),
         release: () => db.delete(reminderLog).where(mine),
