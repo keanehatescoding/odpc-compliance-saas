@@ -915,12 +915,14 @@ describe("data subject requests", () => {
           { ...told, kind: "erasure", outcome: "restricted", receivedOn: "2025-01-05", respondedOn: "2025-01-06" },
           { ...told, kind: "erasure", outcome: "restricted", liftedOn: "2026-10-01", liftToldOn: "2026-09-30" },
           { ...told, kind: "restriction", liftedOn: "2026-10-01" },
+          { ...told, kind: "restriction", liftedOn: "2026-10-01", liftToldOn: "2026-10-02" },
         ],
       },
       "request",
     );
     expect(fact(s, "Restrictions in force, whenever asked for")).toBe("2");
     expect(fact(s, "Restricted instead of corrected or erased")).toBe("1");
+    expect(fact(s, "Restrictions lifted before the person was told")).toBe("1");
     expect(s.open).toEqual([
       "Restriction request received 1 Sept 2026: the restriction was lifted on 1 Oct 2026, but nothing says the person was told first (s.34(2)(b) of the Data Protection Act).",
     ]);

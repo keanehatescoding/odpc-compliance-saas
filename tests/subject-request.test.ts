@@ -8,6 +8,7 @@ import {
   dueRequestAlert,
   formatDaysLeft,
   liftedUntold,
+  liftRecord,
   liftToldLate,
   requestStatus,
   respondedLate,
@@ -89,6 +90,8 @@ describe("telling third parties", () => {
     // Nor for the data being restricted instead, unless they were told before there was an outcome.
     expect(thirdPartyRecord(told, { kind: "rectification", outcome: "restricted" }, answer)).toEqual(cleared);
     expect(thirdPartyRecord({ ...told, outcome: null }, { kind: "rectification", outcome: "restricted" }, answer)).toEqual(answer);
+    // Taking the outcome away clears it too, so it can't come back for another one.
+    expect(thirdPartyRecord(told, { kind: "rectification", outcome: null }, answer)).toEqual(cleared);
     // A form that didn't ask changes nothing.
     expect(thirdPartyRecord(told, { kind: "rectification", outcome: "completed" }, null)).toEqual(answer);
   });
@@ -112,6 +115,18 @@ describe("restrictions", () => {
     expect(liftedUntold({ ...lifted, liftToldOn: "2026-10-20" })).toBe(false);
     expect(liftToldLate({ ...lifted, liftToldOn: "2026-10-20" })).toBe(false);
     expect(liftToldLate({ ...lifted, liftToldOn: "2026-10-21" })).toBe(true);
+  });
+
+  it("keep their dates only for the same restriction", () => {
+    const dates = { liftToldOn: "2026-10-19", liftedOn: "2026-10-20", liftNotes: "By email." };
+    const before = { kind: "restriction", ...dates };
+    const now = { kind: "erasure", outcome: "restricted" };
+    const cleared = { liftToldOn: null, liftedOn: null, liftNotes: "By email." };
+    expect(liftRecord(before, { kind: "restriction", outcome: "completed" }, null)).toEqual(dates);
+    expect(liftRecord(before, now, dates)).toEqual(cleared);
+    expect(liftRecord(before, now, null)).toEqual(cleared);
+    expect(liftRecord(before, now, { ...dates, liftedOn: "2026-10-21" })).toEqual({ ...dates, liftedOn: "2026-10-21" });
+    expect(liftRecord(before, { kind: "restriction", outcome: "declined" }, dates)).toEqual(cleared);
   });
 
   it("count as answered", () => {

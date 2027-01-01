@@ -11,6 +11,7 @@ import {
   isRestriction,
   kindInfo,
   liftedUntold,
+  liftToldLate,
   requestStatus,
   respondedLate,
   restrictionInForce,
@@ -71,6 +72,7 @@ export default async function RequestsPage() {
                       {r.status === "completed" && restrictionInForce(r) && <Pill>Restricted</Pill>}
                       {isRestriction(r) && r.liftedOn && <Pill>Restriction lifted</Pill>}
                       {liftedUntold(r) && <Pill tone="amber">Person to tell</Pill>}
+                      {liftToldLate(r) && <Pill tone="amber">Told late</Pill>}
                     </div>
                     {isOpen(r.status) && (
                       <p className={cx("mt-1 text-xs", r.status === "overdue" ? "text-red-700" : "text-stone-600")}>

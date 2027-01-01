@@ -197,11 +197,13 @@ interface LiftRecord {
 /**
  * What to store about lifting a restriction when a saved request is edited.
  * `submitted` is null when the form didn't ask, which leaves the record alone.
- * The dates go when the request no longer restricts anything; the notes stay.
+ * The dates go when the request no longer restricts anything, or when its kind
+ * changed and they didn't, as they're about another restriction. The notes stay.
  */
-export function liftRecord(before: LiftRecord, now: Pick<RequestLike, "kind" | "outcome">, submitted: LiftRecord | null): LiftRecord {
+export function liftRecord(before: LiftRecord & Pick<RequestLike, "kind">, now: Pick<RequestLike, "kind" | "outcome">, submitted: LiftRecord | null): LiftRecord {
   const { liftToldOn, liftedOn, liftNotes } = submitted ?? before;
-  return isRestriction(now) ? { liftToldOn, liftedOn, liftNotes } : { liftToldOn: null, liftedOn: null, liftNotes };
+  const stale = now.kind !== before.kind && liftToldOn === before.liftToldOn && liftedOn === before.liftedOn;
+  return isRestriction(now) && !stale ? { liftToldOn, liftedOn, liftNotes } : { liftToldOn: null, liftedOn: null, liftNotes };
 }
 
 /**
@@ -227,8 +229,8 @@ export interface ThirdPartyRecord {
  * `submitted` is null when the form didn't ask, which leaves the record alone.
  * Telling someone about one kind of request says nothing about another, so an
  * answer that hasn't changed is cleared when the kind has. So it is when a
- * recorded outcome moves to or from restricting the data instead. That the data
- * was never shared stays true. The notes are always kept.
+ * recorded outcome is removed, or moves to or from restricting the data instead.
+ * That the data was never shared stays true. The notes are always kept.
  */
 export function thirdPartyRecord(
   before: ThirdPartyRecord,
@@ -239,7 +241,7 @@ export function thirdPartyRecord(
   const cleared = { thirdParties: null, thirdPartiesToldOn: null, thirdPartiesNotes };
   if (!kindInfo(kind).tellThirdParties) return cleared;
   const unchanged = thirdParties === before.thirdParties && thirdPartiesToldOn === before.thirdPartiesToldOn;
-  const otherAction = Boolean(before.outcome && outcome) && (before.outcome === "restricted") !== (outcome === "restricted");
+  const otherAction = Boolean(before.outcome) && (!outcome || (before.outcome === "restricted") !== (outcome === "restricted"));
   if ((kind !== before.kind || otherAction) && unchanged && thirdParties !== "not_shared") return cleared;
   return { thirdParties, thirdPartiesToldOn, thirdPartiesNotes };
 }
