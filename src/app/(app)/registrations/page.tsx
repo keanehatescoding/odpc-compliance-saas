@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { buttonClass, Card, EmptyState, PageHeader, ParticularChangeStatusBadge, Pill, StatusBadge } from "@/components/ui";
+import { CHECK_ANSWER, CheckAnswer } from "@/components/registration-check";
+import { buttonClass, Card, cx, EmptyState, PageHeader, ParticularChangeStatusBadge, Pill, StatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { FEE_BANDS, ODPC_FEES, REGISTRATION_ROLES, feeBand, formatKsh, type RegistrationRole } from "@/lib/dpa";
 import { daysToNotify, formatDaysLeft, notifiedLate, notifyBy, particularChangeStatus, roleLabel } from "@/lib/particulars";
 import { listParticularChanges, listRegistrations } from "@/lib/queries";
 import { daysUntilExpiry, registrationStatus, renewalFiled } from "@/lib/registration";
+import { savedCheck } from "@/lib/saved-registration-check";
 import { requireOrgContext } from "@/lib/session";
 
 export const metadata: Metadata = { title: "ODPC registration" };
@@ -15,6 +17,7 @@ export default async function RegistrationsPage() {
   const today = todayInKenya();
   const [regs, changes] = await Promise.all([listRegistrations(org.id), listParticularChanges(org.id)]);
   const registered = regs.some((r) => r.issuedOn);
+  const check = savedCheck(org, today);
   const band = feeBand(org);
   const fees = ODPC_FEES[band];
 
@@ -32,11 +35,35 @@ export default async function RegistrationsPage() {
         }
       />
 
-      {regs.length === 0 ? (
+      {check && (
+        <div className={cx("mb-4 rounded-lg border p-5 text-sm text-stone-800", CHECK_ANSWER[check.result.outcome].tone)}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-stone-900">{CHECK_ANSWER[check.result.outcome].title}</h2>
+              <p className="mt-1 text-xs text-stone-600">Registration check saved on {formatDate(check.checkedOn)}</p>
+            </div>
+            <Link href="/registrations/check" className={buttonClass.link}>
+              Check again
+            </Link>
+          </div>
+          {check.outOfDate && (
+            <p className="mt-3 font-medium">This check is over a year old. Your income or staff may have changed, so check again.</p>
+          )}
+          {regs.length === 0 && <CheckAnswer result={check.result} />}
+          {check.result.band !== band && (
+            <p className="mt-3">
+              These answers put you in a different fee band ({FEE_BANDS[check.result.band].toLowerCase()}) from your size in Settings (
+              {FEE_BANDS[band].toLowerCase()}). Update whichever is wrong.
+            </p>
+          )}
+        </div>
+      )}
+
+      {regs.length === 0 && check ? null : regs.length === 0 ? (
         <EmptyState title="No registrations yet">
           Add the certificate the ODPC issued you, or record the date you applied. Some small organisations don&apos;t have to register.
           <div className="mt-4 flex flex-wrap items-center justify-center gap-4">
-            <Link href="/do-i-need-to-register" className={buttonClass.secondary}>
+            <Link href="/registrations/check" className={buttonClass.secondary}>
               Do I need to register?
             </Link>
             <Link href="/registrations/new" className={buttonClass.primary}>

@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgSequence,
   pgTable,
@@ -37,6 +38,7 @@ import { POLICY_KIND_KEYS } from "../lib/policy";
 import { RETENTION_UNIT_KEYS, type RetentionUnit } from "../lib/retention";
 import { BILLING_INTERVAL_KEYS, TRIAL_DAYS } from "../lib/plans";
 import { LAWFUL_BASIS_KEYS, ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS } from "../lib/dpa";
+import type { SavedAnswers } from "../lib/saved-registration-check";
 import { SERVICE_KEYS, SERVICE_ORDER_STATUS_KEYS } from "../lib/services";
 import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS, THIRD_PARTY_ANSWER_KEYS } from "../lib/subject-request";
 
@@ -174,6 +176,10 @@ export const organizations = pgTable("organizations", {
   kind: orgKindEnum("kind").notNull().default("private"),
   size: orgSizeEnum("size").notNull(),
   kraPin: text("kra_pin"),
+  // Answers to the registration check, and the day they were given. Null until
+  // someone saves one. Read them with savedCheck in lib/saved-registration-check.
+  registrationCheck: jsonb("registration_check").$type<SavedAnswers>(),
+  registrationCheckedOn: date("registration_checked_on", { mode: "string" }),
   // Where renewal reminders go. Falls back to owners' emails when empty.
   reminderEmail: text("reminder_email"),
   // How people reach the organisation about their personal data. Printed in
