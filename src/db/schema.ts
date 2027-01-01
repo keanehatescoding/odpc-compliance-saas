@@ -762,6 +762,8 @@ export const dpias = pgTable(
     // Risk factors the linked activity gained since this DPIA was last checked
     // against it. Kept until someone confirms the DPIA covers them.
     newRiskFactors: text("new_risk_factors").array().notNull().default(sql`'{}'::text[]`),
+    // When it last gained one, so each time earns its own review reminder. Null if that was before reminders existed.
+    newRisksAt: timestamp("new_risks_at", { withTimezone: true }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },
@@ -966,6 +968,32 @@ export const particularChangeAlertLog = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow(),
   },
   (t) => [uniqueIndex("particular_change_alert_log_unique_idx").on(t.changeId, t.kind)],
+);
+
+/**
+ * One row per review an organisation has been emailed about. Each summary email
+ * claims a row for every review it's the first to mention, so each is announced
+ * once per cause: its review date or, for a DPIA, the new risks it hasn't
+ * covered. The item is one of several kinds of record, so it has no foreign key.
+ */
+export const reviewReminderLog = pgTable(
+  "review_reminder_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id").notNull(),
+    cause: text("cause").notNull(),
+    recipients: text("recipients").array().notNull(),
+    // Claimed before sending and marked sent after (see alert-delivery.ts). No sent_at means it's being sent, or the run died first.
+    claimedAt: timestamp("claimed_at", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("review_reminder_log_unique_idx").on(t.itemId, t.cause),
+    index("review_reminder_log_org_idx").on(t.orgId, t.sentAt),
+  ],
 );
 
 /** eTIMS invoice numbers. KRA expects each branch's to run 1, 2, 3, ... */

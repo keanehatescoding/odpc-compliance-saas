@@ -10,7 +10,7 @@ vi.mock("@/db", () => ({ get db() { return ctx.db; } }));
 vi.mock("@/lib/email", async (original) => ({ ...(await original<typeof import("@/lib/email")>()), createEmailSender: () => ctx.send }));
 
 const { GET } = await import("@/app/api/cron/reminders/route");
-const { memberships, organizations, users } = schema;
+const { memberships, organizations, policies, users } = schema;
 const HOUR = 60 * 60 * 1000;
 
 const run = (secret = "s3cret") => GET(new Request("http://localhost/api/cron/reminders", { headers: { authorization: `Bearer ${secret}` } }));
@@ -52,6 +52,13 @@ it("logs nothing when every email goes", async () => {
   expect(res.status).toBe(200);
   expect((await res.json()).billing.sent).toHaveLength(1);
   expect(logged).not.toHaveBeenCalled();
+});
+
+it("sends review reminders", async () => {
+  const [org] = await ctx.db.update(organizations).set({ trialEndsAt: new Date(Date.now() + 1000 * HOUR) }).returning({ id: organizations.id });
+  await ctx.db.insert(policies).values({ orgId: org.id, title: "Retention schedule", kind: "data_protection", approvedOn: "2026-01-01", reviewOn: "2026-06-01" });
+  ctx.send = async () => {};
+  expect((await (await run()).json()).reviews.sent).toMatchObject([{ orgId: org.id, items: 1 }]);
 });
 
 it("refuses a wrong secret without running", async () => {

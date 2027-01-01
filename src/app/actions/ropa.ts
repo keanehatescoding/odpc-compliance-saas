@@ -68,7 +68,7 @@ export async function saveActivity(_prev: FormState, formData: FormData): Promis
       const factors = pendingRiskFactors(dpia.newRiskFactors, dpiaTriggers(before), dpiaTriggers({ ...before, ...data }));
       const added = factors.filter((f) => !dpia.newRiskFactors.includes(f));
       if (added.length > 0 || factors.length !== dpia.newRiskFactors.length) {
-        await tx.update(dpias).set({ newRiskFactors: factors }).where(eq(dpias.id, dpia.id));
+        await tx.update(dpias).set({ newRiskFactors: factors, ...(added.length > 0 ? { newRisksAt: new Date() } : {}) }).where(eq(dpias.id, dpia.id));
       }
       if (added.length > 0) {
         await recordActivity(tx, {

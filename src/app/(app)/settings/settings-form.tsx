@@ -37,7 +37,7 @@ export function SettingsForm({ org, canEdit, ownerEmails }: { org: Organization;
           <TextField name="kraPin" label="KRA PIN" placeholder="P051234567X" initial={org.kraPin ?? ""} {...f} />
           <TextField
             name="reminderEmail"
-            label="Send renewal reminders to"
+            label="Send reminders and alerts to"
             placeholder={ownerEmails.join(", ")}
             hint={`Comma-separated. Leave blank to send to account owners (${ownerEmails.join(", ")}).`}
             initial={org.reminderEmail ?? ""}

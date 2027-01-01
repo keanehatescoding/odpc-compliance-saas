@@ -14,6 +14,7 @@ import { pruneResetTokens } from "@/lib/password-reset";
 import { paystackFromEnv } from "@/lib/paystack";
 import { pruneRateLimits } from "@/lib/rate-limit";
 import { runReminders } from "@/lib/reminders";
+import { runReviewReminders } from "@/lib/review-reminders";
 import { runSubjectRequestAlerts } from "@/lib/subject-request-alerts";
 import { pruneInvitations } from "@/lib/team";
 
@@ -47,6 +48,12 @@ console.log(
   `Checked ${particulars.checked} changes to registered particulars not yet notified; sent ${particulars.sent.length} alerts; ${particulars.failed.length} failed.`,
 );
 for (const f of particulars.failed) console.error(`  ${f.changeId}: ${f.error}`);
+
+const reviews = await runReviewReminders(db, send);
+console.log(
+  `Checked ${reviews.checked} organisations with reviews due; sent ${reviews.sent.length} summaries; ${reviews.failed.length} failed.`,
+);
+for (const f of reviews.failed) console.error(`  ${f.orgId}: ${f.error}`);
 
 // Charge saved cards before the billing emails, so a renewal that goes through isn't followed by an "ended" email.
 const paystack = paystackFromEnv();
@@ -88,7 +95,7 @@ await pruneInvitations(db);
 await prunePayments(db);
 
 process.exit(
-  result.failed.length + breaches.failed.length + requests.failed.length + complaints.failed.length + particulars.failed.length + (renewals?.failed.length ?? 0) + billing.failed.length + (etims?.failed.length ?? 0) + notices.failed.length > 0
+  result.failed.length + breaches.failed.length + requests.failed.length + complaints.failed.length + particulars.failed.length + reviews.failed.length + (renewals?.failed.length ?? 0) + billing.failed.length + (etims?.failed.length ?? 0) + notices.failed.length > 0
     ? 1
     : 0,
 );

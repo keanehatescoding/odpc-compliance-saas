@@ -107,6 +107,18 @@ describe("marking a DPIA for review when its activity changes", () => {
     expect((await stored()).newRiskFactors).toEqual([]);
   });
 
+  it("notes when a risk factor was gained, including one removed and added back, but not on other edits", async () => {
+    await editActivity("systematicMonitoring", "involvesChildren");
+    const first = (await stored()).newRisksAt!;
+    expect(first).toBeInstanceOf(Date);
+    await editSensitive([], "systematicMonitoring", "involvesChildren");
+    expect((await stored()).newRisksAt).toEqual(first);
+    await editActivity("systematicMonitoring");
+    expect((await stored()).newRisksAt).toEqual(first);
+    await editActivity("systematicMonitoring", "involvesChildren");
+    expect((await stored()).newRisksAt!.getTime()).toBeGreaterThan(first.getTime());
+  });
+
   it("clears only when confirmed, and keeps the approval", async () => {
     await editActivity("systematicMonitoring", "involvesChildren", "newTechnology");
     await submitDpia(await openDpia());

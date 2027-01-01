@@ -28,6 +28,7 @@ import {
   refunds,
   registrations,
   reminderLog,
+  reviewReminderLog,
   renewalAttempts,
   savedCards,
   serviceOrders,
@@ -95,7 +96,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
   ]);
 
   const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
-  const [reminders, changeAlerts, affected, updates, breachAlerts, risks, requestAlerts, complaintAlerts, handled, refundRows, invoices] = await Promise.all([
+  const [reminders, changeAlerts, affected, updates, breachAlerts, risks, requestAlerts, complaintAlerts, reviewReminders, handled, refundRows, invoices] = await Promise.all([
     db.select().from(reminderLog).where(and(inArray(reminderLog.registrationId, ids(regs)), isNotNull(reminderLog.sentAt))).orderBy(asc(reminderLog.sentAt)),
     db
       .select()
@@ -116,6 +117,11 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
       .from(complaintAlertLog)
       .where(and(inArray(complaintAlertLog.complaintId, ids(complaintRows)), isNotNull(complaintAlertLog.sentAt)))
       .orderBy(asc(complaintAlertLog.sentAt)),
+    db
+      .select({ itemId: reviewReminderLog.itemId, cause: reviewReminderLog.cause, recipients: reviewReminderLog.recipients, sentAt: reviewReminderLog.sentAt })
+      .from(reviewReminderLog)
+      .where(and(eq(reviewReminderLog.orgId, orgId), isNotNull(reviewReminderLog.sentAt)))
+      .orderBy(asc(reviewReminderLog.sentAt), asc(reviewReminderLog.itemId)),
     db.select().from(processorActivities).where(inArray(processorActivities.processorId, ids(processorRows))),
     db.select().from(refunds).where(inArray(refunds.paymentId, ids(paymentRows))).orderBy(asc(refunds.refundedAt)),
     db.select().from(etimsInvoices).where(inArray(etimsInvoices.paymentId, ids(paymentRows))).orderBy(asc(etimsInvoices.invcNo)),
@@ -197,6 +203,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
     transfers: transferRows.map(({ orgId: _o, ...t }) => t),
     disposals: disposalRows.map(({ orgId: _o, ...d }) => d),
     policies: policyRows.map(({ orgId: _o, ...p }) => p),
+    reviewRemindersSent: reviewReminders,
     payments: paymentRows.map((p) => {
       const sale = invoices.find((i) => i.paymentId === p.id && i.refundId === null);
       return {
@@ -298,6 +305,7 @@ export async function deleteOrganization(
     await tx.delete(trainingSessions).where(eq(trainingSessions.orgId, p.orgId));
     await tx.delete(serviceOrders).where(eq(serviceOrders.orgId, p.orgId));
     await tx.delete(renewalAttempts).where(eq(renewalAttempts.orgId, p.orgId));
+    await tx.delete(reviewReminderLog).where(eq(reviewReminderLog.orgId, p.orgId));
     await tx.delete(billingAlertLog).where(eq(billingAlertLog.orgId, p.orgId));
     await tx.delete(invitations).where(eq(invitations.orgId, p.orgId));
     await tx.delete(memberships).where(eq(memberships.orgId, p.orgId));

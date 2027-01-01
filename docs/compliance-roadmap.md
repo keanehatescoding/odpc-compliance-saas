@@ -17,7 +17,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 | 5 | "Do I need to register?" check, and the missing fee band | Done: a public page answers it, and charities and public bodies see their flat fee | Medium |
 | 6 | Complete the processor contract terms, and record sub-processors | The checklist leaves out required terms | Medium |
 | 7 | Record data sharing agreements | Nothing exists for sharing between controllers | Medium |
-| 8 | Email reminders for reviews | Not a legal duty, but a review date only helps if someone sees it | Medium |
+| 8 | Email reminders for reviews | Done: one summary email when something new is due for review | Medium |
 
 Items 1 to 3 come first because Kinga may give the wrong impression there. The others are things it doesn't cover.
 
@@ -111,10 +111,6 @@ The numbering inside reg. 13(4) and (5) is muddled in the Gazette copy, so have 
 **Law:** reg. 21. Routine sharing between controllers needs an agreement (21(4)). Requests to share are made in writing, with the purpose, duration and safeguards (21(6)).
 
 **To do:** a register like the one for processors, linked to activities.
-
-### Review reminders
-
-Processor contracts, policies, DPIAs, transfers, consents and legitimate interest assessments show overdue reviews only on the dashboard. Add them to the hourly email job, ideally as one summary.
 
 ### From guidance rather than law
 

@@ -14,6 +14,7 @@ import { pruneResetTokens } from "@/lib/password-reset";
 import { paystackFromEnv } from "@/lib/paystack";
 import { pruneRateLimits } from "@/lib/rate-limit";
 import { runReminders } from "@/lib/reminders";
+import { runReviewReminders } from "@/lib/review-reminders";
 import { runSubjectRequestAlerts } from "@/lib/subject-request-alerts";
 import { pruneInvitations } from "@/lib/team";
 
@@ -35,6 +36,7 @@ export async function GET(request: Request) {
   const requests = await runSubjectRequestAlerts(db, send);
   const complaints = await runComplaintAlerts(db, send);
   const particulars = await runParticularChangeAlerts(db, send);
+  const reviews = await runReviewReminders(db, send);
   // Charge saved cards before the billing emails, so a renewal that goes through isn't followed by an "ended" email.
   const paystack = paystackFromEnv();
   const renewals = paystack ? await runAutoRenewals(db, paystack, send) : null;
@@ -49,13 +51,13 @@ export async function GET(request: Request) {
   await pruneVerificationTokens(db);
   await pruneInvitations(db);
   await prunePayments(db);
-  const results = { reminders, breaches, requests, complaints, particulars, renewals, billing, etims, notices };
+  const results = { reminders, breaches, requests, complaints, particulars, reviews, renewals, billing, etims, notices };
   // Logged here, as some failures are reported only once and not every scheduler can
   // print the response: it lists who was emailed, and a GitHub Actions log can be public.
   for (const [job, result] of Object.entries(results)) {
     if (result?.failed.length) console.error(`The hourly job's ${job} had failures:`, JSON.stringify(result.failed));
   }
   const failed =
-    reminders.failed.length + breaches.failed.length + requests.failed.length + complaints.failed.length + particulars.failed.length + (renewals?.failed.length ?? 0) + billing.failed.length + (etims?.failed.length ?? 0) + notices.failed.length > 0;
+    reminders.failed.length + breaches.failed.length + requests.failed.length + complaints.failed.length + particulars.failed.length + reviews.failed.length + (renewals?.failed.length ?? 0) + billing.failed.length + (etims?.failed.length ?? 0) + notices.failed.length > 0;
   return Response.json(results, { status: failed ? 500 : 200 });
 }
