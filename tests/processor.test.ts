@@ -97,6 +97,11 @@ describe("subProcessorGaps", () => {
     ]);
   });
 
+  it("matches an accented name however it was typed", () => {
+    const abroad = { ...host, name: "Caf\u00e9 Cloud", outsideKenya: true, location: "France" };
+    expect(subProcessorGaps(abroad, "Elimu", [payroll], [{ activityId: "a2", recipient: "Cafe\u0301 Cloud" }])).toEqual([]);
+  });
+
   it("wants a transfer record that names them, not just one for the activity", () => {
     const abroad = { ...host, outsideKenya: true, location: "Ireland" };
     const gaps = (recipient: string, activityId: string | null = "a2") => subProcessorGaps(abroad, "Elimu", [payroll], [{ activityId, recipient }]);

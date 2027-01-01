@@ -224,7 +224,13 @@ export default async function DashboardPage() {
       });
     }
     const linked = activities.filter((a) => processorLinks.some((l) => l.processorId === p.id && l.activityId === a.id));
-    for (const s of recipientsWithoutTransfer(subProcessors.filter((x) => x.processorId === p.id), linked, transfers)) {
+    const subs = subProcessors.filter((s) => s.processorId === p.id);
+    if (subs.some((s) => s.outsideKenya)) {
+      for (const a of linked.filter((x) => !x.crossBorder)) {
+        todos.push({ text: `Check whether ${a.name} sends data outside Kenya: ${p.name} uses a sub-processor abroad`, href: `/ropa/${a.id}` });
+      }
+    }
+    for (const s of recipientsWithoutTransfer(subs, linked, transfers)) {
       todos.push({ text: `Record the transfer outside Kenya to ${s.name}, which ${p.name} uses`, href: `/processors/${p.id}` });
     }
   }

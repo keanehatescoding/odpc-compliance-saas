@@ -82,13 +82,26 @@ export async function saveProcessor(_prev: FormState, formData: FormData): Promi
   redirect(`/processors/${processorId}`);
 }
 
-export async function deleteProcessor(id: string): Promise<void> {
+/**
+ * Deletes a processor and its sub-processors. `shownSubIds` are the
+ * sub-processors the page listed: if one was added since, nothing is deleted
+ * and the page says why.
+ */
+export async function deleteProcessor(id: string, shownSubIds: string[]): Promise<void> {
   const { user, org } = await requireActiveOrg();
+  const shown = new Set(Array.isArray(shownSubIds) ? shownSubIds : []);
+  let unseen = false;
   if (typeof id === "string" && isUuid(id)) {
     await db.transaction(async (tx) => {
       const mine = and(eq(processors.id, id), eq(processors.orgId, org.id));
       const [gone] = await tx.select().from(processors).where(mine).for("update");
       if (!gone) return;
+      // The lock above keeps sub-processors from being added from here on.
+      const current = await tx.select({ id: subProcessors.id }).from(subProcessors).where(eq(subProcessors.processorId, id));
+      if (current.some((s) => !shown.has(s.id))) {
+        unseen = true;
+        return;
+      }
       // Its sub-processors go with it, so the history names each one.
       const subs = await tx.delete(subProcessors).where(eq(subProcessors.processorId, id)).returning();
       await tx.delete(processors).where(mine);
@@ -105,7 +118,7 @@ export async function deleteProcessor(id: string): Promise<void> {
     });
   }
   revalidatePath("/", "layout");
-  redirect("/processors");
+  redirect(unseen ? `/processors/${id}?kept=1` : "/processors");
 }
 
 /**

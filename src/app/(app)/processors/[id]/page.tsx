@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { deleteProcessor } from "@/app/actions/processors";
 import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
-import { BackLink, buttonClass, Card, cx, PageHeader, Pill, ProcessorStatusBadge } from "@/components/ui";
+import { BackLink, buttonClass, Card, cx, FormMessage, PageHeader, Pill, ProcessorStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { CONTRACT_TERMS, daysToReview, processorGaps, processorStatus, subProcessorGaps } from "@/lib/processor";
 import { getProcessor, listActivities, listProcessorLinks, listSubProcessors, listTransfers } from "@/lib/queries";
@@ -14,8 +14,9 @@ import { ProcessorForm } from "../processor-form";
 
 export const metadata: Metadata = { title: "Processor" };
 
-export default async function ProcessorPage({ params }: PageProps<"/processors/[id]">) {
+export default async function ProcessorPage({ params, searchParams }: PageProps<"/processors/[id]">) {
   const { id } = await params;
+  const { kept } = await searchParams;
   const { org } = await requireOrgContext();
   const processor = isUuid(id) ? await getProcessor(org.id, id) : null;
   if (!processor) notFound();
@@ -47,7 +48,7 @@ export default async function ProcessorPage({ params }: PageProps<"/processors/[
         title={processor.name}
         actions={
           <DeleteButton
-            action={deleteProcessor.bind(null, processor.id)}
+            action={deleteProcessor.bind(null, processor.id, subs.map((s) => s.id))}
             also={
               subs.length > 0
                 ? `This also deletes the record of ${subs.length === 1 ? `its sub-processor ${subs[0].name}` : `its ${subs.length} sub-processors`}, with when you authorised them.`
@@ -56,6 +57,11 @@ export default async function ProcessorPage({ params }: PageProps<"/processors/[
           />
         }
       />
+      {kept === "1" && (
+        <div className="mb-6 max-w-3xl">
+          <FormMessage message="Nothing was deleted: someone added a sub-processor after you opened this page. Check the list below before deleting." />
+        </div>
+      )}
 
       <Card
         className={cx(

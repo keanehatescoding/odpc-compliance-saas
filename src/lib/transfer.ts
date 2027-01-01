@@ -131,7 +131,7 @@ export function activitiesWithoutTransfer<A extends { id: string; crossBorder: b
   return activities.filter((a) => a.crossBorder && !covered.has(a.id));
 }
 
-const words = (name: string) => ` ${name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+const words = (name: string) => ` ${name.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
 
 /** Whether two records name the same recipient, allowing for a longer form of the name ("Acme" and "Acme Ltd"). */
 function sameRecipient(a: string, b: string): boolean {

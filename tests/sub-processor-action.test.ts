@@ -128,14 +128,21 @@ describe("deleteSubProcessor", () => {
 describe("deleteProcessor", () => {
   it("names the sub-processors that go with it", async () => {
     await saved();
-    await expect(deleteProcessor(processorId)).rejects.toThrow("redirect:/processors");
+    await expect(deleteProcessor(processorId, [(await only()).id])).rejects.toThrow(/^redirect:\/processors$/);
     expect(await ctx.db.select().from(subProcessors)).toEqual([]);
     expect((await summaries()).slice(-2).sort()).toEqual(["deleted the processor “Elimu”", "deleted “Cloud Host”, a sub-processor of “Elimu”"]);
   });
 
+  it("deletes nothing when a sub-processor was added after the page was opened", async () => {
+    await saved();
+    await expect(deleteProcessor(processorId, [])).rejects.toThrow(`redirect:/processors/${processorId}?kept=1`);
+    expect((await only()).name).toBe("Cloud Host");
+    expect(await summaries()).toHaveLength(1);
+  });
+
   it("leaves another organisation's alone", async () => {
     await ctx.db.insert(subProcessors).values({ processorId: otherProcessor, name: "Hidden", service: "Hosting" });
-    await expect(deleteProcessor(otherProcessor)).rejects.toThrow("redirect:/processors");
+    await expect(deleteProcessor(otherProcessor, [(await only()).id])).rejects.toThrow("redirect:/processors");
     expect((await only()).name).toBe("Hidden");
     expect(await ctx.db.select().from(processors)).toHaveLength(2);
   });
