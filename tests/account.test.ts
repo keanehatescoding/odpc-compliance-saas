@@ -24,6 +24,7 @@ const {
   savedCards,
   serviceOrders,
   processorActivities,
+  subProcessors,
   processors,
   subjectRequests,
   complaints,
@@ -114,6 +115,7 @@ beforeEach(async () => {
   await db.insert(particularChangeAlertLog).values({ changeId: change.id, kind: "overdue", recipients: ["owner@sunrise.ke"], claimedAt: t0, sentAt: null });
   const [processor] = await db.insert(processors).values({ orgId, name: "Elimu Systems", service: "Hosts the school system" }).returning({ id: processors.id });
   await db.insert(processorActivities).values({ processorId: processor.id, activityId: activity.id });
+  await db.insert(subProcessors).values({ processorId: processor.id, name: "Savanna Data Centre", service: "Runs the servers", authorisedOn: "2026-02-01" });
   const [induction] = await db
     .insert(trainingSessions)
     .values({ orgId, title: "Induction", heldOn: "2025-09-01", audience: "All staff", topics: "The basics" })
@@ -236,7 +238,7 @@ describe("deleteOrganization", () => {
     expect(r.team.map((m) => m.email).sort()).toEqual(["admin@sunrise.ke", "member@sunrise.ke", "owner@sunrise.ke"]);
     expect(r.card?.authorizationCode).toBe("AUTH_secret");
 
-    for (const table of [registrations, particularChanges, processingActivities, breaches, dpias, subjectRequests, complaints, processors, processorActivities, trainingSessions, consentRecords, interestAssessments, transfers, disposals, policies, reviewReminderLog, invitations, memberships, savedCards]) {
+    for (const table of [registrations, particularChanges, processingActivities, breaches, dpias, subjectRequests, complaints, processors, processorActivities, subProcessors, trainingSessions, consentRecords, interestAssessments, transfers, disposals, policies, reviewReminderLog, invitations, memberships, savedCards]) {
       expect(await db.select().from(table)).toEqual([]);
     }
     const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));

@@ -4,11 +4,11 @@ import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { processingActivities, processorActivities, processors, type Processor } from "@/db/schema";
+import { processingActivities, processorActivities, processors, subProcessors, type Processor } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
-import { parseProcessorForm } from "@/lib/processor-form";
+import { parseProcessorForm, parseSubProcessorForm } from "@/lib/processor-form";
 import { requireActiveOrg } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
 
@@ -96,4 +96,90 @@ export async function deleteProcessor(id: string): Promise<void> {
   }
   revalidatePath("/", "layout");
   redirect("/processors");
+}
+
+/**
+ * Creates or updates a sub-processor of `processorId`. Edits carry its id in a
+ * hidden `id` field. Entries go in the processor's history.
+ */
+export async function saveSubProcessor(processorId: string, _prev: FormState, formData: FormData): Promise<FormState> {
+  const { user, org } = await requireActiveOrg();
+  const rawId = formData.get("id");
+  const id = typeof rawId === "string" && rawId ? rawId : null;
+  if (typeof processorId !== "string" || !isUuid(processorId)) return { message: "Processor not found." };
+  if (id && !isUuid(id)) return { message: "Sub-processor not found." };
+  const parsed = parseSubProcessorForm(formData, todayInKenya());
+  if (!parsed.success) return { errors: fieldErrors(parsed.error), values: formValues(formData) };
+  const data = parsed.data;
+
+  const problem = await db.transaction(async (tx) => {
+    // Locked so the processor can't be deleted while this is saved.
+    const [processor] = await tx
+      .select()
+      .from(processors)
+      .where(and(eq(processors.id, processorId), eq(processors.orgId, org.id)))
+      .for("update");
+    if (!processor) return "Processor not found.";
+    const log = (summary: string) =>
+      recordActivity(tx, { orgId: org.id, actorId: user.id, area: "processor", subjectId: processor.id, summary });
+    const noun = describe.subProcessor(data, processor);
+    if (!id) {
+      await tx.insert(subProcessors).values({ ...data, processorId: processor.id });
+      await log(`added ${noun}`);
+      if (data.authorisedOn) await log(`recorded authorising ${noun}, on ${formatDate(data.authorisedOn)}`);
+      return null;
+    }
+    const mine = and(eq(subProcessors.id, id), eq(subProcessors.processorId, processor.id));
+    const [before] = await tx.select().from(subProcessors).where(mine);
+    if (!before) return "Sub-processor not found.";
+    // A form opened before someone else saved would put back what they changed.
+    if (formData.get("updatedAt") !== before.updatedAt.toISOString()) {
+      return "Someone else changed this since you opened it. Reload the page to see their changes, then make yours again.";
+    }
+    await tx.update(subProcessors).set(data).where(mine);
+
+    let fields = changedFields(before, data, FIELD_LABELS.subProcessor);
+    // Authorising them gets an entry of its own, saying when.
+    if (data.authorisedOn && !before.authorisedOn) {
+      await log(`recorded authorising ${noun}, on ${formatDate(data.authorisedOn)}`);
+      fields = fields.filter((f) => f !== FIELD_LABELS.subProcessor.authorisedOn && f !== FIELD_LABELS.subProcessor.authorisationRef);
+    }
+    const summary = editSummary(noun, fields);
+    if (summary) await log(summary);
+    return null;
+  });
+  if (problem) return { message: problem, values: formValues(formData) };
+
+  revalidatePath("/", "layout");
+  redirect(`/processors/${processorId}`);
+}
+
+export async function deleteSubProcessor(processorId: string, id: string): Promise<void> {
+  const { user, org } = await requireActiveOrg();
+  if (typeof processorId !== "string" || !isUuid(processorId)) redirect("/processors");
+  if (typeof id === "string" && isUuid(id)) {
+    await db.transaction(async (tx) => {
+      const [processor] = await tx
+        .select()
+        .from(processors)
+        .where(and(eq(processors.id, processorId), eq(processors.orgId, org.id)))
+        .for("update");
+      if (!processor) return;
+      const [gone] = await tx
+        .delete(subProcessors)
+        .where(and(eq(subProcessors.id, id), eq(subProcessors.processorId, processor.id)))
+        .returning();
+      if (gone) {
+        await recordActivity(tx, {
+          orgId: org.id,
+          actorId: user.id,
+          area: "processor",
+          subjectId: processor.id,
+          summary: `deleted ${describe.subProcessor(gone, processor)}`,
+        });
+      }
+    });
+  }
+  revalidatePath("/", "layout");
+  redirect(`/processors/${processorId}`);
 }

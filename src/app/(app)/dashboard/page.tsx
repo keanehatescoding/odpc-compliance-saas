@@ -38,6 +38,7 @@ import {
   listProcessors,
   listRegistrations,
   listSubjectRequests,
+  listSubProcessors,
   listTrainingSessions,
   recentReminders,
   recentReviewReminders,
@@ -55,7 +56,7 @@ export default async function DashboardPage() {
   const { org } = await requireOrgContext();
   const today = todayInKenya();
   const now = new Date();
-  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks] = await Promise.all([
+  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks, subProcessors] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
@@ -73,6 +74,7 @@ export default async function DashboardPage() {
     listInterestAssessments(org.id),
     listTransfers(org.id),
     listProcessorLinks(org.id),
+    listSubProcessors(org.id),
   ]);
   const urgentBreaches = breaches
     .map((b) => ({ ...b, status: breachStatus(b, now), deadline: notificationDeadline(b) }))
@@ -214,6 +216,13 @@ export default async function DashboardPage() {
   }
   for (const p of processors) {
     if (processorStatus(p, today) === "review_due") todos.push({ text: `Review your contract with ${p.name}`, href: `/processors/${p.id}` });
+    const unauthorised = subProcessors.filter((s) => s.processorId === p.id && !s.authorisedOn);
+    if (unauthorised.length > 0) {
+      todos.push({
+        text: `Decide whether ${p.name} may use ${unauthorised.length === 1 ? unauthorised[0].name : `${unauthorised.length} sub-processors`}`,
+        href: `/processors/${p.id}`,
+      });
+    }
   }
   for (const a of activitiesWithoutTransfer(activities, transfers)) {
     todos.push({ text: `Record what the transfer outside Kenya relies on for ${a.name}`, href: `/transfers/new?activity=${a.id}` });

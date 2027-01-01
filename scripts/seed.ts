@@ -22,6 +22,7 @@ import {
   registrations,
   serviceOrders,
   processorActivities,
+  subProcessors,
   processors,
   subjectRequests,
   trainingSessions,
@@ -390,6 +391,25 @@ if (studentRecords) {
     { processorId: sms.id, activityId: studentRecords.id },
   ]);
 }
+
+// The school system's backups were agreed to in the contract. The mail service turned up in a later invoice.
+await db.insert(subProcessors).values([
+  {
+    processorId: schoolSystem.id,
+    name: "Savanna Data Centre",
+    service: "Runs the servers the school system and its backups are on.",
+    location: "Nairobi",
+    authorisedOn: addMonths(today, -11),
+    authorisationRef: "Schedule 2 of the signed agreement",
+    sameTerms: true,
+  },
+  {
+    processorId: schoolSystem.id,
+    name: "Barua Mail",
+    service: "Emails fee statements and report cards to parents.",
+    location: "Kenya",
+  },
+]);
 
 // The SMS service hosts abroad. Someone has started the transfer record but not found what it relies on.
 await db.insert(transfers).values({

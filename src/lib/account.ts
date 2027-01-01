@@ -25,6 +25,7 @@ import {
   policies,
   processorActivities,
   processors,
+  subProcessors,
   refunds,
   registrations,
   reminderLog,
@@ -96,7 +97,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
   ]);
 
   const ids = <T extends { id: string }>(rows: T[]) => rows.map((r) => r.id);
-  const [reminders, changeAlerts, affected, updates, breachAlerts, risks, requestAlerts, complaintAlerts, reviewReminders, handled, refundRows, invoices] = await Promise.all([
+  const [reminders, changeAlerts, affected, updates, breachAlerts, risks, requestAlerts, complaintAlerts, reviewReminders, handled, subProcessorRows, refundRows, invoices] = await Promise.all([
     db.select().from(reminderLog).where(and(inArray(reminderLog.registrationId, ids(regs)), isNotNull(reminderLog.sentAt))).orderBy(asc(reminderLog.sentAt)),
     db
       .select()
@@ -123,6 +124,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
       .where(and(eq(reviewReminderLog.orgId, orgId), isNotNull(reviewReminderLog.sentAt)))
       .orderBy(asc(reviewReminderLog.sentAt), asc(reviewReminderLog.itemId)),
     db.select().from(processorActivities).where(inArray(processorActivities.processorId, ids(processorRows))),
+    db.select().from(subProcessors).where(inArray(subProcessors.processorId, ids(processorRows))).orderBy(asc(subProcessors.createdAt)),
     db.select().from(refunds).where(inArray(refunds.paymentId, ids(paymentRows))).orderBy(asc(refunds.refundedAt)),
     db.select().from(etimsInvoices).where(inArray(etimsInvoices.paymentId, ids(paymentRows))).orderBy(asc(etimsInvoices.invcNo)),
   ]);
@@ -196,6 +198,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
     processors: processorRows.map(({ orgId: _o, ...p }) => ({
       ...p,
       activityIds: by(handled, "processorId", p.id).map((h) => h.activityId),
+      subProcessors: by(subProcessorRows, "processorId", p.id).map(({ processorId: _p, ...s }) => s),
     })),
     trainingSessions: trainingRows.map(({ orgId: _o, ...t }) => t),
     consentRecords: consentRows.map(({ orgId: _o, ...c }) => c),

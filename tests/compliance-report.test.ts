@@ -229,6 +229,7 @@ function input(over: Partial<ReportInput> = {}): ReportInput {
     complaints: [],
     processors: [processor()],
     processorLinks: [{ processorId: "p1", activityId: "a1" }],
+    subProcessors: [],
     training: [training()],
     consents: [],
     assessments: [],
@@ -1270,8 +1271,29 @@ describe("processors", () => {
     expect(s.table!.rows[0][2]).toBe("Outside Kenya");
     expect(s.open).toEqual(["Payroll Bureau holds data outside Kenya, but the RoPA records no transfer for: Fee payments."]);
 
+    // Its sub-processor abroad says nothing new about the same activities.
+    const host = { processorId: "p1", name: "Cloud Host", location: "Ireland", outsideKenya: true, authorisedOn: "2026-02-01", sameTerms: true };
+    expect(section({ processors: [abroad], subProcessors: [host] }, "processor").open).toEqual(s.open);
+
     const recorded = section({ processors: [abroad], activities: [activity({ crossBorder: true, transferSafeguards: "Standard clauses" })] }, "processor");
     expect(recorded.open).toEqual([]);
+  });
+
+  it("reports sub-processors nobody authorised, without confirmed terms, or abroad with no transfer recorded", () => {
+    const sub = { processorId: "p1", name: "Cloud Host", location: "Nairobi", outsideKenya: false, authorisedOn: "2026-02-01", sameTerms: true };
+    const fine = section({ subProcessors: [sub] }, "processor");
+    expect(fact(fine, "Sub-processors they use")).toBe("1");
+    expect(fine.open).toEqual([]);
+
+    const s = section(
+      { subProcessors: [sub, { ...sub, name: "Mailer", authorisedOn: null }, { ...sub, name: "Backup Co", sameTerms: false, outsideKenya: true }] },
+      "processor",
+    );
+    expect(s.open).toEqual([
+      "No authorisation is recorded for Payroll Bureau to use: Mailer.",
+      "Whether the same contract terms apply isn't confirmed for those Payroll Bureau uses: Backup Co.",
+      "Payroll Bureau passes data outside Kenya to Backup Co, but the RoPA records no transfer for: Fee payments.",
+    ]);
   });
 });
 

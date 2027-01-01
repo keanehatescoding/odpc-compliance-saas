@@ -1113,6 +1113,35 @@ export const processorActivities = pgTable(
 );
 
 /**
+ * Anyone else a processor passes the data to, such as the host its system runs
+ * on. Regulation 25 of the General Regulations has the processor get the
+ * controller's authorisation first, and bind each one by a contract with the
+ * particulars its own contract with the controller needs.
+ */
+export const subProcessors = pgTable(
+  "sub_processors",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    processorId: uuid("processor_id")
+      .notNull()
+      .references(() => processors.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    // What they do for the processor.
+    service: text("service").notNull(),
+    location: text("location").notNull().default(""),
+    outsideKenya: boolean("outside_kenya").notNull().default(false),
+    // When the organisation agreed to the processor using them. Null until it has.
+    authorisedOn: date("authorised_on", { mode: "string" }),
+    authorisationRef: text("authorisation_ref").notNull().default(""),
+    // The processor's contract with them carries the same terms as its contract with the organisation.
+    sameTerms: boolean("same_terms").notNull().default(false),
+    notes: text("notes").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [index("sub_processors_processor_idx").on(t.processorId)],
+);
+
+/**
  * Data protection training the organisation's staff have had: one row per
  * session held. Section 41 of the Act asks for organisational measures as well
  * as technical ones, and a dated record of who was trained in what is the
@@ -1436,6 +1465,7 @@ export type DpiaRisk = typeof dpiaRisks.$inferSelect;
 export type SubjectRequest = typeof subjectRequests.$inferSelect;
 export type Complaint = typeof complaints.$inferSelect;
 export type Processor = typeof processors.$inferSelect;
+export type SubProcessor = typeof subProcessors.$inferSelect;
 export type TrainingSession = typeof trainingSessions.$inferSelect;
 export type ConsentRecord = typeof consentRecords.$inferSelect;
 export type Disposal = typeof disposals.$inferSelect;

@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import { changedFields, describe as describeRecord, FIELD_LABELS, recordActivity, subjectLinks } from "@/lib/activity";
-import { daysToReview, processorGaps, processorStatus, type ProcessorGapInput } from "@/lib/processor";
-import { parseProcessorForm } from "@/lib/processor-form";
+import { CONTRACT_TERMS, daysToReview, processorGaps, processorStatus, subProcessorGaps, type ProcessorGapInput } from "@/lib/processor";
+import { parseProcessorForm, parseSubProcessorForm } from "@/lib/processor-form";
 import { openTestDb } from "./helpers/db";
 
 const { activityLog, organizations, processingActivities, processorActivities, processors, users } = schema;
@@ -61,6 +61,58 @@ describe("processorGaps", () => {
     expect(processorGaps({ ...abroad, location: "" }, [{ name: "Payroll", crossBorder: true }])).toEqual([
       "Say which country they hold the data in.",
     ]);
+  });
+});
+
+describe("contract terms", () => {
+  it("cover every particular regulation 24(2) lists, and regulation 25", () => {
+    const bases = CONTRACT_TERMS.map((t) => t.basis).join("; ");
+    for (const letter of ["a", "b", "c", "d", "e", "f"]) expect(bases).toContain(`reg. 24(2)(${letter})`);
+    expect(bases).toContain("reg. 25");
+    expect(bases).toContain("s.42(2)(b)");
+  });
+});
+
+describe("subProcessorGaps", () => {
+  const host = { name: "Cloud Host", location: "Nairobi", outsideKenya: false, authorisedOn: "2026-02-01", sameTerms: true };
+  const fees = { name: "Fees", crossBorder: false };
+
+  it("finds nothing missing once they're authorised on the same terms", () => {
+    expect(subProcessorGaps(host, "Elimu", [fees])).toEqual([]);
+  });
+
+  it("asks for the authorisation and the terms", () => {
+    const gaps = subProcessorGaps({ ...host, authorisedOn: null, sameTerms: false }, "Elimu", []);
+    expect(gaps).toHaveLength(2);
+    expect(gaps[0]).toContain("authorisation");
+    expect(gaps[1]).toContain("contract with Cloud Host");
+  });
+
+  it("asks for the country and the transfer when they're abroad", () => {
+    expect(subProcessorGaps({ ...host, outsideKenya: true, location: "" }, "Elimu", [fees, { name: "Payroll", crossBorder: true }])).toEqual([
+      "Say which country they hold the data in.",
+      "They hold data outside Kenya, but your RoPA doesn't record a transfer for: Fees.",
+    ]);
+  });
+});
+
+describe("parseSubProcessorForm", () => {
+  const parse = (over: Record<string, string> = {}) => {
+    const fd = new FormData();
+    for (const [k, v] of Object.entries({ name: "Cloud Host", service: "Hosts it", ...over })) fd.set(k, v);
+    return parseSubProcessorForm(fd, today);
+  };
+  const bad = (over: Record<string, string>) => parse(over).error?.issues.map((i) => i.path[0]);
+
+  it("accepts one nobody has authorised yet", () => {
+    expect(parse().data).toMatchObject({ authorisedOn: null, sameTerms: false, outsideKenya: false });
+    expect(parse({ authorisedOn: today, sameTerms: "on" }).data).toMatchObject({ authorisedOn: today, sameTerms: true });
+  });
+
+  it("needs a name, a service and a date that makes sense", () => {
+    expect(bad({ name: "", service: "" })).toEqual(["name", "service"]);
+    expect(bad({ authorisedOn: "2026-10-11" })).toEqual(["authorisedOn"]);
+    expect(bad({ authorisationRef: "Schedule 2" })).toEqual(["authorisedOn"]);
   });
 });
 

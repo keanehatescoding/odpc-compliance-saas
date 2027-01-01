@@ -351,6 +351,13 @@
       "when": 1798823562190,
       "tag": "0049_sparkling_captain_cross",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1798827750130,
+      "tag": "0050_lovely_vargas",
+      "breakpoints": true
     }
   ]
 }
