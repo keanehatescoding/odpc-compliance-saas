@@ -344,6 +344,13 @@
       "when": 1798813342158,
       "tag": "0048_volatile_sister_grimm",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1798820272700,
+      "tag": "0049_little_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

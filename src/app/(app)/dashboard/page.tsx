@@ -40,6 +40,7 @@ import {
   listSubjectRequests,
   listTrainingSessions,
   recentReminders,
+  recentReviewReminders,
 } from "@/lib/queries";
 import { daysUntilExpiry, registrationStatus, STATUS_SEVERITY, worstStatus } from "@/lib/registration";
 import { dpiaRecommended } from "@/lib/ropa";
@@ -54,11 +55,12 @@ export default async function DashboardPage() {
   const { org } = await requireOrgContext();
   const today = todayInKenya();
   const now = new Date();
-  const [regs, changes, activities, reminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks] = await Promise.all([
+  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
     recentReminders(org.id),
+    recentReviewReminders(org.id),
     listBreaches(org.id),
     listDpias(org.id),
     listSubjectRequests(org.id),
@@ -85,6 +87,17 @@ export default async function DashboardPage() {
   const check = savedCheck(org, today);
   const unfiled = nothingFiled(regStatuses);
   const exempt = unfiled && Boolean(check?.exempt);
+  const reminders = [
+    ...renewalReminders.map((r) => ({
+      ...r,
+      text: `${REGISTRATION_ROLES[r.role as RegistrationRole]} · ${
+        r.thresholdDays > 0 ? `${r.thresholdDays}-day notice` : r.thresholdDays === 0 ? "expiry-day notice" : `${-r.thresholdDays} days overdue`
+      }`,
+    })),
+    ...reviewReminders.map((r) => ({ ...r, id: r.sentAt.toISOString(), text: `Reviews · ${r.items} due` })),
+  ]
+    .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
+    .slice(0, 5);
   const assessed = new Set(dpias.map((d) => d.dpia.activityId));
   const needsDpia = activities.filter((a) => dpiaRecommended(a) && !assessed.has(a.id));
   const sensitive = activities.filter((a) => a.sensitiveCategories.length > 0);
@@ -371,20 +384,13 @@ export default async function DashboardPage() {
         </div>
         {reminders.length === 0 ? (
           <p className="mt-4 text-sm text-stone-600">
-            None sent yet. Reminders go out 90, 60, 30, 14, 7 and 1 days before a certificate expires.
+            None sent yet. Reminders go out 90, 60, 30, 14, 7 and 1 days before a certificate expires, and when a review comes due.
           </p>
         ) : (
           <ul className="mt-4 divide-y divide-stone-100 text-sm">
             {reminders.map((r) => (
               <li key={r.id} className="flex justify-between gap-4 py-2">
-                <span>
-                  {REGISTRATION_ROLES[r.role as RegistrationRole]} ·{" "}
-                  {r.thresholdDays > 0
-                    ? `${r.thresholdDays}-day notice`
-                    : r.thresholdDays === 0
-                      ? "expiry-day notice"
-                      : `${-r.thresholdDays} days overdue`}
-                </span>
+                <span>{r.text}</span>
                 <span className="text-stone-500">
                   {r.recipients.join(", ")} · {r.sentAt.toLocaleDateString("en-KE", { timeZone: "Africa/Nairobi" })}
                 </span>

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
 import {
   breachActivities,
@@ -19,6 +19,7 @@ import {
   processors,
   registrations,
   reminderLog,
+  reviewReminderLog,
   subjectRequests,
   trainingSessions,
   users,
@@ -91,6 +92,18 @@ export function recentReminders(orgId: string, limit = 5) {
     // Not one a run is still sending.
     .where(and(eq(registrations.orgId, orgId), isNotNull(reminderLog.sentAt)))
     .orderBy(desc(reminderLog.sentAt))
+    .limit(limit)
+    .then((rows) => rows.map((r) => ({ ...r, sentAt: r.sentAt! })));
+}
+
+/** The latest review summaries emailed, with how many reviews each announced. */
+export function recentReviewReminders(orgId: string, limit = 5) {
+  return db
+    .select({ sentAt: reviewReminderLog.sentAt, recipients: reviewReminderLog.recipients, items: count() })
+    .from(reviewReminderLog)
+    .where(and(eq(reviewReminderLog.orgId, orgId), isNotNull(reviewReminderLog.sentAt)))
+    .groupBy(reviewReminderLog.sentAt, reviewReminderLog.recipients)
+    .orderBy(desc(reviewReminderLog.sentAt))
     .limit(limit)
     .then((rows) => rows.map((r) => ({ ...r, sentAt: r.sentAt! })));
 }
