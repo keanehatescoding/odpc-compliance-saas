@@ -82,6 +82,15 @@ it("keeps the dates a restriction was lifted only while there is a restriction",
   expect(await current()).toMatchObject({ outcome: "completed", liftToldOn: null, liftedOn: null, liftNotes: lift.liftNotes });
 });
 
+it("keeps who reconsidered a decision when the form doesn't ask", async () => {
+  const { id } = await current();
+  const review = { reviewedBy: "Head of credit", reviewConsidered: "Payslips." };
+  await expect(save({ id, ...done, kind: "automated", response: "Loan approved.", ...review })).rejects.toThrow("redirect:");
+  expect((await summaries()).join("\n")).toMatch(/the automated decision review request received 1 Sept 2026/);
+  await expect(save({ id, ...done, response: "Loan approved." })).rejects.toThrow("redirect:");
+  expect(await current()).toMatchObject({ kind: "erasure", ...review });
+});
+
 it("refuses a save made on an older version, without losing what was typed", async () => {
   const { id, updatedAt } = await current();
   await ctx.db.update(subjectRequests).set({ updatedAt: new Date(updatedAt.getTime() - 60_000) }).where(eq(subjectRequests.id, id));

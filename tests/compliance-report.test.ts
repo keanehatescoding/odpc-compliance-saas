@@ -874,7 +874,7 @@ describe("direct marketing", () => {
 });
 
 describe("data subject requests", () => {
-  const request = { kind: "access", receivedOn: "2026-09-01", outcome: "completed", respondedOn: "2026-09-05", thirdParties: null, liftToldOn: null, liftedOn: null };
+  const request = { kind: "access", receivedOn: "2026-09-01", outcome: "completed", respondedOn: "2026-09-05", thirdParties: null, liftToldOn: null, liftedOn: null, representative: "", representativeAuthority: "" };
 
   it("counts by type without naming anyone", () => {
     const s = section(
@@ -904,6 +904,25 @@ describe("data subject requests", () => {
   it("reports a request past its deadline", () => {
     const s = section({ requests: [{ ...request, receivedOn: "2026-10-01", outcome: null, respondedOn: null }] }, "request");
     expect(s.open).toEqual(["Access request received 1 Oct 2026: not answered, 2 days overdue (7 days allowed)."]);
+  });
+
+  it("keeps requests with no set time apart, and reports a representative nothing vouches for", () => {
+    const s = section(
+      {
+        requests: [
+          { ...request, kind: "automated", respondedOn: "2026-10-20" },
+          { ...request, kind: "access", representative: "Mother", representativeAuthority: "Birth certificate" },
+          { ...request, kind: "access", representative: "Advocate" },
+        ],
+      },
+      "request",
+    );
+    expect(fact(s, "Answered within the time allowed")).toBe("2");
+    expect(fact(s, "Answered, with no set time")).toBe("1");
+    expect(s.table!.rows).toContainEqual(["Reconsider an automated decision", "No set time", "1", "1 answered", "–", "0"]);
+    expect(s.open).toEqual([
+      "Access request received 1 Sept 2026: made on someone's behalf, but nothing says what shows they may act for them (s.27 of the Data Protection Act).",
+    ]);
   });
 
   it("counts restrictions in force and reports one lifted without telling the person", () => {

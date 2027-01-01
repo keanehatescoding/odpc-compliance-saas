@@ -7,7 +7,7 @@ import { Card, FormMessage, SelectField, TextArea, TextField } from "@/component
 import type { SubjectRequest } from "@/db/schema";
 import { isRestriction, kindInfo, REQUEST_KIND_KEYS, REQUEST_KINDS, REQUEST_OUTCOMES, THIRD_PARTY_ANSWERS } from "@/lib/subject-request";
 
-const KIND_OPTIONS = Object.fromEntries(REQUEST_KIND_KEYS.map((k) => [k, `${REQUEST_KINDS[k].label} (${REQUEST_KINDS[k].days} days)`]));
+const KIND_OPTIONS = Object.fromEntries(REQUEST_KIND_KEYS.map((k) => [k, `${REQUEST_KINDS[k].label} (${REQUEST_KINDS[k].days ? `${REQUEST_KINDS[k].days} days` : "no set time"})`]));
 
 export function RequestForm({
   request,
@@ -24,6 +24,8 @@ export function RequestForm({
   // Restricting instead only answers a correction or erasure.
   const { restricted: _r, ...otherOutcomes } = REQUEST_OUTCOMES;
   const outcomes = request && (kindInfo(request.kind).restrictInstead || request.outcome === "restricted") ? REQUEST_OUTCOMES : otherOutcomes;
+  // After a refused save this is the kind just chosen, so what it asks for can be filled in.
+  const automated = request && (state?.values?.kind ?? request.kind) === "automated";
   const tell = request && kindInfo(request.kind).tellThirdParties;
 
   return (
@@ -41,7 +43,7 @@ export function RequestForm({
             label="What they asked for"
             options={KIND_OPTIONS}
             placeholder="Choose one"
-            hint="The days to respond are set by the Data Protection (General) Regulations."
+            hint="The days to respond are set by the Data Protection (General) Regulations. The law gives no number for two of these."
             initial={request?.kind}
             {...f}
           />
@@ -49,7 +51,7 @@ export function RequestForm({
             name="receivedOn"
             label="Received on"
             type="date"
-            hint="The deadline counts from this day."
+            hint="Any deadline counts from this day."
             initial={request ? request.receivedOn : defaults?.receivedOn}
             {...f}
           />
@@ -65,7 +67,7 @@ export function RequestForm({
         <TextField name="channel" label="How it arrived" placeholder="e.g. Email to info@, letter, at reception" initial={request?.channel} {...f} />
       </Card>
 
-      <Card className="space-y-5">
+      <Card id="who-asked" className="space-y-5">
         <h2 className="font-semibold">Who asked</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="requesterName" label="Data subject" initial={request?.requesterName} {...f} />
@@ -75,8 +77,16 @@ export function RequestForm({
           name="representative"
           label="Made on their behalf by (if anyone)"
           placeholder="e.g. Parent, guardian, advocate"
-          hint="Check they are authorised to act for the data subject before you respond."
+          hint="A parent or guardian for a child, a guardian or administrator for someone who can't act because of a disability, or anyone they've authorised (s.27 of the Act)."
           initial={request?.representative}
+          {...f}
+        />
+        <TextField
+          name="representativeAuthority"
+          label="What shows they may act for them"
+          placeholder="e.g. Signed letter and a copy of both IDs; birth certificate"
+          hint="Check this before you respond. If you're not sure, you can hold the request until you've seen proof."
+          initial={request?.representativeAuthority}
           {...f}
         />
         <TextField
@@ -103,12 +113,33 @@ export function RequestForm({
             />
             <TextField name="respondedOn" label="Responded on" type="date" initial={request.respondedOn ?? ""} {...f} />
           </div>
+          {automated && (
+            <>
+              <TextField
+                name="reviewedBy"
+                label="Who reconsidered the decision"
+                placeholder="e.g. Jane Atieno, head of credit"
+                hint="A person with the authority to change it. Choose &ldquo;Done as asked&rdquo; once they've reconsidered it, even if the decision stays the same."
+                initial={request.reviewedBy}
+                {...f}
+              />
+              <TextArea
+                name="reviewConsidered"
+                label="What they took into account"
+                placeholder="e.g. The score and how it was reached, and the payslips they sent"
+                initial={request.reviewConsidered}
+                {...f}
+              />
+            </>
+          )}
           <TextArea
             name="response"
-            label="What you did, and why if you didn't do as asked"
+            label={automated ? "What you did, and the outcome" : "What you did, and why if you didn't do as asked"}
             rows={4}
             hint={
-              kindInfo(request.kind).restrictInstead
+              automated
+                ? "You must tell the person both in writing. If you decline, give them your reasons."
+                : kindInfo(request.kind).restrictInstead
                 ? "If you decline, you must give the person your reasons in writing. If you restricted the data instead, say what it's evidence for and how you told them."
                 : "If you decline, you must give the person your reasons in writing."
             }

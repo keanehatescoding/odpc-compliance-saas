@@ -84,6 +84,7 @@ import { notifiedLate as particularsNotifiedLate, notifyBy, roleLabel, type Part
 import { daysUntilExpiry, registrationStatus, STATUS_LABEL, type RegistrationLike } from "./registration";
 import { dpiaRecommended, type ActivityInput } from "./ropa";
 import {
+  authorityUnrecorded,
   daysToRespond,
   formatDaysLeft,
   isOpen,
@@ -236,7 +237,7 @@ export interface ReportInput {
   dpias: ReportDpia[];
   dpiaRisks: ReportDpiaRisk[];
   breaches: ReportBreach[];
-  requests: (ThirdPartyLike & RestrictionLike)[];
+  requests: (ThirdPartyLike & RestrictionLike & { representative: string; representativeAuthority: string })[];
   complaints: ReportComplaint[];
   processors: ReportProcessor[];
   processorLinks: { processorId: string; activityId: string }[];
@@ -747,6 +748,8 @@ function breachSection(input: ReportInput, periodFrom: string): ReportSection {
   };
 }
 
+const hasDeadline = (kind: string) => kindInfo(kind).days !== null;
+
 function requestSection(input: ReportInput, today: string, periodFrom: string): ReportSection {
   const inPeriod = input.requests.filter((r) => r.receivedOn >= periodFrom);
   const answered = inPeriod.filter((r) => !isOpen(requestStatus(r, today)));
@@ -754,7 +757,7 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
     .filter((r) => requestStatus(r, today) === "overdue")
     .map((r) => {
       const info = kindInfo(r.kind);
-      return `${info.short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: not answered, ${formatDaysLeft(daysToRespond(r, today))} (${info.days} days allowed).`;
+      return `${info.short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: not answered, ${formatDaysLeft(daysToRespond(r, today)!)} (${info.days} days allowed).`;
     });
   for (const r of input.requests.filter(thirdPartiesOutstanding)) {
     const info = kindInfo(r.kind);
@@ -768,6 +771,12 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
     );
   }
 
+  for (const r of input.requests.filter(authorityUnrecorded)) {
+    open.push(
+      `${kindInfo(r.kind).short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: made on someone's behalf, but nothing says what shows they may act for them (s.27 of the Data Protection Act).`,
+    );
+  }
+
   const rows = REQUEST_KIND_KEYS.map((kind) => {
     const of = inPeriod.filter((r) => r.kind === kind);
     const done = of.filter((r) => !isOpen(requestStatus(r, today)));
@@ -776,22 +785,23 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
     .filter(({ of }) => of.length > 0)
     .map(({ kind, of, done }) => [
       kindInfo(kind).label,
-      `${kindInfo(kind).days} days`,
+      hasDeadline(kind) ? `${kindInfo(kind).days} days` : "No set time",
       count(of.length),
-      count(done.filter((r) => !respondedLate(r)).length),
-      count(done.filter(respondedLate).length),
+      hasDeadline(kind) ? count(done.filter((r) => !respondedLate(r)).length) : `${count(done.length)} answered`,
+      hasDeadline(kind) ? count(done.filter(respondedLate).length) : "–",
       count(of.length - done.length),
     ]);
 
   return {
     key: "request",
     heading: "Data subject requests",
-    basis: "Data Protection Act, 2019, ss.26, 34 and 40; Data Protection (General) Regulations, 2021, regs. 7–12 and 18",
+    basis: "Data Protection Act, 2019, ss.26, 27, 34, 35 and 40; Data Protection (General) Regulations, 2021, regs. 7–13, 18 and 20",
     href: "/requests",
     facts: [
       { label: "Requests received in the period", value: count(inPeriod.length) },
-      { label: "Answered within the time allowed", value: count(answered.filter((r) => !respondedLate(r)).length) },
+      { label: "Answered within the time allowed", value: count(answered.filter((r) => hasDeadline(r.kind) && !respondedLate(r)).length) },
       { label: "Answered late", value: count(answered.filter(respondedLate).length) },
+      { label: "Answered, with no set time", value: count(answered.filter((r) => !hasDeadline(r.kind)).length) },
       { label: "Restricted instead of corrected or erased", value: count(answered.filter((r) => r.outcome === "restricted").length) },
       { label: "Declined, with reasons", value: count(answered.filter((r) => r.outcome === "declined").length) },
       { label: "Awaiting a response", value: count(inPeriod.length - answered.length) },

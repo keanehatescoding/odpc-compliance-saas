@@ -211,10 +211,13 @@ export const FIELD_LABELS = {
     requesterName: "data subject",
     requesterContact: "contact details",
     representative: "made on their behalf by",
+    representativeAuthority: "what shows they may act for them",
     identityCheck: "identity check",
     outcome: "outcome",
     respondedOn: "responded on",
     response: "response",
+    reviewedBy: "who reconsidered the decision",
+    reviewConsidered: "what they took into account",
     thirdParties: "whether third parties were told",
     thirdPartiesToldOn: "third parties told on",
     thirdPartiesNotes: "notes on third parties",
@@ -380,6 +383,8 @@ const REQUEST_NOUN: Record<RequestKind, string> = {
   objection: "objection",
   portability: "portability",
   marketing: "marketing opt-out",
+  automated: "automated decision review",
+  anonymity: "anonymity",
 };
 
 /**

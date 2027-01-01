@@ -107,8 +107,9 @@ async function sentKinds(db: Db, requestId: string, now: Date): Promise<Set<stri
   return new Set(rows.map((r) => r.kind));
 }
 
+// Only a request with a deadline gets an alert, so there's always a day count here.
 function alertSubject(orgName: string, r: SubjectRequest, today: string): string {
-  const left = daysToRespond(r, today);
+  const left = daysToRespond(r, today)!;
   const what = `${kindInfo(r.kind).short} from ${r.requesterName}`;
   if (left < 0) return `${orgName}: response to ${what} is overdue`;
   return `${orgName}: respond to ${what} (${formatDaysLeft(left)})`;
@@ -117,7 +118,7 @@ function alertSubject(orgName: string, r: SubjectRequest, today: string): string
 function alertBody(orgName: string, r: SubjectRequest, today: string, link: string): string {
   const info = kindInfo(r.kind);
   const due = formatDate(responseDueOn(r));
-  const left = daysToRespond(r, today);
+  const left = daysToRespond(r, today)!;
   return [
     `Hello,`,
     ``,

@@ -5,6 +5,7 @@ import { formatDate, todayInKenya } from "@/lib/dates";
 import { listSubjectRequests } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import {
+  authorityUnrecorded,
   daysToRespond,
   formatDaysLeft,
   isOpen,
@@ -67,6 +68,7 @@ export default async function RequestsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <RequestStatusBadge status={r.status} />
                       {!isOpen(r.status) && respondedLate(r) && <Pill tone="amber">Late</Pill>}
+                      {authorityUnrecorded(r) && <Pill tone="amber">Authority to check</Pill>}
                       {thirdPartiesOutstanding(r) && <Pill tone="amber">Third parties to tell</Pill>}
                       {/* The status already says so when the data was restricted instead. */}
                       {r.status === "completed" && restrictionInForce(r) && <Pill>Restricted</Pill>}
@@ -76,7 +78,9 @@ export default async function RequestsPage() {
                     </div>
                     {isOpen(r.status) && (
                       <p className={cx("mt-1 text-xs", r.status === "overdue" ? "text-red-700" : "text-stone-600")}>
-                        Due {formatDate(responseDueOn(r))} · {formatDaysLeft(daysToRespond(r, today))}
+                        {responseDueOn(r)
+                          ? `Due ${formatDate(responseDueOn(r))} · ${formatDaysLeft(daysToRespond(r, today)!)}`
+                          : "No set time to respond"}
                       </p>
                     )}
                   </td>
