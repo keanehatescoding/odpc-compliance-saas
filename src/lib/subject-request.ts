@@ -19,6 +19,8 @@ export interface RequestKindInfo {
   declineNote?: string;
   /** Set when anyone the data was shared with has to be told too. */
   tellThirdParties?: { what: string; provision: string };
+  /** Set when data needed as evidence must be restricted rather than changed or deleted (s.40(3)). */
+  restrictInstead?: true;
 }
 
 export const REQUEST_KINDS = {
@@ -35,6 +37,7 @@ export const REQUEST_KINDS = {
     regulation: "reg. 10",
     declineDays: 7,
     tellThirdParties: { what: "correction", provision: "s.40(2) of the Data Protection Act" },
+    restrictInstead: true,
   },
   erasure: {
     label: "Delete their data",
@@ -44,6 +47,7 @@ export const REQUEST_KINDS = {
     declineNote:
       "Erasure can be refused only where you must keep the data: for freedom of expression, a legal obligation, a public-interest task, archiving or research, or a legal claim.",
     tellThirdParties: { what: "erasure", provision: "s.40(2) of the Data Protection Act" },
+    restrictInstead: true,
   },
   restriction: {
     label: "Restrict processing",
@@ -86,6 +90,7 @@ export const REQUEST_KIND_LABELS = Object.fromEntries(REQUEST_KIND_KEYS.map((k) 
 
 export const REQUEST_OUTCOMES = {
   completed: "Done as asked",
+  restricted: "Restricted instead, as it's needed as evidence",
   declined: "Declined",
 } as const;
 
@@ -126,10 +131,10 @@ export function daysToRespond(r: Pick<RequestLike, "kind" | "receivedOn">, today
   return daysBetween(today, responseDueOn(r));
 }
 
-export type RequestStatus = "open" | "due_soon" | "overdue" | "completed" | "declined";
+export type RequestStatus = "open" | "due_soon" | "overdue" | RequestOutcome;
 
 export function requestStatus(r: RequestLike, today: string): RequestStatus {
-  if (r.outcome === "completed" || r.outcome === "declined") return r.outcome;
+  if (r.outcome) return r.outcome as RequestOutcome;
   const left = daysToRespond(r, today);
   if (left < 0) return "overdue";
   return left <= DUE_SOON_DAYS ? "due_soon" : "open";
@@ -140,6 +145,7 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   due_soon: "Due soon",
   overdue: "Overdue",
   completed: "Completed",
+  restricted: "Restricted instead",
   declined: "Declined",
 };
 
@@ -157,18 +163,62 @@ export interface ThirdPartyLike extends RequestLike {
   thirdParties: ThirdPartyAnswer | string | null;
 }
 
+export interface RestrictionLike extends RequestLike {
+  /** When the person was told it would be lifted. */
+  liftToldOn: string | null;
+  liftedOn: string | null;
+}
+
+/** The response restricted the data, whether or not that's since been lifted. */
+export function isRestriction(r: Pick<RequestLike, "kind" | "outcome">): boolean {
+  return r.outcome === "restricted" || (r.kind === "restriction" && r.outcome === "completed");
+}
+
+export function restrictionInForce(r: RestrictionLike): boolean {
+  return isRestriction(r) && !r.liftedOn;
+}
+
+/** Lifted, but nothing says the person was told, which s.34(2)(b) asks for beforehand. */
+export function liftedUntold(r: RestrictionLike): boolean {
+  return isRestriction(r) && Boolean(r.liftedOn) && !r.liftToldOn;
+}
+
+/** Told, but only after it was lifted. */
+export function liftToldLate(r: RestrictionLike): boolean {
+  return Boolean(r.liftedOn && r.liftToldOn && r.liftToldOn > r.liftedOn);
+}
+
+interface LiftRecord {
+  liftToldOn: string | null;
+  liftedOn: string | null;
+  liftNotes: string;
+}
+
 /**
- * A correction, erasure or restriction was made, but nothing says whether the
+ * What to store about lifting a restriction when a saved request is edited.
+ * `submitted` is null when the form didn't ask, which leaves the record alone.
+ * The dates go when the request no longer restricts anything, or when its kind
+ * changed and they didn't, as they're about another restriction. The notes stay.
+ */
+export function liftRecord(before: LiftRecord & Pick<RequestLike, "kind">, now: Pick<RequestLike, "kind" | "outcome">, submitted: LiftRecord | null): LiftRecord {
+  const { liftToldOn, liftedOn, liftNotes } = submitted ?? before;
+  const stale = now.kind !== before.kind && liftToldOn === before.liftToldOn && liftedOn === before.liftedOn;
+  return isRestriction(now) && !stale ? { liftToldOn, liftedOn, liftNotes } : { liftToldOn: null, liftedOn: null, liftNotes };
+}
+
+/**
+ * A correction, erasure or restriction was made, or the data restricted instead, but nothing says whether the
  * third parties the data was shared with were told. Open requests are left
  * out, as they're already listed as needing a response, and so are declined
  * ones, which leave nothing to pass on.
  */
 export function thirdPartiesOutstanding(r: ThirdPartyLike): boolean {
-  return Boolean(kindInfo(r.kind).tellThirdParties) && r.outcome === "completed" && !r.thirdParties;
+  return Boolean(kindInfo(r.kind).tellThirdParties) && (r.outcome === "completed" || r.outcome === "restricted") && !r.thirdParties;
 }
 
 export interface ThirdPartyRecord {
   kind: string;
+  outcome: string | null;
   thirdParties: string | null;
   thirdPartiesToldOn: string | null;
   thirdPartiesNotes: string;
@@ -178,15 +228,21 @@ export interface ThirdPartyRecord {
  * What to store about third parties when a saved request is edited.
  * `submitted` is null when the form didn't ask, which leaves the record alone.
  * Telling someone about one kind of request says nothing about another, so an
- * answer that hasn't changed is cleared when the kind has. That the data was
- * never shared stays true. The notes are always kept.
+ * answer that hasn't changed is cleared when the kind has. So it is when a
+ * recorded outcome is removed, or moves to or from restricting the data instead.
+ * That the data was never shared stays true. The notes are always kept.
  */
-export function thirdPartyRecord(before: ThirdPartyRecord, kind: string, submitted: Omit<ThirdPartyRecord, "kind"> | null): Omit<ThirdPartyRecord, "kind"> {
+export function thirdPartyRecord(
+  before: ThirdPartyRecord,
+  { kind, outcome }: Pick<ThirdPartyRecord, "kind" | "outcome">,
+  submitted: Omit<ThirdPartyRecord, "kind" | "outcome"> | null,
+): Omit<ThirdPartyRecord, "kind" | "outcome"> {
   const { thirdParties, thirdPartiesToldOn, thirdPartiesNotes } = submitted ?? before;
   const cleared = { thirdParties: null, thirdPartiesToldOn: null, thirdPartiesNotes };
   if (!kindInfo(kind).tellThirdParties) return cleared;
   const unchanged = thirdParties === before.thirdParties && thirdPartiesToldOn === before.thirdPartiesToldOn;
-  if (kind !== before.kind && unchanged && thirdParties !== "not_shared") return cleared;
+  const otherAction = Boolean(before.outcome) && (!outcome || (before.outcome === "restricted") !== (outcome === "restricted"));
+  if ((kind !== before.kind || otherAction) && unchanged && thirdParties !== "not_shared") return cleared;
   return { thirdParties, thirdPartiesToldOn, thirdPartiesNotes };
 }
 

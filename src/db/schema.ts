@@ -814,6 +814,12 @@ export const subjectRequests = pgTable(
     thirdPartiesToldOn: date("third_parties_told_on", { mode: "string" }),
     // Who they are and how they were told, or why some couldn't be.
     thirdPartiesNotes: text("third_parties_notes").notNull().default(""),
+    // For a response that restricted the data: when it was lifted, and when the
+    // person was told it would be, which has to come first (s.34(2)(b)).
+    liftToldOn: date("lift_told_on", { mode: "string" }),
+    liftedOn: date("lifted_on", { mode: "string" }),
+    // Why it was lifted, and how the person was told.
+    liftNotes: text("lift_notes").notNull().default(""),
     loggedBy: uuid("logged_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },

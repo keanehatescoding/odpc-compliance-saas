@@ -87,11 +87,16 @@ import {
   daysToRespond,
   formatDaysLeft,
   isOpen,
+  isRestriction,
   kindInfo,
+  liftedUntold,
+  liftToldLate,
   REQUEST_KIND_KEYS,
   requestStatus,
   respondedLate,
+  restrictionInForce,
   thirdPartiesOutstanding,
+  type RestrictionLike,
   type ThirdPartyLike,
 } from "./subject-request";
 import {
@@ -231,7 +236,7 @@ export interface ReportInput {
   dpias: ReportDpia[];
   dpiaRisks: ReportDpiaRisk[];
   breaches: ReportBreach[];
-  requests: ThirdPartyLike[];
+  requests: (ThirdPartyLike & RestrictionLike)[];
   complaints: ReportComplaint[];
   processors: ReportProcessor[];
   processorLinks: { processorId: string; activityId: string }[];
@@ -754,7 +759,12 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
   for (const r of input.requests.filter(thirdPartiesOutstanding)) {
     const info = kindInfo(r.kind);
     open.push(
-      `${info.short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: done, but nothing says whether third parties the data was shared with were told (${info.tellThirdParties!.provision}).`,
+      `${info.short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: ${r.outcome === "restricted" ? "data restricted instead" : "done"}, but nothing says whether third parties the data was shared with were told (${info.tellThirdParties!.provision}).`,
+    );
+  }
+  for (const r of input.requests.filter(liftedUntold)) {
+    open.push(
+      `${kindInfo(r.kind).short.replace(/^./, (c) => c.toUpperCase())} received ${formatDate(r.receivedOn)}: the restriction was lifted on ${formatDate(r.liftedOn)}, but nothing says the person was told first (s.34(2)(b) of the Data Protection Act).`,
     );
   }
 
@@ -776,14 +786,17 @@ function requestSection(input: ReportInput, today: string, periodFrom: string): 
   return {
     key: "request",
     heading: "Data subject requests",
-    basis: "Data Protection Act, 2019, ss.26 and 40; Data Protection (General) Regulations, 2021, regs. 7–12 and 18",
+    basis: "Data Protection Act, 2019, ss.26, 34 and 40; Data Protection (General) Regulations, 2021, regs. 7–12 and 18",
     href: "/requests",
     facts: [
       { label: "Requests received in the period", value: count(inPeriod.length) },
       { label: "Answered within the time allowed", value: count(answered.filter((r) => !respondedLate(r)).length) },
       { label: "Answered late", value: count(answered.filter(respondedLate).length) },
+      { label: "Restricted instead of corrected or erased", value: count(answered.filter((r) => r.outcome === "restricted").length) },
       { label: "Declined, with reasons", value: count(answered.filter((r) => r.outcome === "declined").length) },
       { label: "Awaiting a response", value: count(inPeriod.length - answered.length) },
+      { label: "Restrictions in force, whenever asked for", value: count(input.requests.filter(restrictionInForce).length) },
+      { label: "Restrictions lifted before the person was told", value: count(input.requests.filter((r) => isRestriction(r) && liftToldLate(r)).length) },
     ],
     table: rows.length > 0 ? { columns: ["Request", "Time allowed", "Received", "Answered in time", "Answered late", "Open"], rows } : undefined,
     open,

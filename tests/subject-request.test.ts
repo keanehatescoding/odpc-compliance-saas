@@ -7,8 +7,12 @@ import {
   daysToRespond,
   dueRequestAlert,
   formatDaysLeft,
+  liftedUntold,
+  liftRecord,
+  liftToldLate,
   requestStatus,
   respondedLate,
+  restrictionInForce,
   responseDueOn,
   thirdPartiesOutstanding,
   thirdPartyRecord,
@@ -73,18 +77,60 @@ describe("telling third parties", () => {
   });
 
   it("doesn't let an answer about one kind of request stand for another", () => {
-    const told = { kind: "rectification", thirdParties: "told", thirdPartiesToldOn: "2026-10-03", thirdPartiesNotes: "SMS provider, by email." };
-    const { kind: _k, ...answer } = told;
+    const told = { kind: "rectification", outcome: "completed", thirdParties: "told", thirdPartiesToldOn: "2026-10-03", thirdPartiesNotes: "SMS provider, by email." };
+    const { kind: _k, outcome: _o, ...answer } = told;
     const cleared = { thirdParties: null, thirdPartiesToldOn: null, thirdPartiesNotes: answer.thirdPartiesNotes };
-    expect(thirdPartyRecord(told, "rectification", answer)).toEqual(answer);
-    expect(thirdPartyRecord(told, "erasure", answer)).toEqual(cleared);
-    expect(thirdPartyRecord(told, "erasure", { ...answer, thirdPartiesToldOn: "2026-10-04" })).toMatchObject({ thirdParties: "told" });
-    expect(thirdPartyRecord(told, "access", answer)).toEqual(cleared);
+    expect(thirdPartyRecord(told, { kind: "rectification", outcome: "completed" }, answer)).toEqual(answer);
+    expect(thirdPartyRecord(told, { kind: "erasure", outcome: "completed" }, answer)).toEqual(cleared);
+    expect(thirdPartyRecord(told, { kind: "erasure", outcome: "completed" }, { ...answer, thirdPartiesToldOn: "2026-10-04" })).toMatchObject({ thirdParties: "told" });
+    expect(thirdPartyRecord(told, { kind: "access", outcome: "completed" }, answer)).toEqual(cleared);
     // Never having shared it is as true of an erasure as of a correction.
     const notShared = { ...answer, thirdParties: "not_shared", thirdPartiesToldOn: null };
-    expect(thirdPartyRecord({ ...told, ...notShared }, "erasure", notShared)).toEqual(notShared);
+    expect(thirdPartyRecord({ ...told, ...notShared }, { kind: "erasure", outcome: "completed" }, notShared)).toEqual(notShared);
+    // Nor for the data being restricted instead, unless they were told before there was an outcome.
+    expect(thirdPartyRecord(told, { kind: "rectification", outcome: "restricted" }, answer)).toEqual(cleared);
+    expect(thirdPartyRecord({ ...told, outcome: null }, { kind: "rectification", outcome: "restricted" }, answer)).toEqual(answer);
+    // Taking the outcome away clears it too, so it can't come back for another one.
+    expect(thirdPartyRecord(told, { kind: "rectification", outcome: null }, answer)).toEqual(cleared);
     // A form that didn't ask changes nothing.
-    expect(thirdPartyRecord(told, "rectification", null)).toEqual(answer);
+    expect(thirdPartyRecord(told, { kind: "rectification", outcome: "completed" }, null)).toEqual(answer);
+  });
+});
+
+describe("restrictions", () => {
+  const r = { ...request({ outcome: "completed", respondedOn: "2026-10-03" }), liftToldOn: null, liftedOn: null };
+
+  it("are in force from a restriction, or from restricting instead, until lifted", () => {
+    expect(restrictionInForce({ ...r, kind: "restriction" })).toBe(true);
+    expect(restrictionInForce({ ...r, kind: "erasure", outcome: "restricted" })).toBe(true);
+    expect(restrictionInForce({ ...r, kind: "restriction", liftedOn: "2026-10-20" })).toBe(false);
+    for (const over of [{ kind: "restriction", outcome: null }, { kind: "restriction", outcome: "declined" }, { kind: "erasure" }]) {
+      expect(restrictionInForce({ ...r, ...over })).toBe(false);
+    }
+  });
+
+  it("are flagged when lifted without telling the person, or telling them too late", () => {
+    const lifted = { ...r, kind: "restriction", liftedOn: "2026-10-20" };
+    expect(liftedUntold(lifted)).toBe(true);
+    expect(liftedUntold({ ...lifted, liftToldOn: "2026-10-20" })).toBe(false);
+    expect(liftToldLate({ ...lifted, liftToldOn: "2026-10-20" })).toBe(false);
+    expect(liftToldLate({ ...lifted, liftToldOn: "2026-10-21" })).toBe(true);
+  });
+
+  it("keep their dates only for the same restriction", () => {
+    const dates = { liftToldOn: "2026-10-19", liftedOn: "2026-10-20", liftNotes: "By email." };
+    const before = { kind: "restriction", ...dates };
+    const now = { kind: "erasure", outcome: "restricted" };
+    const cleared = { liftToldOn: null, liftedOn: null, liftNotes: "By email." };
+    expect(liftRecord(before, { kind: "restriction", outcome: "completed" }, null)).toEqual(dates);
+    expect(liftRecord(before, now, dates)).toEqual(cleared);
+    expect(liftRecord(before, now, null)).toEqual(cleared);
+    expect(liftRecord(before, now, { ...dates, liftedOn: "2026-10-21" })).toEqual({ ...dates, liftedOn: "2026-10-21" });
+    expect(liftRecord(before, { kind: "restriction", outcome: "declined" }, dates)).toEqual(cleared);
+  });
+
+  it("count as answered", () => {
+    expect(requestStatus({ ...r, kind: "erasure", outcome: "restricted" }, "2026-12-01")).toBe("restricted");
   });
 });
 
@@ -158,6 +204,24 @@ describe("parseSubjectRequestForm", () => {
     // Listing who to tell before doing it is fine.
     expect(form({ ...erasure, thirdPartiesNotes: "SMS provider" }).success).toBe(true);
     expect(form({ ...told, kind: "access", thirdPartiesToldOn: "2026-09-30" }).success).toBe(true);
+  });
+
+  it("lets a correction or erasure be answered by restricting the data, with the reason", () => {
+    const restricted = { kind: "erasure", outcome: "restricted", respondedOn: "2026-10-03", response: "Needed for the fees case." };
+    expect(form(restricted).success).toBe(true);
+    expect(form({ ...restricted, kind: "rectification" }).success).toBe(true);
+    expect(errors(form({ ...restricted, response: "" }))).toHaveProperty("response");
+    for (const kind of ["access", "restriction", "objection"]) expect(errors(form({ ...restricted, kind }))).toHaveProperty("outcome");
+  });
+
+  it("checks the dates a restriction was lifted", () => {
+    const restriction = { kind: "restriction", outcome: "completed", respondedOn: "2026-10-03" };
+    expect(form({ ...restriction, liftToldOn: "2026-10-04", liftedOn: "2026-10-05" }).success).toBe(true);
+    // What happened can be recorded even when it was done in the wrong order.
+    expect(form({ ...restriction, liftToldOn: "2026-10-05", liftedOn: "2026-10-04" }).success).toBe(true);
+    for (const on of ["2026-09-30", "2026-10-06"]) {
+      expect(Object.keys(errors(form({ ...restriction, liftToldOn: on, liftedOn: on })))).toEqual(["liftToldOn", "liftedOn"]);
+    }
   });
 
   it("rejects an unknown kind", () => {

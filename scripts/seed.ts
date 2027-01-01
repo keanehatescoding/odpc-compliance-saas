@@ -264,7 +264,8 @@ if (studentRecords) {
   await db.insert(dpiaRisks).values(draft.risks.map((r, position) => ({ ...r, dpiaId: dpia.id, position })));
 }
 
-// An access request due in 2 days, and an erasure request answered last month that doesn't yet say whether third parties were told.
+// An access request due in 2 days, and an erasure request answered last month that doesn't yet say whether third parties were told,
+// and a correction answered by restricting the data, as it's evidence in a dispute.
 await db.insert(subjectRequests).values([
   {
     orgId: org.id,
@@ -290,6 +291,21 @@ await db.insert(subjectRequests).values([
     outcome: "completed",
     respondedOn: addDays(today, -33),
     response: "Removed from the SMS list and the parent contact sheet. Fee records kept for 7 years under the tax law; told him so by email.",
+    loggedBy: user.id,
+  },
+  {
+    orgId: org.id,
+    kind: "rectification",
+    receivedOn: addDays(today, -25),
+    requesterName: "Mercy Chebet",
+    requesterContact: "0733 000 222",
+    channel: "Email to the bursar",
+    details: "A parent asking for a late-payment note on her fees account to be changed, as she says she paid on time.",
+    identityCheck: "Replied from the email address on file.",
+    outcome: "restricted",
+    respondedOn: addDays(today, -15),
+    response: "The note is evidence in the fees dispute now before the Small Claims Court, so it's kept as it was and marked restricted. Told her so by email.",
+    thirdParties: "not_shared",
     loggedBy: user.id,
   },
 ]);
@@ -613,7 +629,7 @@ await db.insert(policies).values([
 ]);
 
 console.log(
-  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, two data subject requests, two ODPC letters, two changes of registered particulars, two processors, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals and three policies.`,
+  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two changes of registered particulars, two processors, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals and three policies.`,
 );
 console.log(`Sign in as ${EMAIL} / ${PASSWORD}`);
 process.exit(0);

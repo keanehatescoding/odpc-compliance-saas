@@ -5,7 +5,7 @@ import { saveSubjectRequest } from "@/app/actions/subject-requests";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { SubjectRequest } from "@/db/schema";
-import { kindInfo, REQUEST_KIND_KEYS, REQUEST_KINDS, REQUEST_OUTCOMES, THIRD_PARTY_ANSWERS } from "@/lib/subject-request";
+import { isRestriction, kindInfo, REQUEST_KIND_KEYS, REQUEST_KINDS, REQUEST_OUTCOMES, THIRD_PARTY_ANSWERS } from "@/lib/subject-request";
 
 const KIND_OPTIONS = Object.fromEntries(REQUEST_KIND_KEYS.map((k) => [k, `${REQUEST_KINDS[k].label} (${REQUEST_KINDS[k].days} days)`]));
 
@@ -21,6 +21,9 @@ export function RequestForm({
 }) {
   const [state, action] = useActionState(saveSubjectRequest, undefined);
   const f = { errors: state?.errors, values: state?.values };
+  // Restricting instead only answers a correction or erasure.
+  const { restricted: _r, ...otherOutcomes } = REQUEST_OUTCOMES;
+  const outcomes = request && (kindInfo(request.kind).restrictInstead || request.outcome === "restricted") ? REQUEST_OUTCOMES : otherOutcomes;
   const tell = request && kindInfo(request.kind).tellThirdParties;
 
   return (
@@ -93,7 +96,7 @@ export function RequestForm({
             <SelectField
               name="outcome"
               label="Outcome"
-              options={REQUEST_OUTCOMES}
+              options={outcomes}
               placeholder="Not yet responded"
               initial={request.outcome ?? ""}
               {...f}
@@ -102,9 +105,13 @@ export function RequestForm({
           </div>
           <TextArea
             name="response"
-            label="What you did, or why you declined"
+            label="What you did, and why if you didn't do as asked"
             rows={4}
-            hint="If you decline, you must give the person your reasons in writing."
+            hint={
+              kindInfo(request.kind).restrictInstead
+                ? "If you decline, you must give the person your reasons in writing. If you restricted the data instead, say what it's evidence for and how you told them."
+                : "If you decline, you must give the person your reasons in writing."
+            }
             initial={request.response}
             {...f}
           />
@@ -118,7 +125,7 @@ export function RequestForm({
             <p className="text-sm text-stone-700">
               {request.kind === "restriction"
                 ? `If you've shared this data with anyone relevant, you must tell them it's now restricted, within the same ${kindInfo(request.kind).days} days (${tell.provision}).`
-                : `If you've shared this data with anyone who uses it, take all reasonable steps to tell them about the ${tell.what} (${tell.provision}).`}{" "}
+                : `If you've shared this data with anyone who uses it, take all reasonable steps to tell them ${request.outcome === "restricted" ? "what was asked for and that the data is restricted instead" : `about the ${tell.what}`} (${tell.provision}).`}{" "}
               {request.outcome === "declined" && "You declined this request, so you can leave this unanswered."}
             </p>
             {sharedWith && sharedWith.processors.length + sharedWith.recipients.length > 0 && (
@@ -151,6 +158,29 @@ export function RequestForm({
             label="Who they are, and how you told them"
             hint="If you couldn't tell someone, say why and what you tried. You can list who to tell before you've done it."
             initial={request.thirdPartiesNotes}
+            {...f}
+          />
+        </Card>
+      )}
+
+      {request && isRestriction(request) && (
+        <Card id="lifting" className="space-y-5">
+          <div className="space-y-2">
+            <h2 className="font-semibold">Lifting the restriction</h2>
+            <p className="text-sm text-stone-700">
+              Before you start using the data normally again, tell the person (s.34(2)(b) of the Data Protection Act). Leave
+              &ldquo;Lifted on&rdquo; empty while it&apos;s still restricted.
+            </p>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <TextField name="liftToldOn" label="Told the person on" type="date" initial={request.liftToldOn ?? ""} {...f} />
+            <TextField name="liftedOn" label="Lifted on" type="date" initial={request.liftedOn ?? ""} {...f} />
+          </div>
+          <TextArea
+            name="liftNotes"
+            label="Why it was lifted, and how you told them"
+            placeholder="e.g. Accuracy checked and the record corrected; told by email"
+            initial={request.liftNotes}
             {...f}
           />
         </Card>

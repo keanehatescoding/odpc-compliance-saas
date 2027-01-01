@@ -12,10 +12,14 @@ import {
   formatDaysLeft,
   isOpen,
   kindInfo,
+  liftedUntold,
+  liftToldLate,
   requestStatus,
   respondedLate,
+  restrictionInForce,
   responseDueOn,
   thirdPartiesOutstanding,
+  type RequestOutcome,
 } from "@/lib/subject-request";
 import { isUuid } from "@/lib/uuid";
 import { RequestForm } from "../request-form";
@@ -70,7 +74,7 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
             </>
           ) : (
             <>
-              {status === "completed" ? "Done" : "Declined"} on {formatDate(request.respondedOn)}
+              {{ completed: "Done", restricted: "Data restricted instead", declined: "Declined" }[status as RequestOutcome]} on {formatDate(request.respondedOn)}
               {respondedLate(request) ? `, after the deadline of ${due}.` : `, within the deadline of ${due}.`}
             </>
           )}
@@ -82,13 +86,59 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
             {info.declineNote}
           </p>
         )}
+        {open && info.restrictInstead && (
+          <p className="mt-2 text-sm text-stone-700">
+            If you need the data as evidence: don&apos;t {request.kind === "erasure" ? "delete" : "change"} it. Restrict its
+            use instead and tell them so within a reasonable time (s.40(3) of the Data Protection Act).
+          </p>
+        )}
       </Card>
+
+      {restrictionInForce(request) && (
+        <Card className="mb-6 max-w-3xl border-amber-300 bg-amber-50">
+          <p className="text-sm text-stone-700">
+            <strong>This data is restricted.</strong> Apart from storing it, use it only with their consent, for a legal
+            claim, to protect someone else&apos;s rights or for reasons of public interest (s.34(2)(a) of the Data
+            Protection Act).{" "}
+            {request.liftToldOn
+              ? `${request.requesterName} was told on ${formatDate(request.liftToldOn)} that the restriction would be lifted. When you lift it,`
+              : `Tell ${request.requesterName} before you lift the restriction, and`}{" "}
+            <a href="#lifting" className="font-medium underline">
+              record it below
+            </a>
+            .
+          </p>
+        </Card>
+      )}
+      {liftedUntold(request) && (
+        <Card className="mb-6 max-w-3xl border-orange-300 bg-orange-50">
+          <p className="text-sm text-stone-700">
+            <strong>Has {request.requesterName} been told the restriction was lifted?</strong> They should have been told
+            first (s.34(2)(b) of the Data Protection Act). Tell them now if not, and{" "}
+            <a href="#lifting" className="font-medium underline">
+              record the date below
+            </a>
+            .
+          </p>
+        </Card>
+      )}
+      {liftToldLate(request) && (
+        <Card className="mb-6 max-w-3xl">
+          <p className="text-sm text-stone-700">
+            The restriction was lifted on {formatDate(request.liftedOn)}, before {request.requesterName} was told on{" "}
+            {formatDate(request.liftToldOn)}. Next time, tell the person first (s.34(2)(b) of the Data Protection Act).
+          </p>
+        </Card>
+      )}
 
       {thirdPartiesOutstanding(request) && (
         <Card className="mb-6 max-w-3xl border-orange-300 bg-orange-50">
           <p className="text-sm text-stone-700">
-            <strong>Was this data shared with anyone?</strong> If so, tell them about the {info.tellThirdParties!.what} as
-            soon as you can ({info.tellThirdParties!.provision}). Either way, record it in{" "}
+            <strong>Was this data shared with anyone?</strong> If so, tell them{" "}
+            {request.outcome === "restricted"
+              ? `they asked for ${info.tellThirdParties!.what === "erasure" ? "erasure" : "a correction"} and that it's restricted instead`
+              : `about the ${info.tellThirdParties!.what}`}{" "}
+            as soon as you can ({info.tellThirdParties!.provision}). Either way, record it in{" "}
             <a href="#third-parties" className="font-medium underline">
               Third parties
             </a>{" "}

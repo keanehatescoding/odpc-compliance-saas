@@ -98,6 +98,7 @@ const REQUEST_STATUS_STYLE: Record<RequestStatus, string> = {
   due_soon: "bg-orange-50 text-orange-800 ring-orange-300",
   overdue: "bg-red-50 text-red-800 ring-red-300",
   completed: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  restricted: "bg-amber-50 text-amber-800 ring-amber-200",
   declined: "bg-stone-100 text-stone-700 ring-stone-300",
 };
 
