@@ -1030,6 +1030,9 @@ function processorSection(input: ReportInput, today: string): ReportSection {
     if (!p.outsideKenya && abroad.length > 0 && untransferred.length > 0) {
       open.push(`${p.name} passes data outside Kenya to ${names(abroad)}, but the RoPA records no transfer for: ${names(untransferred)}.`);
     }
+    if (abroad.length > 0 && linkedTo(p.id).length === 0) {
+      open.push(`${p.name} passes data outside Kenya to ${names(abroad)}, but no processing activity is linked to it, so the transfer can't be checked.`);
+    }
     const unnamed = recipientsWithoutTransfer(subs, linkedTo(p.id), input.transfers);
     if (unnamed.length > 0) open.push(`No transfer record names those outside Kenya that ${p.name} passes data to: ${names(unnamed)}.`);
   }

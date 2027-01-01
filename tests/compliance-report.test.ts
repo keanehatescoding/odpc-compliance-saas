@@ -1304,6 +1304,10 @@ describe("processors", () => {
       "No transfer record names those outside Kenya that Payroll Bureau passes data to: Cloud Host.",
     ]);
     expect(section({ subProcessors: [sub], activities, transfers: [{ ...transfer, recipient: "Cloud Host" }] }, "processor").open).toEqual([]);
+
+    const unlinked = section({ subProcessors: [sub], activities, processorLinks: [] }, "processor").open;
+    expect(unlinked).toContain("Payroll Bureau passes data outside Kenya to Cloud Host, but no processing activity is linked to it, so the transfer can't be checked.");
+    expect(section({ subProcessors: [{ ...sub, outsideKenya: false }], processorLinks: [] }, "processor").open.join()).not.toContain("passes data outside Kenya");
   });
 });
 

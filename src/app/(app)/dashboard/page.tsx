@@ -226,6 +226,10 @@ export default async function DashboardPage() {
     const linked = activities.filter((a) => processorLinks.some((l) => l.processorId === p.id && l.activityId === a.id));
     const subs = subProcessors.filter((s) => s.processorId === p.id);
     if (subs.some((s) => s.outsideKenya)) {
+      // With nothing linked there is no activity to check the transfer against.
+      if (linked.length === 0) {
+        todos.push({ text: `Link the activities ${p.name} handles: it uses a sub-processor outside Kenya`, href: `/processors/${p.id}` });
+      }
       for (const a of linked.filter((x) => !x.crossBorder)) {
         todos.push({ text: `Check whether ${a.name} sends data outside Kenya: ${p.name} uses a sub-processor abroad`, href: `/ropa/${a.id}` });
       }
