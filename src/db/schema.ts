@@ -800,6 +800,8 @@ export const subjectRequests = pgTable(
     requesterContact: text("requester_contact").notNull().default(""),
     // Someone acting for the data subject, e.g. a parent or an advocate.
     representative: text("representative").notNull().default(""),
+    // What shows they may act for the data subject (s.27, reg. 13(3)).
+    representativeAuthority: text("representative_authority").notNull().default(""),
     channel: text("channel").notNull().default(""),
     details: text("details").notNull(),
     identityCheck: text("identity_check").notNull().default(""),
@@ -808,6 +810,9 @@ export const subjectRequests = pgTable(
     respondedOn: date("responded_on", { mode: "string" }),
     // What was done, or the reasons for declining.
     response: text("response").notNull().default(""),
+    // For an automated decision: who reconsidered it, and what they took into account.
+    reviewedBy: text("reviewed_by").notNull().default(""),
+    reviewConsidered: text("review_considered").notNull().default(""),
     // For a correction, erasure or restriction: whether those the data was shared
     // with were told. Null until answered, and for every other kind.
     thirdParties: thirdPartyAnswerEnum("third_parties"),

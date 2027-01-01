@@ -43,7 +43,7 @@ import { daysUntilExpiry, registrationStatus, STATUS_SEVERITY, worstStatus } fro
 import { dpiaRecommended } from "@/lib/ropa";
 import { retentionRoundsDue } from "@/lib/retention";
 import { requireOrgContext } from "@/lib/session";
-import { daysToRespond, formatDaysLeft, isOpen, kindInfo, liftedUntold, requestStatus, thirdPartiesOutstanding } from "@/lib/subject-request";
+import { authorityUnrecorded, daysToRespond, formatDaysLeft, isOpen, kindInfo, liftedUntold, requestStatus, thirdPartiesOutstanding } from "@/lib/subject-request";
 import { refreshedIds, trainingStatus } from "@/lib/training";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -93,10 +93,11 @@ export default async function DashboardPage() {
   const openRequests = requests
     .filter((r) => isOpen(requestStatus(r, today)))
     .map((r) => ({ ...r, daysLeft: daysToRespond(r, today) }))
-    .sort((a, b) => a.daysLeft - b.daysLeft);
+    // Those with no set time come last.
+    .sort((a, b) => (a.daysLeft ?? Number.MAX_SAFE_INTEGER) - (b.daysLeft ?? Number.MAX_SAFE_INTEGER));
   for (const r of openRequests) {
     todos.push({
-      text: `Respond to the ${kindInfo(r.kind).short} from ${r.requesterName} (${formatDaysLeft(r.daysLeft)})`,
+      text: `Respond to the ${kindInfo(r.kind).short} from ${r.requesterName} (${r.daysLeft === null ? `received ${formatDate(r.receivedOn)}` : formatDaysLeft(r.daysLeft)})`,
       href: `/requests/${r.id}`,
     });
   }
@@ -105,6 +106,10 @@ export default async function DashboardPage() {
       text: `Record whether third parties were told about the ${kindInfo(r.kind).short} from ${r.requesterName}`,
       href: `/requests/${r.id}`,
     });
+  }
+  // An open request is already listed, and its page asks.
+  for (const r of requests.filter((r) => r.outcome && authorityUnrecorded(r))) {
+    todos.push({ text: `Record what shows ${r.representative} may act for ${r.requesterName}`, href: `/requests/${r.id}` });
   }
   for (const r of requests.filter(liftedUntold)) {
     todos.push({ text: `Tell ${r.requesterName} their data is no longer restricted, and record it`, href: `/requests/${r.id}` });

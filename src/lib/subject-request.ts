@@ -10,8 +10,12 @@ export interface RequestKindInfo {
   label: string;
   /** For sentences: "Achieng's access request". */
   short: string;
-  /** Days from receipt to respond. */
-  days: number;
+  /** Days from receipt to respond, or null when the law gives no number. */
+  days: number | null;
+  /** When to respond, for a kind with no number of days. */
+  timing?: string;
+  /** What the law asks of you, shown while the request is open. */
+  guidance?: string;
   regulation: string;
   /** Days to tell the person in writing, with reasons, if you decline. */
   declineDays?: number;
@@ -78,6 +82,26 @@ export const REQUEST_KINDS = {
     days: 7,
     regulation: "reg. 18",
   },
+  automated: {
+    label: "Reconsider an automated decision",
+    short: "request to reconsider an automated decision",
+    days: null,
+    timing: "Respond within a reasonable period. The law gives no number of days (s.35(4) of the Data Protection Act).",
+    regulation: "s.35(4) of the Act",
+    guidance:
+      "Have a person reconsider the decision, or take a new one that isn't based on automated means alone. Take into account anything relevant they've told you, then tell them in writing what you did and the outcome.",
+    declineNote: "You have to reconsider any decision taken by automated means alone that has a legal or other significant effect on them. Decline only if this wasn't one, and give your reasons in writing.",
+  },
+  anonymity: {
+    label: "Handle their data anonymously or under a pseudonym",
+    short: "anonymity request",
+    days: null,
+    timing: "Respond as soon as you reasonably can. The law sets no time (reg. 20 of the Data Protection (General) Regulations).",
+    regulation: "reg. 20",
+    guidance:
+      "You may agree if it's in their best interests and they want one of these: not to be identified, to avoid later contact such as marketing, to keep their whereabouts private, to use a service such as counselling or health care without others knowing, to speak in public without being identified, or to lower the risk of identity fraud.",
+    declineNote: "Give your reasons in writing.",
+  },
 } as const satisfies Record<string, RequestKindInfo>;
 
 export type RequestKind = keyof typeof REQUEST_KINDS;
@@ -121,14 +145,16 @@ export function kindInfo(kind: string): RequestKindInfo {
   return (REQUEST_KINDS as Record<string, RequestKindInfo>)[kind] ?? REQUEST_KINDS.access;
 }
 
-/** The last day to respond, as YYYY-MM-DD. */
-export function responseDueOn(r: Pick<RequestLike, "kind" | "receivedOn">): string {
-  return addDays(r.receivedOn, kindInfo(r.kind).days);
+/** The last day to respond, as YYYY-MM-DD, or null when the law gives no number of days. */
+export function responseDueOn(r: Pick<RequestLike, "kind" | "receivedOn">): string | null {
+  const { days } = kindInfo(r.kind);
+  return days === null ? null : addDays(r.receivedOn, days);
 }
 
-/** Days from today to the deadline (0 on the day, negative once passed). */
-export function daysToRespond(r: Pick<RequestLike, "kind" | "receivedOn">, today: string): number {
-  return daysBetween(today, responseDueOn(r));
+/** Days from today to the deadline (0 on the day, negative once passed), or null without one. */
+export function daysToRespond(r: Pick<RequestLike, "kind" | "receivedOn">, today: string): number | null {
+  const due = responseDueOn(r);
+  return due === null ? null : daysBetween(today, due);
 }
 
 export type RequestStatus = "open" | "due_soon" | "overdue" | RequestOutcome;
@@ -136,6 +162,7 @@ export type RequestStatus = "open" | "due_soon" | "overdue" | RequestOutcome;
 export function requestStatus(r: RequestLike, today: string): RequestStatus {
   if (r.outcome) return r.outcome as RequestOutcome;
   const left = daysToRespond(r, today);
+  if (left === null) return "open";
   if (left < 0) return "overdue";
   return left <= DUE_SOON_DAYS ? "due_soon" : "open";
 }
@@ -155,7 +182,16 @@ export function isOpen(status: RequestStatus): boolean {
 
 /** Responded after the deadline. */
 export function respondedLate(r: RequestLike): boolean {
-  return Boolean(r.respondedOn && r.respondedOn > responseDueOn(r));
+  const due = responseDueOn(r);
+  return Boolean(r.respondedOn && due && r.respondedOn > due);
+}
+
+/**
+ * Someone is acting for the data subject, and nothing says what shows they may
+ * (s.27 of the Act). Declined requests are left out, as nothing was handed over.
+ */
+export function authorityUnrecorded(r: Pick<RequestLike, "outcome"> & { representative: string; representativeAuthority: string }): boolean {
+  return Boolean(r.representative) && !r.representativeAuthority && r.outcome !== "declined";
 }
 
 export interface ThirdPartyLike extends RequestLike {

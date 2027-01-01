@@ -4,10 +4,11 @@ import { deleteSubjectRequest } from "@/app/actions/subject-requests";
 import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { BackLink, Card, cx, PageHeader, RequestStatusBadge } from "@/components/ui";
-import { formatDate, todayInKenya } from "@/lib/dates";
+import { daysBetween, formatDate, todayInKenya } from "@/lib/dates";
 import { getSubjectRequest, listActivities, listProcessors } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import {
+  authorityUnrecorded,
   daysToRespond,
   formatDaysLeft,
   isOpen,
@@ -36,7 +37,9 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
   const status = requestStatus(request, today);
   const info = kindInfo(request.kind);
   const due = formatDate(responseDueOn(request));
+  const daysLeft = daysToRespond(request, today);
   const open = isOpen(status);
+  const daysTaken = request.respondedOn ? daysBetween(request.receivedOn, request.respondedOn) : 0;
   // Who the organisation's own records say it shares data with, to check the answer about third parties against.
   const [processors, activities] = info.tellThirdParties ? await Promise.all([listProcessors(org.id), listActivities(org.id)]) : [[], []];
   const recipients = activities.filter((a) => a.recipients.trim()).map((a) => ({ activity: a.name, recipients: a.recipients }));
@@ -59,14 +62,16 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <RequestStatusBadge status={status} />
-          {open && (
+          {open && daysLeft !== null && (
             <p className={cx("text-2xl font-semibold", status === "overdue" ? "text-red-800" : "text-stone-900")}>
-              {formatDaysLeft(daysToRespond(request, today))}
+              {formatDaysLeft(daysLeft)}
             </p>
           )}
         </div>
         <p className="mt-3 text-sm text-stone-700">
-          {open ? (
+          {open && info.timing ? (
+            info.timing
+          ) : open ? (
             <>
               Respond by <strong>{due}</strong>, {info.days} days after you received it ({info.regulation} of the Data
               Protection (General) Regulations).
@@ -75,10 +80,15 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
           ) : (
             <>
               {{ completed: "Done", restricted: "Data restricted instead", declined: "Declined" }[status as RequestOutcome]} on {formatDate(request.respondedOn)}
-              {respondedLate(request) ? `, after the deadline of ${due}.` : `, within the deadline of ${due}.`}
+              {info.days === null
+                ? `, ${daysTaken} day${daysTaken === 1 ? "" : "s"} after you received it.`
+                : respondedLate(request)
+                  ? `, after the deadline of ${due}.`
+                  : `, within the deadline of ${due}.`}
             </>
           )}
         </p>
+        {open && info.guidance && <p className="mt-2 text-sm text-stone-700">{info.guidance}</p>}
         {open && (info.declineDays || info.declineNote) && (
           <p className="mt-2 text-sm text-stone-700">
             If you decline:{" "}
@@ -93,6 +103,21 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
           </p>
         )}
       </Card>
+
+      {authorityUnrecorded(request) && (
+        <Card className="mb-6 max-w-3xl border-orange-300 bg-orange-50">
+          <p className="text-sm text-stone-700">
+            <strong>May {request.representative} act for {request.requesterName}?</strong>{" "}
+            {open
+              ? "If you're not sure, you can hold the request until they show you proof (reg. 13(3) of the Data Protection (General) Regulations)."
+              : "Nothing says what showed you that they could."}{" "}
+            <a href="#who-asked" className="font-medium underline">
+              Record what you saw below
+            </a>
+            .
+          </p>
+        </Card>
+      )}
 
       {restrictionInForce(request) && (
         <Card className="mb-6 max-w-3xl border-amber-300 bg-amber-50">

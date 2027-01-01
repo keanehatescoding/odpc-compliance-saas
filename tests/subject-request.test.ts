@@ -6,6 +6,7 @@ import type { EmailMessage } from "@/lib/email";
 import {
   daysToRespond,
   dueRequestAlert,
+  authorityUnrecorded,
   formatDaysLeft,
   liftedUntold,
   liftRecord,
@@ -94,6 +95,28 @@ describe("telling third parties", () => {
     expect(thirdPartyRecord(told, { kind: "rectification", outcome: null }, answer)).toEqual(cleared);
     // A form that didn't ask changes nothing.
     expect(thirdPartyRecord(told, { kind: "rectification", outcome: "completed" }, null)).toEqual(answer);
+  });
+});
+
+describe("requests with no set time", () => {
+  it.each(["automated", "anonymity"])("never fall due, run late or send an alert: %s", (kind) => {
+    const r = request({ kind });
+    expect(responseDueOn(r)).toBeNull();
+    expect(daysToRespond(r, "2027-10-01")).toBeNull();
+    expect(requestStatus(r, "2027-10-01")).toBe("open");
+    expect(dueRequestAlert(r, "2027-10-01", new Set())).toBeNull();
+    expect(respondedLate({ ...r, outcome: "completed", respondedOn: "2027-10-01" })).toBe(false);
+  });
+});
+
+describe("authorityUnrecorded", () => {
+  it("flags a representative with nothing to show they may act, unless the request was declined", () => {
+    const r = { outcome: null, representative: "Advocate", representativeAuthority: "" };
+    expect(authorityUnrecorded(r)).toBe(true);
+    expect(authorityUnrecorded({ ...r, outcome: "completed" })).toBe(true);
+    expect(authorityUnrecorded({ ...r, outcome: "declined" })).toBe(false);
+    expect(authorityUnrecorded({ ...r, representativeAuthority: "Signed letter" })).toBe(false);
+    expect(authorityUnrecorded({ ...r, representative: "" })).toBe(false);
   });
 });
 
@@ -222,6 +245,19 @@ describe("parseSubjectRequestForm", () => {
     for (const on of ["2026-09-30", "2026-10-06"]) {
       expect(Object.keys(errors(form({ ...restriction, liftToldOn: on, liftedOn: on })))).toEqual(["liftToldOn", "liftedOn"]);
     }
+  });
+
+  it("needs a person, what they considered and the outcome to close an automated decision", () => {
+    const done = { kind: "automated", outcome: "completed", respondedOn: "2026-10-03" };
+    expect(Object.keys(errors(form(done))).sort()).toEqual(["response", "reviewConsidered", "reviewedBy"]);
+    expect(form({ ...done, reviewedBy: "Head of credit", reviewConsidered: "Payslips.", response: "Loan approved." }).success).toBe(true);
+    expect(Object.keys(errors(form({ ...done, outcome: "declined" })))).toEqual(["response"]);
+  });
+
+  it("asks who is acting when only their authority is given", () => {
+    expect(errors(form({ representativeAuthority: "Signed letter" }))).toHaveProperty("representative");
+    expect(form({ representative: "Advocate", representativeAuthority: "Signed letter" }).success).toBe(true);
+    expect(form({ representative: "Advocate" }).success).toBe(true);
   });
 
   it("rejects an unknown kind", () => {

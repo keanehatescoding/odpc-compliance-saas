@@ -35,6 +35,7 @@ export function subjectRequestSchema(today: string) {
       requesterName: z.string().trim().min(1, { error: "Enter who made the request." }).max(200),
       requesterContact: text(500),
       representative: text(500),
+      representativeAuthority: text(1000),
       channel: text(200),
       details: z.string().trim().min(3, { error: "Describe what they asked for." }).max(5000),
       identityCheck: text(1000),
@@ -46,6 +47,8 @@ export function subjectRequestSchema(today: string) {
         .transform((v) => v || null),
       respondedOn: optionalDate,
       response: text(5000),
+      reviewedBy: text(200),
+      reviewConsidered: text(5000),
       thirdParties: z
         .union([z.enum(THIRD_PARTY_ANSWER_KEYS as [ThirdPartyAnswer, ...ThirdPartyAnswer[]]), z.literal("")], {
           error: "Choose an answer.",
@@ -68,6 +71,12 @@ export function subjectRequestSchema(today: string) {
         if (!v.outcome) issue("outcome", "Choose the outcome of your response.");
       } else if (v.outcome) {
         issue("respondedOn", "Enter the date you responded.");
+      }
+      if (v.representativeAuthority && !v.representative) issue("representative", "Enter who is acting for them, or clear what shows they may.");
+      if (v.kind === "automated" && v.outcome === "completed") {
+        if (!v.reviewedBy) issue("reviewedBy", "Enter who reconsidered the decision. It has to be a person.");
+        if (!v.reviewConsidered) issue("reviewConsidered", "Say what they took into account.");
+        if (!v.response) issue("response", "Say what you did and the outcome. You must tell the person both in writing.");
       }
       if (v.outcome === "declined" && !v.response) {
         issue("response", "Record your reasons for declining. You must give them to the person in writing.");
@@ -105,21 +114,25 @@ export type SubjectRequestFormData = z.output<ReturnType<typeof subjectRequestSc
 /**
  * Parses the form. For an edit, `before` is the saved request: it decides which
  * answers about third parties and lifting a restriction still stand, so one
- * that's being cleared isn't checked.
+ * that's being cleared isn't checked. What it says about reconsidering an
+ * automated decision stays when the form didn't ask.
  */
-export function parseSubjectRequestForm(formData: FormData, today: string, before?: ThirdPartyRecord & RestrictionLike & { liftNotes: string }) {
+export function parseSubjectRequestForm(formData: FormData, today: string, before?: ThirdPartyRecord & RestrictionLike & { liftNotes: string; reviewedBy: string; reviewConsidered: string }) {
   const fields = [
     "kind",
     "receivedOn",
     "requesterName",
     "requesterContact",
     "representative",
+    "representativeAuthority",
     "channel",
     "details",
     "identityCheck",
     "outcome",
     "respondedOn",
     "response",
+    "reviewedBy",
+    "reviewConsidered",
     "thirdParties",
     "thirdPartiesToldOn",
     "thirdPartiesNotes",
@@ -129,6 +142,8 @@ export function parseSubjectRequestForm(formData: FormData, today: string, befor
   ] as const;
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
   if (before) {
+    input.reviewedBy ??= before.reviewedBy;
+    input.reviewConsidered ??= before.reviewConsidered;
     const text = (key: string) => String(formData.get(key) ?? "").trim();
     const submitted = formData.has("thirdParties")
       ? { thirdParties: text("thirdParties") || null, thirdPartiesToldOn: text("thirdPartiesToldOn") || null, thirdPartiesNotes: text("thirdPartiesNotes") }
