@@ -5,7 +5,7 @@ import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { BackLink, Card, cx, PageHeader, RequestStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { getSubjectRequest } from "@/lib/queries";
+import { getSubjectRequest, listActivities, listProcessors } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import {
   daysToRespond,
@@ -15,6 +15,7 @@ import {
   requestStatus,
   respondedLate,
   responseDueOn,
+  thirdPartiesOutstanding,
 } from "@/lib/subject-request";
 import { isUuid } from "@/lib/uuid";
 import { RequestForm } from "../request-form";
@@ -32,6 +33,9 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
   const info = kindInfo(request.kind);
   const due = formatDate(responseDueOn(request));
   const open = isOpen(status);
+  // Who the organisation's own records say it shares data with, to check the answer about third parties against.
+  const [processors, activities] = info.tellThirdParties ? await Promise.all([listProcessors(org.id), listActivities(org.id)]) : [[], []];
+  const recipients = activities.filter((a) => a.recipients.trim()).map((a) => ({ activity: a.name, recipients: a.recipients }));
 
   return (
     <>
@@ -80,7 +84,20 @@ export default async function RequestPage({ params }: PageProps<"/requests/[id]"
         )}
       </Card>
 
-      <RequestForm request={request} />
+      {thirdPartiesOutstanding(request) && (
+        <Card className="mb-6 max-w-3xl border-orange-300 bg-orange-50">
+          <p className="text-sm text-stone-700">
+            <strong>Was this data shared with anyone?</strong> If so, tell them about the {info.tellThirdParties!.what} as
+            soon as you can ({info.tellThirdParties!.provision}). Either way, record it in{" "}
+            <a href="#third-parties" className="font-medium underline">
+              Third parties
+            </a>{" "}
+            below.
+          </p>
+        </Card>
+      )}
+
+      <RequestForm request={request} sharedWith={{ processors: processors.map((p) => p.name), recipients }} />
       <RecordHistory orgId={org.id} subjectId={request.id} />
     </>
   );

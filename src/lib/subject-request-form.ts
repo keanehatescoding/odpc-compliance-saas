@@ -1,6 +1,16 @@
 import { z } from "zod";
 import { isIsoDate } from "./dates";
-import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS, type RequestKind, type RequestOutcome } from "./subject-request";
+import {
+  kindInfo,
+  REQUEST_KIND_KEYS,
+  REQUEST_OUTCOME_KEYS,
+  THIRD_PARTY_ANSWER_KEYS,
+  thirdPartyRecord,
+  type RequestKind,
+  type RequestOutcome,
+  type ThirdPartyAnswer,
+  type ThirdPartyRecord,
+} from "./subject-request";
 
 // Parses the data subject request form. Kept apart from ./subject-request so
 // client components can use the constants without pulling zod into the bundle.
@@ -33,6 +43,14 @@ export function subjectRequestSchema(today: string) {
         .transform((v) => v || null),
       respondedOn: optionalDate,
       response: text(5000),
+      thirdParties: z
+        .union([z.enum(THIRD_PARTY_ANSWER_KEYS as [ThirdPartyAnswer, ...ThirdPartyAnswer[]]), z.literal("")], {
+          error: "Choose an answer.",
+        })
+        .default("")
+        .transform((v) => v || null),
+      thirdPartiesToldOn: optionalDate,
+      thirdPartiesNotes: text(5000),
     })
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
@@ -48,12 +66,30 @@ export function subjectRequestSchema(today: string) {
       if (v.outcome === "declined" && !v.response) {
         issue("response", "Record your reasons for declining. You must give them to the person in writing.");
       }
+      // The answer is dropped for any other kind of request, so there's nothing to check.
+      if (!kindInfo(v.kind).tellThirdParties) return;
+      if (v.thirdPartiesToldOn) {
+        if (v.thirdPartiesToldOn > today) issue("thirdPartiesToldOn", "This can't be in the future.");
+        else if (v.receivedOn && v.thirdPartiesToldOn < v.receivedOn) issue("thirdPartiesToldOn", "This can't be before you received the request.");
+        if (!v.thirdParties) issue("thirdParties", "Choose whether you've told them all.");
+        else if (v.thirdParties === "not_shared") issue("thirdPartiesToldOn", "Clear this date if the data wasn't shared with anyone.");
+      } else if (v.thirdParties === "told") {
+        issue("thirdPartiesToldOn", "Enter the date you told them.");
+      }
+      if (v.thirdParties === "told" && !v.thirdPartiesNotes) issue("thirdPartiesNotes", "Say who you told.");
+      if (v.thirdParties === "not_told" && !v.thirdPartiesNotes) {
+        issue("thirdPartiesNotes", "Say who you couldn't tell, why, and what you tried.");
+      }
     });
 }
 
 export type SubjectRequestFormData = z.output<ReturnType<typeof subjectRequestSchema>>;
 
-export function parseSubjectRequestForm(formData: FormData, today: string) {
+/**
+ * Parses the form. For an edit, `before` is the saved request: it decides which
+ * third-party answers still stand, so one that's being cleared isn't checked.
+ */
+export function parseSubjectRequestForm(formData: FormData, today: string, before?: ThirdPartyRecord) {
   const fields = [
     "kind",
     "receivedOn",
@@ -66,7 +102,18 @@ export function parseSubjectRequestForm(formData: FormData, today: string) {
     "outcome",
     "respondedOn",
     "response",
+    "thirdParties",
+    "thirdPartiesToldOn",
+    "thirdPartiesNotes",
   ] as const;
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
+  if (before) {
+    const text = (key: string) => String(formData.get(key) ?? "").trim();
+    const submitted = formData.has("thirdParties")
+      ? { thirdParties: text("thirdParties") || null, thirdPartiesToldOn: text("thirdPartiesToldOn") || null, thirdPartiesNotes: text("thirdPartiesNotes") }
+      : null;
+    const kept = thirdPartyRecord(before, text("kind"), submitted);
+    Object.assign(input, { ...kept, thirdParties: kept.thirdParties ?? "", thirdPartiesToldOn: kept.thirdPartiesToldOn ?? "" });
+  }
   return subjectRequestSchema(today).safeParse(input);
 }

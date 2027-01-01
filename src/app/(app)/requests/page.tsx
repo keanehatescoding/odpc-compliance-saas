@@ -12,6 +12,7 @@ import {
   requestStatus,
   respondedLate,
   responseDueOn,
+  thirdPartiesOutstanding,
 } from "@/lib/subject-request";
 
 export const metadata: Metadata = { title: "Data subject requests" };
@@ -62,6 +63,7 @@ export default async function RequestsPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <RequestStatusBadge status={r.status} />
                       {!isOpen(r.status) && respondedLate(r) && <Pill tone="amber">Late</Pill>}
+                      {thirdPartiesOutstanding(r) && <Pill tone="amber">Third parties to tell</Pill>}
                     </div>
                     {isOpen(r.status) && (
                       <p className={cx("mt-1 text-xs", r.status === "overdue" ? "text-red-700" : "text-stone-600")}>

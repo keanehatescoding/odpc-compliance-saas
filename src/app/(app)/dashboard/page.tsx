@@ -43,7 +43,7 @@ import { daysUntilExpiry, registrationStatus, STATUS_SEVERITY, worstStatus } fro
 import { dpiaRecommended } from "@/lib/ropa";
 import { retentionRoundsDue } from "@/lib/retention";
 import { requireOrgContext } from "@/lib/session";
-import { daysToRespond, formatDaysLeft, isOpen, kindInfo, requestStatus } from "@/lib/subject-request";
+import { daysToRespond, formatDaysLeft, isOpen, kindInfo, requestStatus, thirdPartiesOutstanding } from "@/lib/subject-request";
 import { refreshedIds, trainingStatus } from "@/lib/training";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -97,6 +97,12 @@ export default async function DashboardPage() {
   for (const r of openRequests) {
     todos.push({
       text: `Respond to the ${kindInfo(r.kind).short} from ${r.requesterName} (${formatDaysLeft(r.daysLeft)})`,
+      href: `/requests/${r.id}`,
+    });
+  }
+  for (const r of requests.filter(thirdPartiesOutstanding)) {
+    todos.push({
+      text: `Record whether third parties were told about the ${kindInfo(r.kind).short} from ${r.requesterName}`,
       href: `/requests/${r.id}`,
     });
   }

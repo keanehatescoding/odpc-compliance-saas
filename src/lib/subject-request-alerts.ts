@@ -126,6 +126,9 @@ function alertBody(orgName: string, r: SubjectRequest, today: string, link: stri
     left >= 0
       ? `Under ${info.regulation} of the Data Protection (General) Regulations you must respond within ${info.days} days, by ${due}.`
       : `The ${info.days}-day deadline to respond passed on ${due}. Respond as soon as you can.`,
+    ...(info.tellThirdParties && !r.thirdParties
+      ? [``, `If you've shared this data with anyone, tell them about the ${info.tellThirdParties.what} too (${info.tellThirdParties.provision}).`]
+      : []),
     ``,
     `Record your response here:`,
     link,

@@ -13,7 +13,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 | 1 | Correct when Kinga recommends a DPIA | Done: it now follows reg. 49 | Small |
 | 2 | Track the 60 days after sending a DPIA to the ODPC | Done: the DPIA shows when they end, and keeps the reply | Small |
 | 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | Done: Kinga asks about the listed data first, and the draft follows reg. 38 | Medium |
-| 4 | Finish the request steps: telling third parties, lifting a restriction, automated decisions | Duties with no prompt anywhere | Medium |
+| 4 | Finish the request steps: lifting a restriction, automated decisions | Duties with no prompt anywhere. Telling third parties is done | Medium |
 | 5 | "Do I need to register?" check, and the missing fee band | The first question a small business asks, and charities may be shown the wrong fee | Medium |
 | 6 | Complete the processor contract terms, and record sub-processors | The checklist leaves out required terms | Medium |
 | 7 | Record data sharing agreements | Nothing exists for sharing between controllers | Medium |
@@ -56,8 +56,8 @@ Smaller gaps against the Third Schedule template: who owns each risk, and who ke
 
 | Duty | Law | Today |
 |---|---|---|
-| Tell third parties about a correction or erasure | Act s.40(2) | No prompt or record |
-| Tell third parties about a restriction | Reg. 7(3)(c) | No prompt or record |
+| Tell third parties about a correction or erasure | Act s.40(2) | Done: asked and recorded on the request |
+| Tell third parties about a restriction | Reg. 7(3)(c) | Done: asked and recorded on the request |
 | Restrict instead of erasing when data is needed as evidence, and tell the person | Act s.40(3) | Not offered as an outcome |
 | Tell the person before lifting a restriction | Act s.34(2)(b) | No prompt |
 | Reconsider an automated decision | Act s.35(3)(b) and (4) | Not a request type |

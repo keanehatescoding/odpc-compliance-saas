@@ -38,7 +38,7 @@ import { RETENTION_UNIT_KEYS, type RetentionUnit } from "../lib/retention";
 import { BILLING_INTERVAL_KEYS, TRIAL_DAYS } from "../lib/plans";
 import { LAWFUL_BASIS_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS } from "../lib/dpa";
 import { SERVICE_KEYS, SERVICE_ORDER_STATUS_KEYS } from "../lib/services";
-import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS } from "../lib/subject-request";
+import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS, THIRD_PARTY_ANSWER_KEYS } from "../lib/subject-request";
 
 export const sectorEnum = pgEnum("sector", SECTOR_KEYS as [string, ...string[]]);
 export const orgSizeEnum = pgEnum("org_size", ORG_SIZE_KEYS as [string, ...string[]]);
@@ -72,6 +72,7 @@ export const likelihoodEnum = pgEnum("risk_likelihood", LIKELIHOOD_KEYS as [stri
 export const severityEnum = pgEnum("risk_severity", SEVERITY_KEYS as [string, ...string[]]);
 export const requestKindEnum = pgEnum("subject_request_kind", REQUEST_KIND_KEYS as [string, ...string[]]);
 export const requestOutcomeEnum = pgEnum("subject_request_outcome", REQUEST_OUTCOME_KEYS as [string, ...string[]]);
+export const thirdPartyAnswerEnum = pgEnum("third_party_answer", THIRD_PARTY_ANSWER_KEYS as [string, ...string[]]);
 export const complaintKindEnum = pgEnum("complaint_kind", COMPLAINT_KIND_KEYS as [string, ...string[]]);
 export const billingIntervalEnum = pgEnum("billing_interval", BILLING_INTERVAL_KEYS as [string, ...string[]]);
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "succeeded", "failed"]);
@@ -807,6 +808,12 @@ export const subjectRequests = pgTable(
     respondedOn: date("responded_on", { mode: "string" }),
     // What was done, or the reasons for declining.
     response: text("response").notNull().default(""),
+    // For a correction, erasure or restriction: whether those the data was shared
+    // with were told. Null until answered, and for every other kind.
+    thirdParties: thirdPartyAnswerEnum("third_parties"),
+    thirdPartiesToldOn: date("third_parties_told_on", { mode: "string" }),
+    // Who they are and how they were told, or why some couldn't be.
+    thirdPartiesNotes: text("third_parties_notes").notNull().default(""),
     loggedBy: uuid("logged_by").references(() => users.id, { onDelete: "set null" }),
     ...timestamps,
   },

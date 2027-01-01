@@ -264,7 +264,7 @@ if (studentRecords) {
   await db.insert(dpiaRisks).values(draft.risks.map((r, position) => ({ ...r, dpiaId: dpia.id, position })));
 }
 
-// An access request due in 2 days, and an erasure request answered last month.
+// An access request due in 2 days, and an erasure request answered last month that doesn't yet say whether third parties were told.
 await db.insert(subjectRequests).values([
   {
     orgId: org.id,

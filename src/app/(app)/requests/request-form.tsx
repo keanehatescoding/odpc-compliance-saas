@@ -5,17 +5,28 @@ import { saveSubjectRequest } from "@/app/actions/subject-requests";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { SubjectRequest } from "@/db/schema";
-import { REQUEST_KIND_KEYS, REQUEST_KINDS, REQUEST_OUTCOMES } from "@/lib/subject-request";
+import { kindInfo, REQUEST_KIND_KEYS, REQUEST_KINDS, REQUEST_OUTCOMES, THIRD_PARTY_ANSWERS } from "@/lib/subject-request";
 
 const KIND_OPTIONS = Object.fromEntries(REQUEST_KIND_KEYS.map((k) => [k, `${REQUEST_KINDS[k].label} (${REQUEST_KINDS[k].days} days)`]));
 
-export function RequestForm({ request, defaults }: { request?: SubjectRequest; defaults?: { receivedOn: string } }) {
+export function RequestForm({
+  request,
+  defaults,
+  sharedWith,
+}: {
+  request?: SubjectRequest;
+  defaults?: { receivedOn: string };
+  /** Who the processor register and the RoPA say data goes to. */
+  sharedWith?: { processors: string[]; recipients: { activity: string; recipients: string }[] };
+}) {
   const [state, action] = useActionState(saveSubjectRequest, undefined);
   const f = { errors: state?.errors, values: state?.values };
+  const tell = request && kindInfo(request.kind).tellThirdParties;
 
   return (
     <form action={action} className="max-w-3xl space-y-6">
       {request && <input type="hidden" name="id" value={request.id} />}
+      {request && <input type="hidden" name="updatedAt" value={request.updatedAt.toISOString()} />}
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 
@@ -95,6 +106,51 @@ export function RequestForm({ request, defaults }: { request?: SubjectRequest; d
             rows={4}
             hint="If you decline, you must give the person your reasons in writing."
             initial={request.response}
+            {...f}
+          />
+        </Card>
+      )}
+
+      {request && tell && (
+        <Card id="third-parties" className="space-y-5">
+          <div className="space-y-2">
+            <h2 className="font-semibold">Third parties</h2>
+            <p className="text-sm text-stone-700">
+              {request.kind === "restriction"
+                ? `If you've shared this data with anyone relevant, you must tell them it's now restricted, within the same ${kindInfo(request.kind).days} days (${tell.provision}).`
+                : `If you've shared this data with anyone who uses it, take all reasonable steps to tell them about the ${tell.what} (${tell.provision}).`}{" "}
+              {request.outcome === "declined" && "You declined this request, so you can leave this unanswered."}
+            </p>
+            {sharedWith && sharedWith.processors.length + sharedWith.recipients.length > 0 && (
+              <details className="text-sm text-stone-700">
+                <summary className="cursor-pointer font-medium">Who your records say you share data with</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5 break-words">
+                  {sharedWith.processors.length > 0 && <li>Processors: {sharedWith.processors.join(", ")}</li>}
+                  {sharedWith.recipients.map((r, i) => (
+                    <li key={i}>
+                      {r.activity}: {r.recipients}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <SelectField
+              name="thirdParties"
+              label="Was the data shared with anyone?"
+              options={THIRD_PARTY_ANSWERS}
+              placeholder="Not answered yet"
+              initial={request.thirdParties ?? ""}
+              {...f}
+            />
+            <TextField name="thirdPartiesToldOn" label="Told them on" type="date" hint="The day you told the last of them." initial={request.thirdPartiesToldOn ?? ""} {...f} />
+          </div>
+          <TextArea
+            name="thirdPartiesNotes"
+            label="Who they are, and how you told them"
+            hint="If you couldn't tell someone, say why and what you tried. You can list who to tell before you've done it."
+            initial={request.thirdPartiesNotes}
             {...f}
           />
         </Card>
