@@ -26,6 +26,8 @@ export function RequestForm({
   const outcomes = request && (kindInfo(request.kind).restrictInstead || request.outcome === "restricted") ? REQUEST_OUTCOMES : otherOutcomes;
   // After a refused save this is the kind just chosen, so what it asks for can be filled in.
   const automated = request && (state?.values?.kind ?? request.kind) === "automated";
+  // Once shown they stay, so a refused save that changes the kind doesn't lose what was typed.
+  const showReview = automated || (request && state?.values?.reviewedBy !== undefined);
   const tell = request && kindInfo(request.kind).tellThirdParties;
 
   return (
@@ -113,7 +115,7 @@ export function RequestForm({
             />
             <TextField name="respondedOn" label="Responded on" type="date" initial={request.respondedOn ?? ""} {...f} />
           </div>
-          {automated && (
+          {showReview && (
             <>
               <TextField
                 name="reviewedBy"
