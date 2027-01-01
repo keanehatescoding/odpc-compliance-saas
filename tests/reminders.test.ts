@@ -53,6 +53,22 @@ describe("runReminders", () => {
     expect(outbox[0].text).toContain("Indicative renewal fee (charities and religious organisations): KSh 2,000.");
   });
 
+  it("quotes the fee for a type changed while the run was sending", async () => {
+    await setup({}, { kind: "charity", size: "large" });
+    await setup({}, { kind: "charity", size: "large" });
+    await runReminders(
+      db,
+      async (m) => {
+        await send(m);
+        await db.update(schema.organizations).set({ kind: "private" });
+      },
+      { today: "2026-09-28" },
+    );
+    expect(outbox).toHaveLength(2);
+    expect(outbox[0].text).toContain("KSh 2,000.");
+    expect(outbox[1].text).toContain("Indicative renewal fee (large enterprise): KSh 25,000.");
+  });
+
   it("is idempotent within a day and fires again at the next threshold", async () => {
     await setup({});
     await runReminders(db, send, { today: "2026-09-28" });

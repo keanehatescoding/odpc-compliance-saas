@@ -16,6 +16,11 @@ describe("checkRegistration", () => {
     expect(checkRegistration({ ...small, turnover: "5m_50m" })).toMatchObject({ outcome: "required", band: "micro_small" });
   });
 
+  it("requires registration at exactly KSh 5 million, at the micro and small fee", () => {
+    expect(checkRegistration({ ...small, turnover: "exactly_5m", staff: "51_99" })).toMatchObject({ outcome: "required", band: "micro_small" });
+    expect(checkRegistration({ ...small, turnover: "exactly_5m" }).outcome).toBe("required");
+  });
+
   it.each(Object.keys(SCHEDULE_PURPOSES) as CheckPurpose[])("requires registration for %s whatever the size (Third Schedule)", (p) => {
     expect(checkRegistration({ ...small, purposes: [p] }).outcome).toBe("required");
   });

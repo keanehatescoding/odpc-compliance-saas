@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { buttonClass, Card } from "@/components/ui";
 import { FEE_BANDS, formatKsh, ODPC_FEES, ORG_KINDS, type OrgKind } from "@/lib/dpa";
 import {
@@ -24,9 +24,13 @@ const ANSWER: Record<CheckOutcome, { title: string; tone: string }> = {
   exempt: { title: "You probably don't need to register", tone: "border-emerald-300 bg-emerald-50" },
 };
 
+const never = () => () => {};
+
 export function CheckForm({ signedIn }: { signedIn: boolean }) {
   const [result, setResult] = useState<CheckResult | null>(null);
   const [missing, setMissing] = useState(false);
+  // Off until this runs in the browser. Before then the browser would submit the form itself, putting the answers in the URL.
+  const ready = useSyncExternalStore(never, () => true, () => false);
   const answer = useRef<HTMLDivElement>(null);
 
   // So a keyboard or screen reader user lands on the answer, which appears below the form.
@@ -65,36 +69,41 @@ export function CheckForm({ signedIn }: { signedIn: boolean }) {
   return (
     <>
       <Card className="mt-6">
-        <form onSubmit={submit} onChange={changed} className="space-y-7">
-          <Choices name="kind" legend="What kind of organisation is it?" options={ORG_KINDS} />
-          <Choices name="staff" legend="How many staff does it have?" options={STAFF_BANDS} />
-          <Choices
-            name="turnover"
-            legend="What was its income last year?"
-            hint="For a charity or other non-profit, use the budget it spent last year."
-            options={TURNOVER_BANDS}
-          />
-          <Choices name="role" legend="Whose purposes does it use personal data for?" options={CHECK_ROLES} />
-          <fieldset aria-describedby={missing ? "purposes-error" : undefined}>
-            <legend className="text-sm font-medium text-stone-900">Does it do any of these?</legend>
-            <p className="mt-1 text-xs text-stone-500">Tick all that apply.</p>
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              {Object.entries({ ...CHECK_PURPOSES, none: "None of these" }).map(([value, label]) => (
-                <label key={value} className="flex items-start gap-3 text-sm">
-                  <input type="checkbox" name="purposes" value={value} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </div>
-            {missing && (
-              <p id="purposes-error" role="alert" className="mt-2 text-sm text-red-700">
-                Tick what applies, or “None of these”.
-              </p>
-            )}
+        <noscript>
+          <p className="mb-5 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">This check needs JavaScript. Turn it on and reload the page.</p>
+        </noscript>
+        <form onSubmit={submit} onChange={changed}>
+          <fieldset disabled={!ready} className="space-y-7">
+            <Choices name="kind" legend="What kind of organisation is it?" options={ORG_KINDS} />
+            <Choices name="staff" legend="How many staff does it have?" options={STAFF_BANDS} />
+            <Choices
+              name="turnover"
+              legend="What was its income last year?"
+              hint="For a charity or other non-profit, use the budget it spent last year."
+              options={TURNOVER_BANDS}
+            />
+            <Choices name="role" legend="Whose purposes does it use personal data for?" options={CHECK_ROLES} />
+            <fieldset aria-describedby={missing ? "purposes-error" : undefined}>
+              <legend className="text-sm font-medium text-stone-900">Does it do any of these?</legend>
+              <p className="mt-1 text-xs text-stone-500">Tick all that apply.</p>
+              <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                {Object.entries({ ...CHECK_PURPOSES, none: "None of these" }).map(([value, label]) => (
+                  <label key={value} className="flex items-start gap-3 text-sm">
+                    <input type="checkbox" name="purposes" value={value} className="mt-0.5 size-4 shrink-0 accent-brand-600" />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+              {missing && (
+                <p id="purposes-error" role="alert" className="mt-2 text-sm text-red-700">
+                  Tick what applies, or “None of these”.
+                </p>
+              )}
+            </fieldset>
+            <button type="submit" className={buttonClass.primary}>
+              Check
+            </button>
           </fieldset>
-          <button type="submit" className={buttonClass.primary}>
-            Check
-          </button>
         </form>
       </Card>
 

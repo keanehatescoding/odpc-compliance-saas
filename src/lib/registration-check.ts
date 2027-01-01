@@ -26,10 +26,11 @@ export const STAFF_BANDS = {
 } as const;
 export type StaffBand = keyof typeof STAFF_BANDS;
 
-/** Exactly KSh 5 million isn't "below five million", so it goes in the second band. */
+/** Exactly KSh 5 million stands apart: it isn't "below five million", so not exempt, but the medium fee starts at KSh 5,000,001. */
 export const TURNOVER_BANDS = {
   under_5m: "Less than KSh 5 million",
-  "5m_50m": "KSh 5 million to KSh 50 million",
+  exactly_5m: "Exactly KSh 5 million",
+  "5m_50m": "More than KSh 5 million, up to KSh 50 million",
   over_50m: "More than KSh 50 million",
 } as const;
 export type TurnoverBand = keyof typeof TURNOVER_BANDS;
@@ -93,7 +94,7 @@ export interface CheckResult {
 }
 
 const STAFF_TIER: Record<StaffBand, number> = { under_10: 0, "10_50": 0, "51_99": 1, "100_plus": 2 };
-const TURNOVER_TIER: Record<TurnoverBand, number> = { under_5m: 0, "5m_50m": 1, over_50m: 2 };
+const TURNOVER_TIER: Record<TurnoverBand, number> = { under_5m: 0, exactly_5m: 0, "5m_50m": 1, over_50m: 2 };
 const TIERS: readonly OrgSize[] = ["micro_small", "medium", "large"];
 
 /**

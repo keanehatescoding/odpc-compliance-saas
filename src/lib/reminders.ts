@@ -65,6 +65,11 @@ export async function runReminders(
       .returning({ id: reminderLog.id });
     if (claimed.length === 0) continue; // another run got there first
 
+    // Read again, since the type or size may have been corrected while earlier reminders went out.
+    const [current = org] = await db
+      .select({ kind: organizations.kind, size: organizations.size })
+      .from(organizations)
+      .where(eq(organizations.id, org.id));
     const daysLeft = daysBetween(today, expiresOn);
     const role = reg.role; // "controller" | "processor"
     const mine = ownClaim(reminderLog, eq(reminderLog.id, claimed[0].id), claimedAt);
@@ -79,7 +84,7 @@ export async function runReminders(
           certificateNumber: reg.certificateNumber,
           expiresOn,
           daysLeft,
-          band: feeBand(org),
+          band: feeBand(current),
           link: `${appUrl}/registrations`,
         }),
       },
