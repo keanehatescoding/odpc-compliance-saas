@@ -19,6 +19,7 @@ import {
 import { AUTOMATED_DECISION_GROUND_KEYS, type AutomatedDecisionGround } from "../lib/automated-decision";
 import { BREACH_KIND_KEYS, BREACH_RISK_KEYS, NO_SUBJECT_NOTICE_GROUND_KEYS } from "../lib/breach";
 import { COMPLAINT_KIND_KEYS } from "../lib/complaint";
+import { INTERNAL_COMPLAINT_KIND_KEYS } from "../lib/internal-complaint";
 import { CONSENT_METHOD_KEYS } from "../lib/consent";
 import { MARKETING_GROUND_KEYS, type MarketingGround } from "../lib/direct-marketing";
 import { INDIRECT_COLLECTION_GROUND_KEYS, type IndirectCollectionGround } from "../lib/indirect-collection";
@@ -80,6 +81,7 @@ export const requestKindEnum = pgEnum("subject_request_kind", REQUEST_KIND_KEYS 
 export const requestOutcomeEnum = pgEnum("subject_request_outcome", REQUEST_OUTCOME_KEYS as [string, ...string[]]);
 export const thirdPartyAnswerEnum = pgEnum("third_party_answer", THIRD_PARTY_ANSWER_KEYS as [string, ...string[]]);
 export const complaintKindEnum = pgEnum("complaint_kind", COMPLAINT_KIND_KEYS as [string, ...string[]]);
+export const internalComplaintKindEnum = pgEnum("internal_complaint_kind", INTERNAL_COMPLAINT_KIND_KEYS as [string, ...string[]]);
 export const billingIntervalEnum = pgEnum("billing_interval", BILLING_INTERVAL_KEYS as [string, ...string[]]);
 export const paymentStatusEnum = pgEnum("payment_status", ["pending", "succeeded", "failed"]);
 export const paymentKindEnum = pgEnum("payment_kind", ["subscription", "service"]);
@@ -904,6 +906,41 @@ export const complaints = pgTable(
   (t) => [index("complaints_org_idx").on(t.orgId, t.receivedOn)],
 );
 
+/**
+ * Complaints people made straight to the organisation about their personal
+ * data, as the ODPC's guidance on policies asks for. The ODPC's own letters
+ * are in `complaints`. The Act sets no deadline, so `replyBy` is the
+ * organisation's own.
+ */
+export const internalComplaints = pgTable(
+  "internal_complaints",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    // The RoPA activity it is about, when known.
+    activityId: uuid("activity_id").references(() => processingActivities.id, { onDelete: "set null" }),
+    kind: internalComplaintKindEnum("kind").notNull(),
+    receivedOn: date("received_on", { mode: "string" }).notNull(),
+    summary: text("summary").notNull(),
+    complainant: text("complainant").notNull().default(""),
+    // Made for the person the data is about, and how it was checked that they may.
+    onBehalf: boolean("on_behalf").notNull().default(false),
+    authorityProof: text("authority_proof").notNull().default(""),
+    handledBy: text("handled_by").notNull().default(""),
+    replyBy: date("reply_by", { mode: "string" }),
+    actionTaken: text("action_taken").notNull().default(""),
+    // Null until they have been told the outcome.
+    repliedOn: date("replied_on", { mode: "string" }),
+    // Told that they can complain to the Data Commissioner.
+    toldOfOdpc: boolean("told_of_odpc").notNull().default(false),
+    notes: text("notes").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [index("internal_complaints_org_idx").on(t.orgId, t.receivedOn), index("internal_complaints_activity_idx").on(t.activityId)],
+);
+
 /** One row per deadline alert email, so each kind goes out once per complaint. */
 export const complaintAlertLog = pgTable(
   "complaint_alert_log",
@@ -1433,6 +1470,7 @@ export const activityAreaEnum = pgEnum("activity_area", [
   "lia",
   "transfer",
   "sharing",
+  "internal_complaint",
   "team",
   "organization",
   "billing",
@@ -1476,6 +1514,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   dpias: many(dpias),
   subjectRequests: many(subjectRequests),
   complaints: many(complaints),
+  internalComplaints: many(internalComplaints),
   processors: many(processors),
   trainingSessions: many(trainingSessions),
   consentRecords: many(consentRecords),
@@ -1515,6 +1554,7 @@ export type Dpia = typeof dpias.$inferSelect;
 export type DpiaRisk = typeof dpiaRisks.$inferSelect;
 export type SubjectRequest = typeof subjectRequests.$inferSelect;
 export type Complaint = typeof complaints.$inferSelect;
+export type InternalComplaint = typeof internalComplaints.$inferSelect;
 export type Processor = typeof processors.$inferSelect;
 export type SubProcessor = typeof subProcessors.$inferSelect;
 export type TrainingSession = typeof trainingSessions.$inferSelect;

@@ -110,7 +110,7 @@ When a law requires the sharing, such as PAYE returns, Kinga asks for neither an
 
 ### From guidance rather than law
 
-- **Internal complaints log:** complaints made directly to the organisation, with the date, type and action. Kinga's complaints page covers only ODPC matters.
+- **Internal complaints log:** complaints made directly to the organisation, with the date, type and action. **Done since this was written:** a log of its own, separate from the ODPC complaints page. It also records the check on anyone complaining for another person, and that people were told they can go to the Data Commissioner.
 - **AI:** whether an activity uses AI, what people are told, where the training data came from, who reviews outcomes, and a yearly DPIA review for high-risk uses. New guidance came out in November 2026.
 
 ### Low priority
@@ -145,6 +145,7 @@ Kinga has a feature for each of these. The gaps above still apply.
 | Sensitive and health data | Act ss.44–46 |
 | Transfers outside Kenya | Act ss.48–49 |
 | Data kept in Kenya | Act s.50; reg. 26 |
+| Internal complaints | 2026 guidance note on policies |
 | ODPC complaints and notices | Act ss.56–58, 62–64; Complaints Regulations, reg. 11 |
 
 ## Not confirmed

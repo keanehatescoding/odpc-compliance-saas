@@ -4,6 +4,7 @@ import {
   activityLog,
   breaches,
   complaints,
+  internalComplaints,
   disposals,
   dpias,
   interestAssessments,
@@ -21,6 +22,7 @@ import {
   type ActivityArea,
   type Breach,
   type Complaint,
+  type InternalComplaint,
   type Disposal,
   type Dpia,
   type InterestAssessment,
@@ -244,6 +246,21 @@ export const FIELD_LABELS = {
     closedOn: "closed on",
     outcome: "how it ended",
   } satisfies Partial<Record<keyof Complaint, string>>,
+  internalComplaint: {
+    receivedOn: "received on",
+    kind: "what it's about",
+    activityId: "processing activity",
+    summary: "what they say happened",
+    complainant: "who complained",
+    onBehalf: "for someone else",
+    authorityProof: "proof they may act",
+    handledBy: "who is dealing with it",
+    replyBy: "reply by",
+    actionTaken: "what was done",
+    repliedOn: "replied on",
+    toldOfOdpc: "told of the Data Commissioner",
+    notes: "notes",
+  } satisfies Partial<Record<keyof InternalComplaint, string>>,
   processor: {
     name: "name",
     service: "what they do",
@@ -426,7 +443,7 @@ const REQUEST_NOUN: Record<RequestKind, string> = {
 /**
  * How entries name each kind of record. A request is named by its type and
  * date, not the requester, so the log doesn't keep a data subject's name
- * after the request itself is deleted. An ODPC complaint is named the same
+ * after the request itself is deleted. Complaints are named the same
  * way, leaving out the complainant, and a disposal by its date, since its
  * description may say whose records went.
  */
@@ -439,6 +456,7 @@ export const describe = {
   request: (r: Pick<SubjectRequest, "kind" | "receivedOn">) =>
     `the ${REQUEST_NOUN[r.kind as RequestKind]} request received ${formatDate(r.receivedOn)}`,
   complaint: (c: Pick<Complaint, "kind" | "receivedOn">) => `the ODPC ${complaintKindInfo(c.kind).short} received ${formatDate(c.receivedOn)}`,
+  internalComplaint: (c: Pick<InternalComplaint, "receivedOn">) => `the internal complaint received ${formatDate(c.receivedOn)}`,
   processor: (p: Pick<Processor, "name">) => `the processor ${quoted(p.name)}`,
   subProcessor: (s: Pick<SubProcessor, "name">, p: Pick<Processor, "name">) => `${quoted(s.name)}, a sub-processor of ${quoted(p.name)}`,
   training: (t: Pick<TrainingSession, "title">) => `the training session ${quoted(t.title)}`,
@@ -462,6 +480,7 @@ export const ACTIVITY_AREAS: Record<ActivityArea, string> = {
   breach: "Data breaches",
   request: "Data subject requests",
   complaint: "ODPC complaints",
+  internal_complaint: "Internal complaints",
   processor: "Processors",
   training: "Staff training",
   consent: "Consent records",
@@ -524,6 +543,7 @@ const SUBJECT_TABLES = {
   breach: breaches,
   request: subjectRequests,
   complaint: complaints,
+  internal_complaint: internalComplaints,
   processor: processors,
   training: trainingSessions,
   consent: consentRecords,
@@ -542,6 +562,7 @@ const SUBJECT_PATHS: Record<keyof typeof SUBJECT_TABLES, string> = {
   breach: "/breaches",
   request: "/requests",
   complaint: "/complaints",
+  internal_complaint: "/internal-complaints",
   processor: "/processors",
   training: "/training",
   consent: "/consents",

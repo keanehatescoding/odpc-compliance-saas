@@ -9,6 +9,7 @@ import {
   activityLog,
   breaches,
   complaints,
+  internalComplaints,
   dpias,
   interestAssessments,
   invitations,
@@ -69,6 +70,7 @@ export interface RecordCounts {
   breaches: number;
   requests: number;
   complaints: number;
+  internalComplaints: number;
   processors: number;
   training: number;
   consents: number;
@@ -84,7 +86,7 @@ export interface RecordCounts {
 const qualified = (table: AnyPgTable, column: AnyPgColumn) => sql`${table}.${sql.identifier(column.name)}`;
 const orgIdColumn = qualified(organizations, organizations.id);
 
-const countFor = (table: typeof registrations | typeof particularChanges | typeof processingActivities | typeof dpias | typeof breaches | typeof subjectRequests | typeof complaints | typeof processors | typeof trainingSessions | typeof consentRecords | typeof disposals | typeof policies | typeof interestAssessments | typeof transfers | typeof sharingRecords) =>
+const countFor = (table: typeof registrations | typeof particularChanges | typeof processingActivities | typeof dpias | typeof breaches | typeof subjectRequests | typeof complaints | typeof internalComplaints | typeof processors | typeof trainingSessions | typeof consentRecords | typeof disposals | typeof policies | typeof interestAssessments | typeof transfers | typeof sharingRecords) =>
   sql<number>`(select count(*)::int from ${table} where ${qualified(table, table.orgId)} = ${orgIdColumn})`.mapWith(Number);
 
 const recordCounts = {
@@ -95,6 +97,7 @@ const recordCounts = {
   breaches: countFor(breaches),
   requests: countFor(subjectRequests),
   complaints: countFor(complaints),
+  internalComplaints: countFor(internalComplaints),
   processors: countFor(processors),
   training: countFor(trainingSessions),
   consents: countFor(consentRecords),
