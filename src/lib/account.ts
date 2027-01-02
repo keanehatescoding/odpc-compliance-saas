@@ -161,6 +161,8 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
         name: org.dpoName,
         email: org.dpoEmail,
         phone: org.dpoPhone,
+        jobTitle: org.dpoJobTitle,
+        type: org.dpoType,
         appointedOn: org.dpoAppointedOn,
         notifiedOn: org.dpoNotifiedOn,
         detailsChangedOn: org.dpoDetailsChangedOn,
@@ -331,7 +333,7 @@ export async function deleteOrganization(
     // The row stays for the tax records; the data protection officer's details name a person, so they go.
     await tx
       .update(organizations)
-      .set({ deletedAt: now, reminderEmail: null, autoRenewInterval: null, dpoName: null, dpoEmail: null, dpoPhone: null, registrationCheck: null, registrationCheckedOn: null })
+      .set({ deletedAt: now, reminderEmail: null, autoRenewInterval: null, dpoName: null, dpoEmail: null, dpoPhone: null, dpoJobTitle: null, registrationCheck: null, registrationCheckedOn: null })
       .where(eq(organizations.id, p.orgId));
 
     return { ok: true, orgName: org.name, team: people, card: card ?? null };

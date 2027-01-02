@@ -3,9 +3,9 @@
 import { useActionState } from "react";
 import { saveTransfer } from "@/app/actions/transfer";
 import { SubmitButton } from "@/components/submit-button";
-import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
+import { Card, CheckboxField, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Transfer } from "@/db/schema";
-import { TRANSFER_BASES } from "@/lib/transfer";
+import { CLOUD_CHECKS, TRANSFER_BASES } from "@/lib/transfer";
 
 export function TransferForm({
   transfer,
@@ -100,6 +100,60 @@ export function TransferForm({
           placeholder="e.g. Contracts folder on the shared drive, “Mailchimp DPA 2026.pdf”"
           hint="The signed agreement or whatever else shows the basis holds. The Data Commissioner can ask to see it."
           initial={transfer?.evidence}
+          {...f}
+        />
+      </Card>
+
+      <Card className="space-y-5">
+        <h2 className="font-semibold">After it arrives</h2>
+        <TextArea
+          name="onwardTerms"
+          label="Passing the data on to another country"
+          rows={3}
+          placeholder="e.g. Clause 9 of the agreement: no transfer to another country or supplier without our written authorisation, and the same terms bind anyone we agree to."
+          hint="Regulation 47 makes it a condition of every transfer that the recipient doesn't do this without your authorisation. Say where that's agreed, and anyone you have authorised."
+          initial={transfer?.onwardTerms}
+          {...f}
+        />
+        <CheckboxField
+          name="cloudProvider"
+          label="It's a cloud provider"
+          hint="Email, file storage, backups or software that keeps the data on its own servers."
+          initial={transfer?.cloudProvider}
+          {...f}
+        />
+        <TextArea
+          name="cloudChecks"
+          label="What you checked about the cloud provider"
+          rows={3}
+          placeholder="e.g. Two-step sign-in is on for every account. Files are encrypted in storage. We keep a weekly copy offline."
+          hint="Optional. Leave blank if it isn't one."
+          initial={transfer?.cloudChecks}
+          {...f}
+        />
+        <details className="text-sm text-stone-700">
+          <summary className="cursor-pointer font-medium">What the ODPC suggests checking</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            {CLOUD_CHECKS.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+        </details>
+      </Card>
+
+      <Card className="space-y-5">
+        <h2 className="font-semibold">Transfer impact assessment</h2>
+        <p className="text-sm text-stone-700">
+          Optional. The ODPC&apos;s guidance suggests one where it applies, above all when the country&apos;s law is weaker than Kenya&apos;s.
+        </p>
+        <TextField name="impactAssessedOn" label="Assessed on" type="date" initial={transfer?.impactAssessedOn ?? ""} {...f} />
+        <TextArea
+          name="impactFindings"
+          label="What you found"
+          rows={4}
+          placeholder="e.g. Ireland applies the GDPR and has an independent regulator. The supplier encrypts the data and limits who can open it. Remaining risk: low."
+          hint="The law there, including who can demand the data, and the organisational and technical measures that protect it."
+          initial={transfer?.impactFindings}
           {...f}
         />
       </Card>

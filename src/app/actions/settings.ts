@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { organizations, registrations } from "@/db/schema";
 import { changedFields, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { isIsoDate, todayInKenya } from "@/lib/dates";
-import { nextDpoDetailsChangedOn } from "@/lib/dpo";
+import { DPO_TYPE_KEYS, nextDpoDetailsChangedOn, type DpoType } from "@/lib/dpo";
 import { ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS, type OrgKind, type OrgSize, type Sector } from "@/lib/dpa";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { organizationParticularChange, suggestionFor, type SuggestedChange } from "@/lib/particulars";
@@ -66,6 +66,9 @@ const schema = z.object({
   dpoName: optionalText(200),
   dpoEmail: optionalEmail,
   dpoPhone: optionalText(50),
+  // As with kind, absent from a page opened before these existed.
+  dpoJobTitle: optionalText(200).optional(),
+  dpoType: z.enum(["", ...DPO_TYPE_KEYS] as ["", ...DpoType[]]).transform((v) => v || null).optional(),
   dpoAppointedOn: pastDate,
   dpoNotifiedOn: pastDate,
 });

@@ -78,6 +78,8 @@ const [org] = await db
     dpoDesignated: true,
     dpoName: "Grace Wambui",
     dpoEmail: "dpo@sunrise.example",
+    dpoJobTitle: "School nurse",
+    dpoType: "internal",
     dpoAppointedOn: addMonths(today, -8),
     dpoNotifiedOn: addDays(addMonths(today, -8), 6),
     dpoDetailsChangedOn: addMonths(today, -8),
@@ -446,6 +448,7 @@ await db.insert(transfers).values({
   recipient: "Jumbe Bulk SMS",
   countries: "Ireland",
   dataSent: "Parents' names and phone numbers, and the text of each fee reminder and school notice.",
+  cloudProvider: true,
   startedOn: addMonths(today, -18),
   notes: "Asked Jumbe for their data processing agreement and where their servers are.",
 });

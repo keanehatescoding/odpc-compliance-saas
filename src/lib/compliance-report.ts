@@ -35,7 +35,7 @@ import {
   indirectCollectionIssues,
 } from "./indirect-collection";
 import { LAWFUL_BASES, REGISTRATION_ROLES, type LawfulBasis, type RegistrationRole } from "./dpa";
-import { DPO_PROVISION, dpoFinding, dpoIssues, type DpoLike } from "./dpo";
+import { DPO_PROVISION, DPO_TYPE_FORM, type DpoType, dpoFinding, dpoIssues, type DpoLike } from "./dpo";
 import {
   DPIA_STATUS_LABEL,
   dpiaStatus,
@@ -84,6 +84,7 @@ import {
   activitiesWithoutTransfer,
   recipientsWithoutTransfer,
   needsSubjectConsent,
+  shownTransferStatus,
   TRANSFER_BASES,
   TRANSFER_STATUS_LABEL,
   transferStatus,
@@ -225,8 +226,11 @@ export interface ReportTransfer extends TransferLike {
   id: string;
   recipient: string;
   activityId: string | null;
+  dataSent: string;
   subjectConsent: string;
   evidence: string;
+  onwardTerms: string;
+  impactAssessedOn: string | null;
 }
 
 export interface ReportSharing extends SharingLike {
@@ -468,6 +472,8 @@ function dpoSection(input: ReportInput): ReportSection {
     const contact = [org.dpoEmail, org.dpoPhone].filter(Boolean).join(", ");
     facts.push(
       { label: "Data protection officer", value: org.dpoName || "Not recorded" },
+      { label: "Job title", value: org.dpoJobTitle || "Not recorded" },
+      { label: "Internal, external or shared", value: org.dpoType ? DPO_TYPE_FORM[org.dpoType as DpoType] : "Not recorded" },
       { label: "Contact details", value: contact || "Not recorded" },
       { label: "Appointed", value: formatDate(org.dpoAppointedOn) },
       { label: "Details sent to the Data Commissioner", value: org.dpoNotifiedOn ? formatDate(org.dpoNotifiedOn) : "Not recorded" },
@@ -634,7 +640,7 @@ function childrenSection(input: ReportInput): ReportSection {
 /** Activities whose data reg. 26 says has to be kept in Kenya, and what the record still needs. */
 function kenyaSection(input: ReportInput): ReportSection {
   const kept = input.activities.filter((a) => a.kenyaDataPurpose !== null);
-  const processorsOf = processorsByActivity(input.processors, input.processorLinks);
+  const processorsOf = processorsByActivity(input.processors, input.processorLinks, input.subProcessors);
   const open: string[] = [];
   const rows = kept.map((a) => {
     const processors = processorsOf(a.id);
@@ -1187,15 +1193,15 @@ function transferSection(input: ReportInput, today: string): ReportSection {
   const activity = new Map(input.activities.map((a) => [a.id, a]));
   const sending = input.activities.filter((a) => a.crossBorder);
   const uncovered = activitiesWithoutTransfer(input.activities, transfers);
-  const statusOf = new Map(transfers.map((t) => [t.id, transferStatus(t, today)]));
+  const statusOf = new Map(transfers.map((t) => [t.id, shownTransferStatus(t, (t.activityId && activity.get(t.activityId)) || null, today)]));
   const to = (items: ReportTransfer[]) => items.map((t) => t.recipient).join(", ");
 
   const open: string[] = [];
   if (uncovered.length > 0) open.push(`No transfer record says what sending data outside Kenya relies on for: ${names(uncovered)}.`);
-  const unfinished = transfers.filter((t) => statusOf.get(t.id) === "incomplete");
+  const unfinished = transfers.filter((t) => transferStatus(t, today) === "incomplete");
   if (unfinished.length > 0) open.push(`Not finished, so they don't yet show what the transfer relies on: ${to(unfinished)}.`);
   for (const t of transfers) {
-    if (statusOf.get(t.id) === "review_due") open.push(`The transfer to ${t.recipient} was due for review on ${formatDate(t.reviewOn)}.`);
+    if (transferStatus(t, today) === "review_due") open.push(`The transfer to ${t.recipient} was due for review on ${formatDate(t.reviewOn)}.`);
   }
   for (const t of transfers) {
     const a = t.activityId ? activity.get(t.activityId) : undefined;
@@ -1205,6 +1211,10 @@ function transferSection(input: ReportInput, today: string): ReportSection {
   }
   const unproven = transfers.filter((t) => t.basis !== "pending" && !t.evidence);
   if (unproven.length > 0) open.push(`Where the proof is kept isn't recorded for: ${to(unproven)}.`);
+  const undescribed = transfers.filter((t) => !t.dataSent);
+  if (undescribed.length > 0) open.push(`What personal data is sent isn't recorded for: ${to(undescribed)}.`);
+  const unconditional = transfers.filter((t) => !t.onwardTerms);
+  if (unconditional.length > 0) open.push(`No condition is recorded against passing the data on to another country (reg. 47) for: ${to(unconditional)}.`);
   const unlinked = transfers.filter((t) => !t.activityId || !activity.has(t.activityId));
   if (unlinked.length > 0) open.push(`Not linked to a processing activity: ${to(unlinked)}.`);
   for (const t of transfers) {
@@ -1224,12 +1234,13 @@ function transferSection(input: ReportInput, today: string): ReportSection {
   return {
     key: "transfer",
     heading: "Transfers outside Kenya",
-    basis: "Data Protection Act, 2019, ss.48 and 49",
+    basis: "Data Protection Act, 2019, ss.48 and 49; Data Protection (General) Regulations, 2021, Part VII",
     href: "/transfers",
     facts: [
       { label: "Activities sending data outside Kenya", value: count(sending.length) },
       { label: "Of those, with a transfer record", value: count(sending.length - uncovered.length) },
       { label: "Transfers on record", value: count(transfers.length) },
+      { label: "With an impact assessment (ODPC guidance, where it applies)", value: count(transfers.filter((t) => t.impactAssessedOn).length) },
     ],
     table: rows.length > 0 ? { columns: ["Recipient", "Activity", "Countries", "Relies on", "Next review", "Status"], rows } : undefined,
     open,

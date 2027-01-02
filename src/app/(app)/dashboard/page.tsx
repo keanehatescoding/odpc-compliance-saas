@@ -24,7 +24,7 @@ import { processorStatus } from "@/lib/processor";
 import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
 import { internalComplaintGaps, internalComplaintName, internalComplaintStatus } from "@/lib/internal-complaint";
 import { sharingGaps, sharingStatus } from "@/lib/sharing";
-import { activitiesWithoutTransfer, recipientsWithoutTransfer, transferGaps, transferStatus } from "@/lib/transfer";
+import { activitiesWithoutTransfer, recipientsWithoutTransfer, shownTransferStatus } from "@/lib/transfer";
 import {
   listActivities,
   listBreaches,
@@ -199,7 +199,7 @@ export default async function DashboardPage() {
   for (const { activity, issues } of activitiesWithChildrenDataIssues(activities)) {
     todos.push({ text: childrenDataTodo(activity, issues), href: `/ropa/${activity.id}` });
   }
-  const processorsOf = processorsByActivity(processors, processorLinks);
+  const processorsOf = processorsByActivity(processors, processorLinks, subProcessors);
   for (const { activity, issues } of activitiesWithDataLocalisationIssues(activities, (a) => processorsOf(a.id))) {
     todos.push({ text: dataLocalisationTodo(activity, issues), href: `/ropa/${activity.id}` });
   }
@@ -256,9 +256,8 @@ export default async function DashboardPage() {
     todos.push({ text: `Record what the transfer outside Kenya relies on for ${a.name}`, href: `/transfers/new?activity=${a.id}` });
   }
   for (const t of transfers) {
-    const status = transferStatus(t, today);
-    const gaps = transferGaps(t, activities.find((a) => a.id === t.activityId) ?? null);
-    if (status === "incomplete" || gaps.length > 0) todos.push({ text: `Finish the record of the transfer to ${t.recipient}`, href: `/transfers/${t.id}` });
+    const status = shownTransferStatus(t, activities.find((a) => a.id === t.activityId) ?? null, today);
+    if (status === "incomplete") todos.push({ text: `Finish the record of the transfer to ${t.recipient}`, href: `/transfers/${t.id}` });
     else if (status === "review_due") todos.push({ text: `Review the transfer to ${t.recipient}`, href: `/transfers/${t.id}` });
   }
   for (const s of sharing) {

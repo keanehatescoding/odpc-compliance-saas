@@ -4,7 +4,7 @@ import { buttonClass, Card, EmptyState, PageHeader, TransferStatusBadge } from "
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { listActivities, listTransfers } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
-import { activitiesWithoutTransfer, TRANSFER_BASES, transferStatus, type TransferBasis } from "@/lib/transfer";
+import { activitiesWithoutTransfer, shownTransferStatus, TRANSFER_BASES, type TransferBasis } from "@/lib/transfer";
 
 export const metadata: Metadata = { title: "Transfers outside Kenya" };
 
@@ -12,7 +12,7 @@ export default async function TransfersPage() {
   const { org } = await requireOrgContext();
   const today = todayInKenya();
   const [transfers, activities] = await Promise.all([listTransfers(org.id), listActivities(org.id)]);
-  const activityName = new Map(activities.map((a) => [a.id, a.name]));
+  const activityById = new Map(activities.map((a) => [a.id, a]));
   const uncovered = activitiesWithoutTransfer(activities, transfers);
 
   return (
@@ -73,13 +73,13 @@ export default async function TransfersPage() {
                       {t.recipient}
                     </Link>
                     <p className="mt-0.5 text-stone-600">
-                      {t.activityId ? activityName.get(t.activityId) : "Not linked to a processing activity"}
+                      {t.activityId ? activityById.get(t.activityId)?.name : "Not linked to a processing activity"}
                     </p>
                   </td>
                   <td className="px-4 py-3 text-stone-700">{t.countries || "—"}</td>
                   <td className="px-4 py-3 text-stone-700">{TRANSFER_BASES[t.basis as TransferBasis]}</td>
                   <td className="px-4 py-3">
-                    <TransferStatusBadge status={transferStatus(t, today)} />
+                    <TransferStatusBadge status={shownTransferStatus(t, activityById.get(t.activityId ?? "") ?? null, today)} />
                     {t.reviewOn && <p className="mt-1 text-xs text-stone-600">Review {formatDate(t.reviewOn)}</p>}
                   </td>
                 </tr>

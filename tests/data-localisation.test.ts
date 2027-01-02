@@ -64,6 +64,19 @@ describe("dataLocalisationIssues", () => {
     ]);
   });
 
+  it("looks at the companies a processor uses too", () => {
+    const processorsOf = processorsByActivity(
+      [{ id: "p1", ...local }],
+      [{ processorId: "p1", activityId: "a1" }],
+      [
+        { processorId: "p1", name: "Cloud Host", outsideKenya: true },
+        { processorId: "p2", name: "Someone else's", outsideKenya: true },
+      ],
+    );
+    expect(processorsOf("a1").map((p) => p.name)).toEqual(["Elimu Systems", "Cloud Host (used by Elimu Systems)"]);
+    expect(dataLocalisationIssues(pupils, processorsOf("a1"))).toEqual(["processed_abroad"]);
+  });
+
   it("finds each activity's processors from the register's links", () => {
     const processorsOf = processorsByActivity(
       [

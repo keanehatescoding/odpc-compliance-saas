@@ -39,12 +39,14 @@ import { TRANSFER_BASIS_KEYS } from "../lib/transfer";
 import { POLICY_KIND_KEYS } from "../lib/policy";
 import { RETENTION_UNIT_KEYS, type RetentionUnit } from "../lib/retention";
 import { BILLING_INTERVAL_KEYS, TRIAL_DAYS } from "../lib/plans";
+import { DPO_TYPE_KEYS } from "../lib/dpo";
 import { LAWFUL_BASIS_KEYS, ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS } from "../lib/dpa";
 import type { SavedAnswers } from "../lib/saved-registration-check";
 import { SERVICE_KEYS, SERVICE_ORDER_STATUS_KEYS } from "../lib/services";
 import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS, THIRD_PARTY_ANSWER_KEYS } from "../lib/subject-request";
 
 export const sectorEnum = pgEnum("sector", SECTOR_KEYS as [string, ...string[]]);
+export const dpoTypeEnum = pgEnum("dpo_type", DPO_TYPE_KEYS as [string, ...string[]]);
 export const orgKindEnum = pgEnum("org_kind", ORG_KIND_KEYS as [string, ...string[]]);
 export const orgSizeEnum = pgEnum("org_size", ORG_SIZE_KEYS as [string, ...string[]]);
 export const memberRoleEnum = pgEnum("member_role", ["owner", "admin", "member"]);
@@ -202,6 +204,9 @@ export const organizations = pgTable("organizations", {
   dpoName: text("dpo_name"),
   dpoEmail: text("dpo_email"),
   dpoPhone: text("dpo_phone"),
+  // The ODPC's contact form asks for these two as well.
+  dpoJobTitle: text("dpo_job_title"),
+  dpoType: dpoTypeEnum("dpo_type"),
   dpoAppointedOn: date("dpo_appointed_on", { mode: "string" }),
   dpoNotifiedOn: date("dpo_notified_on", { mode: "string" }),
   dpoDetailsChangedOn: date("dpo_details_changed_on", { mode: "string" }),
@@ -1404,6 +1409,14 @@ export const transfers = pgTable(
     subjectConsent: text("subject_consent").notNull().default(""),
     // Where the proof is kept, such as the signed agreement.
     evidence: text("evidence").notNull().default(""),
+    // The condition on passing the data to yet another country, and where it's agreed (reg. 47).
+    onwardTerms: text("onward_terms").notNull().default(""),
+    // The transfer impact assessment the ODPC's guidance suggests: when it was done and what it found.
+    impactAssessedOn: date("impact_assessed_on", { mode: "string" }),
+    impactFindings: text("impact_findings").notNull().default(""),
+    // The recipient hosts the data as a cloud service, and what was checked about it.
+    cloudProvider: boolean("cloud_provider").notNull().default(false),
+    cloudChecks: text("cloud_checks").notNull().default(""),
     startedOn: date("started_on", { mode: "string" }),
     reviewOn: date("review_on", { mode: "string" }),
     notes: text("notes").notNull().default(""),

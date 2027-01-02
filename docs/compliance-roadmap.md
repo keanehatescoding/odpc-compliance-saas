@@ -80,9 +80,9 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 
 ### Other areas
 
-- **Transfers** (Act ss.48–49, regs. 40–48): ask about onward transfers (reg. 47), suggest the access and country terms a transfer agreement can carry (reg. 48, optional), and mention the safeguards accepted in reg. 42. The ODPC's 2026 guidance also expects a transfer impact assessment and checks on cloud providers.
+- **Transfers** (Act ss.48–49, regs. 40–48): done. A transfer record needs the condition on onward transfers (reg. 47) before it counts as finished. Its checklist covers the optional access and country terms (reg. 48), the safeguards reg. 42 accepts and the details reg. 41(2) wants documented. It can also keep the transfer impact assessment and cloud provider checks from the ODPC's 2026 guidance. The check on data that has to stay in Kenya now looks at the companies a processor uses, too.
 - **Policies** (reg. 23): record that the data protection policy was published, and where. The 2026 guidance adds topics such as internal complaints, breach and DPIA procedures, vendors and data sharing.
-- **Data protection officer** (Act s.24): the 2026 guidance has a contact form for the ODPC. Kinga holds most of the answers, but not the job title or whether the officer is internal, external or shared. It could produce the form filled in.
+- **Data protection officer** (Act s.24): done. Settings keeps the officer's job title and whether they are internal, external or shared, and fills in the contact form from the ODPC's 2026 guidance. It also points out a job title the guidance says may conflict with the role.
 - **Retention audits** (reg. 19(3)–(4)): done. The disposal log takes a check that found nothing to remove, which counts as the activity's round.
 - **Enforcement notices** (Complaints Regulations, reg. 18): done. The notice's page says how to ask the ODPC for a review and records it. It also counts the 30 days to appeal from the day the notice was served (reg. 19), where it used to count from the day it was closed.
 
