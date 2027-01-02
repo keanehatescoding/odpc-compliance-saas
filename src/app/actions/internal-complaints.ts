@@ -4,7 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { internalComplaints, processingActivities, type InternalComplaint } from "@/db/schema";
+import { internalComplaints, organizations, processingActivities, type InternalComplaint } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { parseInternalComplaintForm } from "@/lib/internal-complaint-form";
 import { todayInKenya } from "@/lib/dates";
@@ -32,7 +32,7 @@ export async function saveInternalComplaint(_prev: FormState, formData: FormData
     if (!activity) return { errors: { activityId: ["Choose an activity from the list."] }, values: formValues(formData) };
   }
 
-  const complaintId = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const log = (subjectId: string, summary: string) =>
       recordActivity(tx, { orgId: org.id, actorId: user.id, area: "internal_complaint", subjectId, summary });
     let saved: InternalComplaint;
@@ -42,27 +42,38 @@ export async function saveInternalComplaint(_prev: FormState, formData: FormData
         .from(internalComplaints)
         .where(and(eq(internalComplaints.id, id), eq(internalComplaints.orgId, org.id)))
         .for("update");
-      if (!before) return null;
+      if (!before) return { message: "Complaint not found." };
+      if (formData.get("updatedAt") !== before.updatedAt.toISOString()) {
+        return {
+          message: "Someone else changed this since you opened it. Reload the page to see their changes, then make yours again.",
+          values: formValues(formData),
+        };
+      }
+      const edited = changedFields(before, data, FIELD_LABELS.internalComplaint);
+      // Saving without changing anything keeps the version, so it doesn't get a colleague's save refused.
       [saved] = await tx
         .update(internalComplaints)
-        .set(data)
+        .set(edited.length > 0 ? data : { ...data, updatedAt: before.updatedAt })
         .where(and(eq(internalComplaints.id, id), eq(internalComplaints.orgId, org.id)))
         .returning();
-      const summary = editSummary(describe.internalComplaint(saved), changedFields(before, data, FIELD_LABELS.internalComplaint));
+      const summary = editSummary(describe.internalComplaint(saved), edited);
       if (summary) await log(id, summary);
     } else {
+      // Deleting the organisation removes its complaints under this lock; one logged while it waits mustn't be left behind.
+      const [current] = await tx.select({ deletedAt: organizations.deletedAt }).from(organizations).where(eq(organizations.id, org.id)).for("share");
+      if (!current || current.deletedAt) return { message: "This organisation has been deleted." };
       [saved] = await tx
         .insert(internalComplaints)
         .values({ ...data, orgId: org.id })
         .returning();
       await log(saved.id, `logged ${describe.internalComplaint(saved)}`);
     }
-    return saved.id;
+    return { id: saved.id };
   });
-  if (!complaintId) return { message: "Complaint not found." };
+  if (!("id" in result)) return result;
 
   revalidatePath("/", "layout");
-  redirect(`/internal-complaints/${complaintId}`);
+  redirect(`/internal-complaints/${result.id}`);
 }
 
 export async function deleteInternalComplaint(id: string): Promise<void> {

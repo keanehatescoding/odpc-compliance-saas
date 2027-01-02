@@ -94,10 +94,8 @@ export function internalComplaintGaps(c: InternalComplaintLike): string[] {
   if (c.onBehalf && !c.authorityProof) {
     gaps.push("Say how you checked they may act for the person, such as a signed letter. Do this before telling them anything about that person's data.");
   }
-  if (!c.repliedOn) {
-    if (!c.handledBy) gaps.push("Say who is dealing with it.");
-    return gaps;
-  }
+  if (!c.handledBy) gaps.push(c.repliedOn ? "Say who dealt with it." : "Say who is dealing with it.");
+  if (!c.repliedOn) return gaps;
   if (!c.actionTaken) gaps.push("Say what you found and did about it.");
   if (!c.toldOfOdpc) gaps.push("Tell them they can take it to the Data Commissioner if they aren't satisfied, then tick the box below.");
   return gaps;

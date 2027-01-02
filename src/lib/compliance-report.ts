@@ -907,7 +907,7 @@ function internalComplaintSection(input: ReportInput, today: string, periodFrom:
   if (waitingStill.length > 0) open.push(`No reply is recorded yet for complaints received on: ${on(waitingStill)}.`);
   const unfinished = withStatus.filter((c) => c.status === "replied" && internalComplaintGaps(c).length > 0);
   if (unfinished.length > 0) {
-    open.push(`What was done, a check that someone could act for another person, or telling them about the Data Commissioner isn't recorded for complaints received on: ${on(unfinished)}.`);
+    open.push(`Who dealt with it, what was done, a check that someone could act for another person, or telling them about the Data Commissioner isn't recorded for complaints received on: ${on(unfinished)}.`);
   }
 
   // Older ones stay on the list until they have been answered.

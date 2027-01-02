@@ -59,7 +59,7 @@ export default async function InternalComplaintPage({ params }: PageProps<"/inte
             ))}
           </ul>
         )}
-        {status !== "replied" && also && (
+        {also && (
           <p className="mt-3 text-sm text-stone-700">
             {also.text}{" "}
             <Link href={also.href} className="font-medium hover:underline">

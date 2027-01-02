@@ -23,6 +23,7 @@ export function InternalComplaintForm({
   return (
     <form action={action} className="max-w-3xl space-y-6">
       {complaint && <input type="hidden" name="id" value={complaint.id} />}
+      {complaint && <input type="hidden" name="updatedAt" value={complaint.updatedAt.toISOString()} />}
       <FormMessage message={state?.message} />
       {state?.errors && <FormMessage message="Some fields need attention. See the messages below." />}
 

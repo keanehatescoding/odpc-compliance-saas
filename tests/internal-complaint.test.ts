@@ -35,7 +35,8 @@ describe("internalComplaintGaps", () => {
     expect(internalComplaintGaps(complaint())).toEqual([]);
     expect(internalComplaintGaps(complaint({ handledBy: "" }))).toEqual(["Say who is dealing with it."]);
     expect(internalComplaintGaps(replied())).toEqual([]);
-    expect(internalComplaintGaps(replied({ actionTaken: "", toldOfOdpc: false, handledBy: "" }))).toHaveLength(2);
+    expect(internalComplaintGaps(replied({ actionTaken: "", toldOfOdpc: false, handledBy: "" }))).toHaveLength(3);
+    expect(internalComplaintGaps(replied({ handledBy: "" }))).toEqual(["Say who dealt with it."]);
   });
 
   it("asks how someone complaining for another person was checked, before and after the reply", () => {

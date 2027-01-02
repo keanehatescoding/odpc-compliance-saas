@@ -1023,7 +1023,7 @@ describe("internal complaints", () => {
     expect(s.open).toEqual([
       "The date set for a reply has passed for complaints received on: 1 Aug 2025.",
       "No reply is recorded yet for complaints received on: 1 Oct 2026.",
-      "What was done, a check that someone could act for another person, or telling them about the Data Commissioner isn't recorded for complaints received on: 1 Sept 2026.",
+      "Who dealt with it, what was done, a check that someone could act for another person, or telling them about the Data Commissioner isn't recorded for complaints received on: 1 Sept 2026.",
     ]);
   });
 });

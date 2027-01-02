@@ -57,7 +57,7 @@ describe("saveInternalComplaint", () => {
     const row = await only();
     expect(row).toMatchObject({ orgId: ctx.org.id, activityId, kind: "disclosure", complainant: "Achieng Otieno", repliedOn: null });
 
-    await expect(save({ id: row.id, activityId: "", actionTaken: "Took it down", repliedOn: "2026-10-03" })).rejects.toThrow(`redirect:/internal-complaints/${row.id}`);
+    await expect(save({ id: row.id, updatedAt: row.updatedAt.toISOString(), activityId: "", actionTaken: "Took it down", repliedOn: "2026-10-03" })).rejects.toThrow(`redirect:/internal-complaints/${row.id}`);
     expect(await only()).toMatchObject({ activityId: null, actionTaken: "Took it down", repliedOn: "2026-10-03" });
     const entries = await log();
     expect(entries.map((e) => e.summary).sort()).toEqual([
@@ -65,6 +65,28 @@ describe("saveInternalComplaint", () => {
       "logged the internal complaint received 1 Oct 2026",
     ]);
     expect((await subjectLinks(ctx.db, ctx.org.id, entries)).get(entries[0].id)).toBe(`/internal-complaints/${row.id}`);
+  });
+
+  it("refuses a save from a page opened before someone else's change", async () => {
+    await expect(save()).rejects.toThrow("redirect:");
+    const opened = await only();
+    const edit = { id: opened.id, updatedAt: opened.updatedAt.toISOString() };
+    // Saving it unchanged isn't a change.
+    await expect(save(edit)).rejects.toThrow("redirect:");
+    await expect(save({ ...edit, actionTaken: "Took it down" })).rejects.toThrow("redirect:");
+
+    const refused = await save({ ...edit, actionTaken: "Called them" });
+    expect(refused).toMatchObject({ message: expect.stringContaining("Someone else changed this"), values: { actionTaken: "Called them" } });
+    expect(await save({ id: opened.id, actionTaken: "Called them" })).toMatchObject({ message: expect.stringContaining("Someone else changed this") });
+    expect(await only()).toMatchObject({ actionTaken: "Took it down" });
+    expect(await log()).toHaveLength(2);
+  });
+
+  it("logs nothing for an organisation that has just been deleted", async () => {
+    await ctx.db.update(organizations).set({ deletedAt: new Date() }).where(eq(organizations.id, ctx.org.id));
+    expect(await save()).toEqual({ message: "This organisation has been deleted." });
+    expect(await ctx.db.select().from(internalComplaints)).toEqual([]);
+    expect(await log()).toEqual([]);
   });
 
   it("refuses another organisation's activity or complaint", async () => {
