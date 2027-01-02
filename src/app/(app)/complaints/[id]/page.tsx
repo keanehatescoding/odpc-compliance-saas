@@ -84,7 +84,7 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
             decision, a settlement or a withdrawal below when it comes.
           </p>
         )}
-        {notice && awaiting && !complaint.reviewAppliedOn && today <= complaint.dueOn && (
+        {notice && !complaint.reviewAppliedOn && today <= complaint.dueOn && (
           <p className="mt-2 text-sm text-stone-700">
             To ask for a review, send Form DPC 6 to the ODPC by {due} (reg. 18 of the Complaints Regulations). The grounds are
             that {REVIEW_GROUNDS[0]}, or that {REVIEW_GROUNDS[1]}. The Regulations don&apos;t say that asking pauses the notice,

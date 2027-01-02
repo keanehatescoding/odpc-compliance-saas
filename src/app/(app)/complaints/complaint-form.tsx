@@ -134,7 +134,7 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
                 name="reviewOutcome"
                 label="What the ODPC said about the review"
                 rows={3}
-                hint="If you have more to do, change “Act by” above to the new deadline, and clear “Responded, complied or paid on” so Kinga reminds you again. Keep what you did before under “What you sent or did”."
+                hint="If you have more to do, change “Act by” above to the new deadline and clear “Responded, complied or paid on”, so Kinga reminds you again. Keep the old date and what you did under “What you sent or did”. If the notice was closed, move its outcome there too, then clear “Closed on” and “Outcome”."
                 initial={complaint.reviewOutcome}
                 {...f}
               />

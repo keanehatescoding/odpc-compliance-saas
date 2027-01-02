@@ -241,6 +241,22 @@ describe("parseComplaintForm", () => {
     }
   });
 
+  it("follows a new deadline after a review, keeping what was sent before", () => {
+    const fd = (over: Record<string, string>) => {
+      const f = new FormData();
+      const fields = { kind: "enforcement_notice", receivedOn: "2026-10-01", dueOn: "2026-11-15", summary: "Stop filming", response: "Moved the cameras on 3 October", ...over };
+      for (const [k, v] of Object.entries(fields)) f.set(k, v);
+      return parseComplaintForm(f, "2026-10-10");
+    };
+    const review = { reviewAppliedOn: "2026-10-05", reviewOutcome: "More to do by 15 November" };
+    const again = fd(review);
+    expect(again.success && again.data).toMatchObject({ respondedOn: null, closedOn: null, dueOn: "2026-11-15", response: "Moved the cameras on 3 October" });
+    expect(again.success && complaintStatus(again.data, "2026-10-10")).toBe("open");
+    // Without a review, or for anything else, a response still needs its date.
+    expect(fd({}).success).toBe(false);
+    expect(fd({ ...review, kind: "penalty_notice" }).success).toBe(false);
+  });
+
   it("rejects an unknown kind and an empty summary", () => {
     expect(errors(form({ kind: "summons" }))).toHaveProperty("kind");
     expect(errors(form({ summary: " " }))).toHaveProperty("summary");

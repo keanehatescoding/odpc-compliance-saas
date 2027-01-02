@@ -62,7 +62,8 @@ export function complaintSchema(
       if (v.respondedOn) {
         if (v.respondedOn > today) issue("respondedOn", "This can't be in the future.");
         else if (v.receivedOn && v.respondedOn < v.receivedOn) issue("respondedOn", "This can't be before you received it.");
-      } else if (v.response) {
+      } else if (v.response && !(v.kind === "enforcement_notice" && v.reviewOutcome)) {
+        // After a review there can be more to do. What was sent before stays, with no date, so the new deadline is followed.
         issue("respondedOn", "Enter the date you responded.");
       }
       if (v.kind === "enforcement_notice") {

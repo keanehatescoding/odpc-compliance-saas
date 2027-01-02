@@ -32,6 +32,15 @@ export function DisposalForm({
   const [disposedOn, setDisposedOn] = useState(disposal?.disposedOn ?? "");
   const initialFound = (disposal ? isCheck(disposal) : startAsCheck) ? NOTHING_DUE : "some";
   const [found, setFound] = useState(initialFound);
+  // Each answer from the server puts the fields back to what was sent, so follow them, even if one was changed while waiting.
+  const [answered, setAnswered] = useState(state);
+  if (state !== answered) {
+    setAnswered(state);
+    const sent = (name: string) => [state?.values?.[name] ?? []].flat()[0];
+    setFound(sent("found") ?? initialFound);
+    setChosenId(sent("activityId") ?? "");
+    setDisposedOn(sent("disposedOn") ?? "");
+  }
   const check = found === NOTHING_DUE;
   const chosen = activities.find((a) => a.id === chosenId) ?? null;
   const on = isIsoDate(disposedOn) ? disposedOn : today;
