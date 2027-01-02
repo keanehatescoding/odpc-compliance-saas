@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import { changedFields, describe as describeRecord, FIELD_LABELS, recordActivity, subjectLinks } from "@/lib/activity";
-import { activitiesWithoutTransfer, daysToTransferReview, needsSubjectConsent, transferGaps, transferStatus } from "@/lib/transfer";
+import { activitiesWithoutTransfer, daysToTransferReview, needsSubjectConsent, shownTransferStatus, transferGaps, transferStatus, transferSuggestions } from "@/lib/transfer";
 import { parseTransferForm } from "@/lib/transfer-form";
 import { openTestDb } from "./helpers/db";
 
@@ -43,6 +43,7 @@ describe("transferGaps", () => {
     basisDetail: "Standard contractual clauses",
     subjectConsent: "",
     evidence: "Contracts folder",
+    onwardTerms: "Clause 9",
   };
   const mailing = { name: "Mailing list", crossBorder: true, sensitiveCategories: [] as string[] };
 
@@ -53,6 +54,7 @@ describe("transferGaps", () => {
   it("asks for the countries, the data, a basis and an activity", () => {
     const gaps = transferGaps({ ...complete, countries: "", dataSent: "", basis: "pending", basisDetail: "", evidence: "" }, null);
     expect(gaps).toHaveLength(4);
+    expect(transferGaps({ ...complete, onwardTerms: "" }, mailing)).toEqual([expect.stringContaining("Regulation 47")]);
     expect(gaps[0]).toContain("which country");
     expect(gaps[1]).toContain("what personal data");
     expect(gaps[2]).toContain("Section 48");
@@ -66,6 +68,25 @@ describe("transferGaps", () => {
     expect(detail("necessity")).toEqual([expect.stringContaining("which reason applies")]);
     expect(detail("consent")).toEqual([expect.stringContaining("told about the risks")]);
     expect(transferGaps({ ...complete, evidence: "" }, mailing)).toEqual([expect.stringContaining("where the proof is kept")]);
+  });
+
+  it("shows a record with something missing as unfinished, whatever its dates say", () => {
+    const due = { ...complete, reviewOn: "2026-10-01" };
+    expect(shownTransferStatus(due, mailing, today)).toBe("review_due");
+    expect(shownTransferStatus({ ...complete, reviewOn: null }, mailing, today)).toBe("in_place");
+    expect(transferStatus({ ...due, reviewOn: null }, today)).toBe("in_place");
+    for (const missing of ["evidence", "onwardTerms", "dataSent"] as const) {
+      expect(shownTransferStatus({ ...due, [missing]: "" }, mailing, today)).toBe("incomplete");
+    }
+    expect(shownTransferStatus(due, null, today)).toBe("incomplete");
+  });
+
+  it("only suggests what the guidance adds", () => {
+    const done = { impactAssessedOn: "2026-09-01", cloudProvider: true, cloudChecks: "Two-step sign-in is on" };
+    expect(transferSuggestions(done)).toEqual([]);
+    expect(transferSuggestions({ ...done, impactAssessedOn: null })).toEqual([expect.stringContaining("Assess the risks")]);
+    expect(transferSuggestions({ ...done, cloudChecks: "" })).toEqual([expect.stringContaining("cloud provider")]);
+    expect(transferSuggestions({ ...done, cloudProvider: false, cloudChecks: "" })).toEqual([]);
   });
 
   it("wants consent recorded where sensitive data leaves Kenya", () => {
@@ -125,6 +146,16 @@ describe("parseTransferForm", () => {
     expect(Object.keys(errors(form({ recipient: " ", activityId: "", basis: "" }))).sort()).toEqual(["activityId", "basis", "recipient"]);
     expect(errors(form({ activityId: "not-an-id" }))).toHaveProperty("activityId");
     expect(errors(form({ basis: "trust" }))).toHaveProperty("basis");
+  });
+
+  it("reads the onward terms, the cloud checks and a whole impact assessment", () => {
+    const assessed = { impactAssessedOn: "2026-10-01", impactFindings: "Low risk" };
+    const r = parseTransferForm(form({ ...assessed, onwardTerms: " Clause 9 ", cloudProvider: "on", cloudChecks: "Encrypted" }), today);
+    expect(r.data).toMatchObject({ ...assessed, onwardTerms: "Clause 9", cloudProvider: true, cloudChecks: "Encrypted" });
+    expect(parseTransferForm(form(), today).data).toMatchObject({ onwardTerms: "", impactAssessedOn: null, cloudProvider: false });
+    expect(errors(form({ ...assessed, impactAssessedOn: "" }))).toEqual({ impactAssessedOn: "Enter the day you assessed it." });
+    expect(errors(form({ ...assessed, impactFindings: "" }))).toEqual({ impactFindings: "Say what you found." });
+    expect(errors(form({ ...assessed, impactAssessedOn: "2026-10-11" }))).toEqual({ impactAssessedOn: "This can't be in the future." });
   });
 
   it("won't start a transfer in the future or review it before it began", () => {

@@ -110,7 +110,7 @@ export const DATA_LOCALISATION_GAP: Record<DataLocalisationIssue, string> = {
   no_data_centre:
     "Name the data centre in Kenya, such as the hosting provider and town or your own server room, and for a serving copy, how it's kept up to date.",
   processed_abroad:
-    "A processor linked to this activity holds the data outside Kenya, but the record says it's processed only in Kenya. Keep a serving copy in Kenya and say so, or move the processing here (reg. 26(1)).",
+    "A processor linked to this activity, or a company it uses, holds the data outside Kenya, but the record says it's processed only in Kenya. Keep a serving copy in Kenya and say so, or move the processing here (reg. 26(1)).",
 };
 
 /** The issues as one next step on the dashboard. */
@@ -184,16 +184,28 @@ export const DATA_LOCALISATION_CHECKLIST = [
   "Regulation 26 applies to processors as well as controllers",
 ] as const;
 
-/** Each activity's processors, from the processor register and its links, for the checks above. */
-export function processorsByActivity<P extends LocalisationProcessor & { id: string }>(
-  processors: P[],
+/** The processors with the companies they pass data to, since reg. 26 asks where the data is, whoever holds it. */
+export function withSubProcessors(
+  processors: (LocalisationProcessor & { id: string })[],
+  subs: (LocalisationProcessor & { processorId: string })[],
+): LocalisationProcessor[] {
+  return processors.flatMap((p) => [
+    p,
+    ...subs.filter((s) => s.processorId === p.id).map((s) => ({ name: `${s.name} (used by ${p.name})`, outsideKenya: s.outsideKenya })),
+  ]);
+}
+
+/** Each activity's processors and the companies they use, from the processor register and its links, for the checks above. */
+export function processorsByActivity(
+  processors: (LocalisationProcessor & { id: string })[],
   links: { processorId: string; activityId: string }[],
-): (activityId: string) => P[] {
+  subs: (LocalisationProcessor & { processorId: string })[] = [],
+): (activityId: string) => LocalisationProcessor[] {
   const byId = new Map(processors.map((p) => [p.id, p]));
-  const byActivity = new Map<string, P[]>();
+  const byActivity = new Map<string, LocalisationProcessor[]>();
   for (const l of links) {
     const p = byId.get(l.processorId);
-    if (p) byActivity.set(l.activityId, [...(byActivity.get(l.activityId) ?? []), p]);
+    if (p) byActivity.set(l.activityId, [...(byActivity.get(l.activityId) ?? []), ...withSubProcessors([p], subs)]);
   }
   return (activityId) => byActivity.get(activityId) ?? [];
 }

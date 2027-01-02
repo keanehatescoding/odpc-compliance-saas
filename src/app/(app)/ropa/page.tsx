@@ -10,7 +10,7 @@ import { childrenDataIssues } from "@/lib/children-data";
 import { dataLocalisationIssues, processorsByActivity } from "@/lib/data-localisation";
 import { indirectCollectionIssues } from "@/lib/indirect-collection";
 import { suggestionFromQuery } from "@/lib/particulars";
-import { listActivities, listDpias, listProcessorLinks, listProcessors } from "@/lib/queries";
+import { listActivities, listDpias, listProcessorLinks, listProcessors, listSubProcessors } from "@/lib/queries";
 import { dpiaRecommended } from "@/lib/ropa";
 import { requireOrgContext } from "@/lib/session";
 
@@ -39,8 +39,14 @@ export default async function RopaPage({ searchParams }: PageProps<"/ropa">) {
   const raw = query.filter;
   const suggestion = suggestionFromQuery(query);
   const filter = typeof raw === "string" && raw in FILTERS ? raw : "all";
-  const [all, dpias, processors, links] = await Promise.all([listActivities(org.id), listDpias(org.id), listProcessors(org.id), listProcessorLinks(org.id)]);
-  const processorsOf = processorsByActivity(processors, links);
+  const [all, dpias, processors, links, subs] = await Promise.all([
+    listActivities(org.id),
+    listDpias(org.id),
+    listProcessors(org.id),
+    listProcessorLinks(org.id),
+    listSubProcessors(org.id),
+  ]);
+  const processorsOf = processorsByActivity(processors, links, subs);
   const assessed = new Set(dpias.map((d) => d.dpia.activityId));
   const shown = all.filter(FILTERS[filter].test);
 

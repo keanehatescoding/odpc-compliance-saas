@@ -10,7 +10,12 @@ import { daysBetween } from "./dates";
 // being told the risks, where none of those applies. Section 49 says
 // sensitive personal data leaves Kenya only with the person's consent and
 // confirmed safeguards, and lets the Data Commissioner ask whoever transfers
-// data to demonstrate that the safeguards work. Plain-language summary; check
+// data to demonstrate that the safeguards work. Regulation 47 makes it a
+// condition of every transfer that the data isn't passed on to another country
+// without the authorisation of whoever sent it, or of a competent authority for
+// law enforcement. The ODPC's 2026 guidance note on cross-border transfers
+// adds a transfer impact assessment, where applicable, and checks on cloud
+// providers; neither is in the law. Plain-language summary; check
 // against current ODPC guidance before relying on it.
 
 export const TRANSFER_BASES = {
@@ -26,7 +31,7 @@ export const TRANSFER_BASIS_KEYS = Object.keys(TRANSFER_BASES) as TransferBasis[
 
 /** What the record should say about the basis it gives. */
 export const TRANSFER_BASIS_DETAIL: Record<Exclude<TransferBasis, "pending">, string> = {
-  adequacy: "Name the country's data protection law or the decision that recognises it, and how you checked.",
+  adequacy: "Name the country's data protection law or the Data Commissioner's decision that recognises it, and how you checked.",
   safeguards: "Say what the safeguards are: the contract clauses, binding corporate rules or other agreement that binds whoever receives the data.",
   necessity:
     "Say which reason applies and why the transfer is needed for it: a contract with the person or in their interest, the public interest, a legal claim, someone's vital interests, or a compelling legitimate interest of yours.",
@@ -63,12 +68,30 @@ export function daysToTransferReview(t: TransferLike, today: string): number | n
   return t.reviewOn ? daysBetween(today, t.reviewOn) : null;
 }
 
+/** What the ODPC's guidance on transfers suggests checking about a cloud provider. */
+export const CLOUD_CHECKS = [
+  "A data processing agreement is signed, and you have looked at the other companies the provider uses",
+  "Data is encrypted while it's sent and while it's stored",
+  "Access is limited to the people who need it, with multi-factor authentication",
+  "Logging is on, and someone looks at the logs",
+  "Backups are kept, including a copy offline",
+  "Data is anonymised where the work allows it",
+  "Retention periods are set, and data is deleted when they end or the service stops",
+  "A DPIA covers the service, and staff are trained to use it",
+  "Someone watches for changes to the provider's terms, locations and suppliers",
+] as const;
+
 /** What a transfer record should show, as a checklist for whoever writes or reviews one. */
 export const TRANSFER_TEST = [
   "Who receives the data and in which countries, including where a cloud or software supplier stores it and where its support staff reach it from",
   "Only the data the recipient needs is sent",
   "The basis: the country's law protects personal data as Kenya's does, appropriate safeguards bind the recipient, the transfer is necessary for a reason section 48 lists, or the person explicitly consented after being told the risks",
-  "Safeguards are in writing and bind the recipient: what it may do with the data, how it secures it, who it may pass it on to, and that it tells you of a breach",
+  "Safeguards are in writing and bind the recipient: what it may do with the data, how it secures it, and that it tells you of a breach",
+  "For safeguards, the Regulations also count a country that has ratified the African Union's Malabo Convention, one with a reciprocal data protection agreement with Kenya, and binding corporate rules within a group of companies (reg. 42). The ODPC says ratifying the Convention doesn't approve a transfer by itself",
+  "The recipient may not pass the data on to another country without your authorisation (reg. 47). The ODPC's guidance asks for that authorisation in writing for each new recipient, who is bound by the same terms",
+  "The agreement can also let you check the recipient's systems and name the countries the data may go to (reg. 48). This is optional",
+  "When you rely on safeguards, a record of the date and time of the transfer, the recipient, the reason and the data sent, which the Data Commissioner can ask for (reg. 41(2))",
+  "A transfer impact assessment where it applies, above all when the country's law is weaker than Kenya's: the law there, and the organisational and technical measures that make up for it (ODPC guidance)",
   "Sensitive personal data, such as health, biometric or family details, leaves Kenya only with the person's consent as well (section 49)",
   "You can produce the proof. The Data Commissioner can ask you to show the safeguards work, and can suspend or stop a transfer",
   "The privacy notice tells people their data goes abroad and how it is protected",
@@ -81,6 +104,7 @@ export interface TransferGapInput {
   basisDetail: string;
   subjectConsent: string;
   evidence: string;
+  onwardTerms: string;
 }
 
 export interface TransferActivity {
@@ -110,6 +134,9 @@ export function transferGaps(t: TransferGapInput, activity: TransferActivity | n
       gaps.push("Say where the proof is kept, such as the signed agreement. The Data Commissioner can ask you to demonstrate the safeguards (section 49).");
     }
   }
+  if (!t.onwardTerms) {
+    gaps.push("Say how the recipient is kept from passing the data on to another country without your authorisation. Regulation 47 makes that a condition of the transfer.");
+  }
   if (!activity) {
     gaps.push("Link the processing activity this transfer is part of.");
   } else {
@@ -123,6 +150,24 @@ export function transferGaps(t: TransferGapInput, activity: TransferActivity | n
     }
   }
   return gaps;
+}
+
+/**
+ * The status shown for a record. One with something missing isn't finished,
+ * whatever its dates say, so it reads the same wherever it's listed.
+ */
+export function shownTransferStatus(t: TransferLike & TransferGapInput, activity: TransferActivity | null, today: string): TransferStatus {
+  return transferGaps(t, activity).length > 0 ? "incomplete" : transferStatus(t, today);
+}
+
+/** What the ODPC's guidance suggests adding. The law doesn't ask for these, so they don't leave a record unfinished. */
+export function transferSuggestions(t: { impactAssessedOn: string | null; cloudProvider: boolean; cloudChecks: string }): string[] {
+  const suggestions: string[] = [];
+  if (!t.impactAssessedOn) {
+    suggestions.push("Assess the risks of the transfer: the country's law, and the organisational and technical measures that protect the data there. It matters most where the law is weaker than Kenya's.");
+  }
+  if (t.cloudProvider && !t.cloudChecks) suggestions.push("Record what you checked about the cloud provider, such as encryption, access, logging and backups.");
+  return suggestions;
 }
 
 /** The activities that send data outside Kenya but have no transfer record behind them. */
