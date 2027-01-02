@@ -228,6 +228,7 @@ function input(over: Partial<ReportInput> = {}): ReportInput {
     breaches: [],
     requests: [],
     complaints: [],
+    internalComplaints: [],
     processors: [processor()],
     processorLinks: [{ processorId: "p1", activityId: "a1" }],
     subProcessors: [],
@@ -252,7 +253,7 @@ describe("buildComplianceReport", () => {
   it("finds nothing open when every record is in order", () => {
     const report = buildComplianceReport(input());
     expect(report.openCount).toBe(0);
-    expect(report.sections.map((s) => s.key)).toEqual(["registration", "ropa", "notice", "dpo", "consent", "lia", "dpia", "sensitive", "indirect", "children", "kenya", "automated", "marketing", "breach", "request", "complaint", "processor", "sharing", "transfer", "disposal", "training", "policy"]);
+    expect(report.sections.map((s) => s.key)).toEqual(["registration", "ropa", "notice", "dpo", "consent", "lia", "dpia", "sensitive", "indirect", "children", "kenya", "automated", "marketing", "breach", "request", "internal", "complaint", "processor", "sharing", "transfer", "disposal", "training", "policy"]);
     expect(report.preparedOn).toBe("2026-10-10");
     expect(report.periodFrom).toBe("2025-10-10");
   });
@@ -987,6 +988,42 @@ describe("data subject requests", () => {
     expect(s.open).toEqual([
       "Erasure request received 5 Jan 2025: done, but nothing says whether third parties the data was shared with were told (s.40(2) of the Data Protection Act).",
       "Restriction request received 5 Jan 2025: done, but nothing says whether third parties the data was shared with were told (reg. 7(3)(c) of the Data Protection (General) Regulations).",
+    ]);
+  });
+});
+
+describe("internal complaints", () => {
+  const made = (over: object = {}) => ({
+    receivedOn: "2026-08-01", kind: "disclosure", activityId: null, replyBy: null, repliedOn: "2026-08-05", handledBy: "DPO",
+    onBehalf: false, authorityProof: "", actionTaken: "Took the list down", toldOfOdpc: true, ...over,
+  });
+
+  it("counts the period's complaints and keeps older ones until they're answered", () => {
+    const s = section(
+      {
+        internalComplaints: [
+          made(),
+          made({ receivedOn: "2026-09-01", toldOfOdpc: false }),
+          made({ receivedOn: "2026-10-01", kind: "marketing", repliedOn: null }),
+          made({ receivedOn: "2025-08-01", repliedOn: null, replyBy: "2025-08-20" }),
+          made({ receivedOn: "2025-07-01", repliedOn: "2025-07-02" }),
+        ],
+      },
+      "internal",
+    );
+    expect(fact(s, "Complaints made to the organisation in the period")).toBe("3");
+    expect(fact(s, "Of those, replied to")).toBe("2");
+    expect(fact(s, "Waiting for a reply")).toBe("2");
+    expect(s.table?.rows).toEqual([
+      ["1 Aug 2026", "Shared or exposed", "—", "5 Aug 2026", "Replied"],
+      ["1 Sept 2026", "Shared or exposed", "—", "5 Aug 2026", "Replied"],
+      ["1 Oct 2026", "Unwanted marketing", "—", "—", "Waiting for a reply"],
+      ["1 Aug 2025", "Shared or exposed", "—", "—", "Reply overdue"],
+    ]);
+    expect(s.open).toEqual([
+      "The date set for a reply has passed for complaints received on: 1 Aug 2025.",
+      "No reply is recorded yet for complaints received on: 1 Oct 2026.",
+      "Who dealt with it, what was done, a check that someone could act for another person, or telling them about the Data Commissioner isn't recorded for complaints received on: 1 Sept 2026.",
     ]);
   });
 });

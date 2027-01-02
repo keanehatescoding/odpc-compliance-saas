@@ -24,6 +24,7 @@ const RECORD_LABELS = {
   breaches: "Breaches",
   requests: "Data subject requests",
   complaints: "ODPC complaints",
+  internalComplaints: "Internal complaints",
   processors: "Processors",
   training: "Training sessions",
   consents: "Consent records",

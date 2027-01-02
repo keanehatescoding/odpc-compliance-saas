@@ -69,6 +69,14 @@ import {
   type LiaLike,
   type LiaOutcome,
 } from "./lia";
+import {
+  INTERNAL_COMPLAINT_KIND_SHORT,
+  INTERNAL_COMPLAINT_STATUS_LABEL,
+  internalComplaintGaps,
+  internalComplaintStatus,
+  type InternalComplaintKind,
+  type InternalComplaintLike,
+} from "./internal-complaint";
 import { controlled, noticeAudiences } from "./privacy-notice";
 import { PROCESSOR_STATUS_LABEL, processorStatus, type SubProcessorLike } from "./processor";
 import { needsAgreement, needsRequest, SHARING_DIRECTIONS, SHARING_FREQUENCY_SHORT, SHARING_STATUS_LABEL, sharingTransferGap, shownSharingStatus, type SharingDirection, type SharingFrequency, type SharingLike } from "./sharing";
@@ -180,6 +188,11 @@ export interface ReportComplaint extends ComplaintLike {
   reference: string;
 }
 
+export interface ReportInternalComplaint extends InternalComplaintLike {
+  kind: string;
+  activityId: string | null;
+}
+
 export interface ReportTraining extends TrainingLike {
   title: string;
   heldOn: string;
@@ -251,6 +264,7 @@ export interface ReportInput {
   breaches: ReportBreach[];
   requests: (ThirdPartyLike & RestrictionLike & { representative: string; representativeAuthority: string })[];
   complaints: ReportComplaint[];
+  internalComplaints: ReportInternalComplaint[];
   processors: ReportProcessor[];
   processorLinks: { processorId: string; activityId: string }[];
   subProcessors: (SubProcessorLike & { processorId: string })[];
@@ -264,7 +278,7 @@ export interface ReportInput {
   now: Date;
 }
 
-export type ReportSectionKey = "registration" | "ropa" | "notice" | "dpo" | "consent" | "lia" | "dpia" | "sensitive" | "indirect" | "children" | "kenya" | "automated" | "marketing" | "breach" | "request" | "complaint" | "processor" | "sharing" | "transfer" | "disposal" | "training" | "policy";
+export type ReportSectionKey = "registration" | "ropa" | "notice" | "dpo" | "consent" | "lia" | "dpia" | "sensitive" | "indirect" | "children" | "kenya" | "automated" | "marketing" | "breach" | "request" | "internal" | "complaint" | "processor" | "sharing" | "transfer" | "disposal" | "training" | "policy";
 
 export interface ReportSection {
   key: ReportSectionKey;
@@ -878,6 +892,50 @@ function complaintSection(input: ReportInput, today: string, periodFrom: string)
   };
 }
 
+function internalComplaintSection(input: ReportInput, today: string, periodFrom: string): ReportSection {
+  const activity = new Map(input.activities.map((a) => [a.id, a.name]));
+  const withStatus = input.internalComplaints.map((c) => ({ ...c, status: internalComplaintStatus(c, today) }));
+  const inPeriod = withStatus.filter((c) => c.receivedOn >= periodFrom);
+  const waiting = withStatus.filter((c) => c.status !== "replied");
+  const on = (items: ReportInternalComplaint[]) => items.map((c) => formatDate(c.receivedOn)).join(", ");
+
+  // As with requests, who complained is never given: the report is handed to people outside the team.
+  const open: string[] = [];
+  const overdue = waiting.filter((c) => c.status === "overdue");
+  if (overdue.length > 0) open.push(`The date set for a reply has passed for complaints received on: ${on(overdue)}.`);
+  const waitingStill = waiting.filter((c) => c.status === "open");
+  if (waitingStill.length > 0) open.push(`No reply is recorded yet for complaints received on: ${on(waitingStill)}.`);
+  const unfinished = withStatus.filter((c) => c.status === "replied" && internalComplaintGaps(c).length > 0);
+  if (unfinished.length > 0) {
+    open.push(`Who dealt with it, what was done, a check that someone could act for another person, or telling them about the Data Commissioner isn't recorded for complaints received on: ${on(unfinished)}.`);
+  }
+
+  // Older ones stay on the list until they have been answered.
+  const rows = withStatus
+    .filter((c) => c.receivedOn >= periodFrom || c.status !== "replied")
+    .map((c) => [
+      formatDate(c.receivedOn),
+      INTERNAL_COMPLAINT_KIND_SHORT[c.kind as InternalComplaintKind] ?? c.kind,
+      (c.activityId && activity.get(c.activityId)) || "—",
+      formatDate(c.repliedOn),
+      INTERNAL_COMPLAINT_STATUS_LABEL[c.status],
+    ]);
+
+  return {
+    key: "internal",
+    heading: "Internal complaints",
+    basis: "ODPC Guidance Note for Data Protection Policies, 2026",
+    href: "/internal-complaints",
+    facts: [
+      { label: "Complaints made to the organisation in the period", value: count(inPeriod.length) },
+      { label: "Of those, replied to", value: count(inPeriod.filter((c) => c.status === "replied").length) },
+      { label: "Waiting for a reply", value: count(waiting.length) },
+    ],
+    table: rows.length > 0 ? { columns: ["Received", "About", "Activity", "Replied", "Status"], rows } : undefined,
+    open,
+  };
+}
+
 function consentSection(input: ReportInput, today: string): ReportSection {
   const { consents } = input;
   const activity = new Map(input.activities.map((a) => [a.id, a]));
@@ -1350,6 +1408,7 @@ export function buildComplianceReport(input: ReportInput): ComplianceReport {
     marketingSection(input),
     breachSection(input, periodFrom),
     requestSection(input, today, periodFrom),
+    internalComplaintSection(input, today, periodFrom),
     complaintSection(input, today, periodFrom),
     processorSection(input, today),
     sharingSection(input, today),

@@ -22,12 +22,14 @@ import { daysToNotify, roleLabel } from "@/lib/particulars";
 import { policyStatus } from "@/lib/policy";
 import { processorStatus } from "@/lib/processor";
 import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
+import { internalComplaintGaps, internalComplaintName, internalComplaintStatus } from "@/lib/internal-complaint";
 import { sharingGaps, sharingStatus } from "@/lib/sharing";
 import { activitiesWithoutTransfer, recipientsWithoutTransfer, transferGaps, transferStatus } from "@/lib/transfer";
 import {
   listActivities,
   listBreaches,
   listComplaints,
+  listInternalComplaints,
   listDpias,
   listConsentRecords,
   listInterestAssessments,
@@ -58,7 +60,7 @@ export default async function DashboardPage() {
   const { org } = await requireOrgContext();
   const today = todayInKenya();
   const now = new Date();
-  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks, subProcessors, sharing] = await Promise.all([
+  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks, subProcessors, sharing, internalComplaints] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
@@ -78,6 +80,7 @@ export default async function DashboardPage() {
     listProcessorLinks(org.id),
     listSubProcessors(org.id),
     listSharing(org.id),
+    listInternalComplaints(org.id),
   ]);
   const urgentBreaches = breaches
     .map((b) => ({ ...b, status: breachStatus(b, now), deadline: notificationDeadline(b) }))
@@ -145,6 +148,14 @@ export default async function DashboardPage() {
   for (const c of openComplaints) {
     const info = complaintKindInfo(c.kind);
     todos.push({ text: `${info.todo} the ODPC ${info.short} (${formatDaysLeft(c.daysLeft)})`, href: `/complaints/${c.id}` });
+  }
+  // The longest wait first.
+  for (const c of [...internalComplaints].reverse()) {
+    const href = `/internal-complaints/${c.id}`;
+    const status = internalComplaintStatus(c, today);
+    if (status === "overdue") todos.push({ text: `Reply to ${internalComplaintName(c)}, which you meant to answer by ${formatDate(c.replyBy)}`, href });
+    else if (status === "open") todos.push({ text: `Look into ${internalComplaintName(c)} and reply`, href });
+    else if (internalComplaintGaps(c).length > 0) todos.push({ text: `Finish the record of ${internalComplaintName(c)}`, href });
   }
   const unnotified = changes
     .filter((c) => !c.notifiedOn)
