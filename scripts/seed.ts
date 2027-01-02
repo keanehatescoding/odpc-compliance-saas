@@ -699,6 +699,9 @@ await db.insert(policies).values([
     reviewOn: addMonths(today, 7),
     location: "Shared drive, Policies folder; a printed copy in the staff room",
     communicated: "Covered at the term 1 staff meeting, and signed for by each member of staff",
+    publishedOn: addMonths(today, -5),
+    publishedAt: "The school website, under About us",
+    topics: ["principles", "lawful_basis", "data_held", "roles", "rights", "security", "breaches", "retention", "children", "training"],
   },
   {
     orgId: org.id,

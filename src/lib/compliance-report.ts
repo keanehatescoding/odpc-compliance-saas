@@ -122,7 +122,7 @@ import {
   latestRoundByActivity,
   type DisposalLike,
 } from "./disposal";
-import { POLICY_KINDS, POLICY_STATUS_LABEL, policyStatus, type PolicyKind, type PolicyLike } from "./policy";
+import { POLICY_KINDS, POLICY_STATUS_LABEL, policyStatus, POLICY_TOPIC_KEYS, publicationIssue, uncoveredTopics, type PolicyKind, type PolicyLike } from "./policy";
 import { describeRetention, hasRetentionSchedule, retentionRoundsDue } from "./retention";
 import { refreshedIds, TRAINING_STATUS_LABEL, trainingStatus, type TrainingLike } from "./training";
 
@@ -256,6 +256,8 @@ export interface ReportPolicy extends PolicyLike {
   kind: string;
   owner: string;
   location: string;
+  publishedOn: string | null;
+  topics: string[];
 }
 
 export interface ReportInput {
@@ -1373,6 +1375,11 @@ function policySection(input: ReportInput, today: string): ReportSection {
   else if (!policies.some((p) => p.kind === "data_protection")) open.push("No data protection policy is on the register.");
   if (drafts.length > 0) open.push(`Not yet approved: ${titles(drafts)}.`);
   for (const p of due) open.push(`${p.title} was due for review on ${formatDate(p.reviewOn)}.`);
+  for (const p of policies) {
+    const publication = publicationIssue(p);
+    if (publication === "unpublished") open.push(`${p.title} isn't recorded as published (reg. 23(1)).`);
+    if (publication === "outdated") open.push(`${p.title} was last published on ${formatDate(p.publishedOn)}, before the version approved on ${formatDate(p.approvedOn)}.`);
+  }
   const unplaced = policies.filter((p) => !p.location);
   if (unplaced.length > 0) open.push(`Where the document is kept isn't recorded for: ${titles(unplaced)}.`);
 
@@ -1381,6 +1388,7 @@ function policySection(input: ReportInput, today: string): ReportSection {
     POLICY_KINDS[p.kind as PolicyKind],
     p.owner || "—",
     formatDate(p.approvedOn),
+    formatDate(p.publishedOn),
     formatDate(p.reviewOn),
     POLICY_STATUS_LABEL[statusOf.get(p.id)!],
   ]);
@@ -1394,8 +1402,14 @@ function policySection(input: ReportInput, today: string): ReportSection {
       { label: "Policies on the register", value: count(policies.length) },
       { label: "Approved", value: count(policies.length - drafts.length) },
       { label: "Due for review", value: count(due.length) },
+      ...policies
+        .filter((p) => p.kind === "data_protection")
+        .map((p) => ({
+          label: `Topics covered by ${p.title} (reg. 23(2) and ODPC guidance)`,
+          value: `${POLICY_TOPIC_KEYS.length - uncoveredTopics(p).length} of ${POLICY_TOPIC_KEYS.length}`,
+        })),
     ],
-    table: rows.length > 0 ? { columns: ["Policy", "Kind", "Responsible", "Approved", "Next review", "Status"], rows } : undefined,
+    table: rows.length > 0 ? { columns: ["Policy", "Kind", "Responsible", "Approved", "Published", "Next review", "Status"], rows } : undefined,
     open,
   };
 }

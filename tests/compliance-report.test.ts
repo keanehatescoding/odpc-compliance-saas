@@ -148,6 +148,8 @@ function policy(over: Partial<ReportPolicy> = {}): ReportPolicy {
     owner: "The Bursar",
     location: "Shared drive, Policies folder",
     approvedOn: "2026-02-01",
+    publishedOn: "2026-02-03",
+    topics: [],
     reviewOn: "2027-02-01",
     ...over,
   };
@@ -1580,9 +1582,9 @@ describe("policies", () => {
     const s = section(
       {
         policies: [
-          policy({ id: "y2", title: "Retention Schedule", kind: "retention", owner: "", approvedOn: "2025-09-01", reviewOn: "2026-09-01" }),
+          policy({ id: "y2", title: "Retention Schedule", kind: "retention", owner: "", publishedOn: null, approvedOn: "2025-09-01", reviewOn: "2026-09-01" }),
           policy(),
-          policy({ id: "y3", title: "Breach Response Plan", kind: "breach", approvedOn: null, reviewOn: null, location: "" }),
+          policy({ id: "y3", title: "Breach Response Plan", kind: "breach", publishedOn: null, approvedOn: null, reviewOn: null, location: "" }),
         ],
       },
       "policy",
@@ -1591,14 +1593,23 @@ describe("policies", () => {
     expect(fact(s, "Approved")).toBe("2");
     expect(fact(s, "Due for review")).toBe("1");
     expect(s.table?.rows).toEqual([
-      ["Breach Response Plan", "Breach response plan", "The Bursar", "—", "—", "Not approved"],
-      ["Data Protection Policy", "Data protection policy", "The Bursar", "1 Feb 2026", "1 Feb 2027", "In place"],
-      ["Retention Schedule", "Retention and disposal schedule", "—", "1 Sept 2025", "1 Sept 2026", "Review due"],
+      ["Breach Response Plan", "Breach response plan", "The Bursar", "—", "—", "—", "Not approved"],
+      ["Data Protection Policy", "Data protection policy", "The Bursar", "1 Feb 2026", "3 Feb 2026", "1 Feb 2027", "In place"],
+      ["Retention Schedule", "Retention and disposal schedule", "—", "1 Sept 2025", "—", "1 Sept 2026", "Review due"],
     ]);
     expect(s.open).toEqual([
       "Not yet approved: Breach Response Plan.",
       "Retention Schedule was due for review on 1 Sept 2026.",
       "Where the document is kept isn't recorded for: Breach Response Plan.",
+    ]);
+  });
+
+  it("reports a data protection policy that isn't published, and counts what it covers", () => {
+    const s = section({ policies: [policy({ publishedOn: null, topics: ["rights", "vendors"] })] }, "policy");
+    expect(s.open).toEqual(["Data Protection Policy isn't recorded as published (reg. 23(1))."]);
+    expect(fact(s, "Topics covered by Data Protection Policy (reg. 23(2) and ODPC guidance)")).toBe("2 of 17");
+    expect(section({ policies: [policy({ publishedOn: "2026-01-05" })] }, "policy").open).toEqual([
+      "Data Protection Policy was last published on 5 Jan 2026, before the version approved on 1 Feb 2026.",
     ]);
   });
 });
