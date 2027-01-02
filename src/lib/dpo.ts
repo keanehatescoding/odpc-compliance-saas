@@ -153,7 +153,10 @@ const CONFLICTING_JOBS = [
   /\b(head|director|manager|chief)\b.*\b(it|ict|information|technology|systems|hr|human resources?|legal|compliance|marketing|operations)\b/i,
   /\b(it|ict|information|technology|systems|hr|human resources?|legal|compliance|marketing|operations)\b.*\b(head|director|manager)\b/i,
   /\b(legal|general) counsel\b/i,
-  /\b(ceo|cio|cto|coo|chief executive|managing director|proprietor|owner)\b/i,
+  /\b(ceo|cio|cto|coo|chief executive|(managing|executive) director|general manager|proprietor|owner)\b/i,
+  /\bhead[ -]?(teacher|master|mistress)\b/i,
+  // Only as the whole title: a principal records officer runs nothing.
+  /^\s*((school|college|deputy) )?principal\s*$/i,
 ];
 
 /** Whether the officer's job may conflict with the role (s.24(2)). An outside officer's title is from another employer, so it isn't checked. */

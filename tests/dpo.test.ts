@@ -123,10 +123,10 @@ describe("job title and type", () => {
 
   it("flag jobs that decide how data is used, unless the officer is from outside", () => {
     const job = (dpoJobTitle: string, dpoType: string | null = "internal") => dpoConflict({ ...sent, dpoJobTitle, dpoType });
-    for (const t of ["Head of IT", "ICT Manager", "Human Resources Director", "Director, HR", "Legal Counsel", "Compliance manager", "CEO", "Managing Director"]) {
+    for (const t of ["Head of IT", "ICT Manager", "Human Resources Director", "Director, HR", "Legal Counsel", "Compliance manager", "CEO", "Managing Director", "Executive Director", "General Manager", "Head teacher", "Headmistress", "Principal", "School Principal"]) {
       expect(job(t), t).toBe(true);
     }
-    for (const t of ["Compliance Officer", "Records officer", "School nurse", "Head teacher", "Audit manager", "Unit head"]) expect(job(t), t).toBe(false);
+    for (const t of ["Compliance Officer", "Records officer", "School nurse", "Principal Records Officer", "Audit manager", "Unit head"]) expect(job(t), t).toBe(false);
     expect(job("Head of IT", "external")).toBe(false);
     expect(job("Head of IT", null)).toBe(true);
     expect(dpoConflict({ ...sent, dpoDesignated: false, dpoJobTitle: "Head of IT" })).toBe(false);
