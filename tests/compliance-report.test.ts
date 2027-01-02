@@ -229,6 +229,7 @@ function input(over: Partial<ReportInput> = {}): ReportInput {
     complaints: [],
     processors: [processor()],
     processorLinks: [{ processorId: "p1", activityId: "a1" }],
+    subProcessors: [],
     training: [training()],
     consents: [],
     assessments: [],
@@ -1270,8 +1271,43 @@ describe("processors", () => {
     expect(s.table!.rows[0][2]).toBe("Outside Kenya");
     expect(s.open).toEqual(["Payroll Bureau holds data outside Kenya, but the RoPA records no transfer for: Fee payments."]);
 
+    // Its sub-processor abroad says nothing new about the same activities.
+    const host = { processorId: "p1", name: "Cloud Host", location: "Ireland", outsideKenya: true, authorisedOn: "2026-02-01", sameTerms: true };
+    expect(section({ processors: [abroad], subProcessors: [host] }, "processor").open).toEqual(s.open);
+
     const recorded = section({ processors: [abroad], activities: [activity({ crossBorder: true, transferSafeguards: "Standard clauses" })] }, "processor");
     expect(recorded.open).toEqual([]);
+  });
+
+  it("reports sub-processors nobody authorised, without confirmed terms, or abroad with no transfer recorded", () => {
+    const sub = { processorId: "p1", name: "Cloud Host", location: "Nairobi", outsideKenya: false, authorisedOn: "2026-02-01", sameTerms: true };
+    const fine = section({ subProcessors: [sub] }, "processor");
+    expect(fact(fine, "Sub-processors they use")).toBe("1");
+    expect(fine.open).toEqual([]);
+
+    const s = section(
+      { subProcessors: [sub, { ...sub, name: "Mailer", authorisedOn: null }, { ...sub, name: "Backup Co", sameTerms: false, outsideKenya: true }] },
+      "processor",
+    );
+    expect(s.open).toEqual([
+      "No authorisation is recorded for Payroll Bureau to use: Mailer.",
+      "Whether the same contract terms apply isn't confirmed for those Payroll Bureau uses: Backup Co.",
+      "Payroll Bureau passes data outside Kenya to Backup Co, but the RoPA records no transfer for: Fee payments.",
+    ]);
+  });
+
+  it("reports a sub-processor abroad that no transfer record names", () => {
+    const sub = { processorId: "p1", name: "Cloud Host", location: "Ireland", outsideKenya: true, authorisedOn: "2026-02-01", sameTerms: true };
+    const activities = [activity({ crossBorder: true, transferSafeguards: "Standard clauses" })];
+    const transfer = { id: "t1", recipient: "Someone Else", activityId: "a1", countries: "Ireland", basis: "safeguards", basisDetail: "Clauses", reviewOn: null, subjectConsent: "", evidence: "File" };
+    expect(section({ subProcessors: [sub], activities, transfers: [transfer] }, "processor").open).toEqual([
+      "No transfer record names those outside Kenya that Payroll Bureau passes data to: Cloud Host.",
+    ]);
+    expect(section({ subProcessors: [sub], activities, transfers: [{ ...transfer, recipient: "Cloud Host" }] }, "processor").open).toEqual([]);
+
+    const unlinked = section({ subProcessors: [sub], activities, processorLinks: [] }, "processor").open;
+    expect(unlinked).toContain("Payroll Bureau passes data outside Kenya to Cloud Host, but no processing activity is linked to it, so the transfer can't be checked.");
+    expect(section({ subProcessors: [{ ...sub, outsideKenya: false }], processorLinks: [] }, "processor").open.join()).not.toContain("passes data outside Kenya");
   });
 });
 

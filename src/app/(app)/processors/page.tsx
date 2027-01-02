@@ -3,7 +3,7 @@ import Link from "next/link";
 import { buttonClass, Card, EmptyState, PageHeader, Pill, ProcessorStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { processorStatus } from "@/lib/processor";
-import { listProcessorLinks, listProcessors } from "@/lib/queries";
+import { listProcessorLinks, listProcessors, listSubProcessors } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Processors" };
@@ -11,11 +11,12 @@ export const metadata: Metadata = { title: "Processors" };
 export default async function ProcessorsPage() {
   const { org } = await requireOrgContext();
   const today = todayInKenya();
-  const [processors, links] = await Promise.all([listProcessors(org.id), listProcessorLinks(org.id)]);
+  const [processors, links, subs] = await Promise.all([listProcessors(org.id), listProcessorLinks(org.id), listSubProcessors(org.id)]);
   const rows = processors.map((p) => ({
     ...p,
     status: processorStatus(p, today),
     activities: links.filter((l) => l.processorId === p.id).length,
+    subProcessors: subs.filter((s) => s.processorId === p.id).length,
   }));
 
   return (
@@ -54,9 +55,14 @@ export default async function ProcessorsPage() {
                       {p.name}
                     </Link>
                     <p className="mt-0.5 line-clamp-2 text-stone-600">{p.service}</p>
-                    {p.outsideKenya && (
-                      <p className="mt-1">
-                        <Pill>Outside Kenya</Pill>
+                    {(p.outsideKenya || p.subProcessors > 0) && (
+                      <p className="mt-1 flex flex-wrap gap-1">
+                        {p.outsideKenya && <Pill>Outside Kenya</Pill>}
+                        {p.subProcessors > 0 && (
+                          <Pill>
+                            {p.subProcessors} {p.subProcessors === 1 ? "sub-processor" : "sub-processors"}
+                          </Pill>
+                        )}
                       </p>
                     )}
                   </td>

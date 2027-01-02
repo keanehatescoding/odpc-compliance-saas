@@ -59,3 +59,28 @@ export function parseProcessorForm(formData: FormData, today: string) {
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
   return processorSchema(today).safeParse(input);
 }
+
+export function subProcessorSchema(today: string) {
+  return z
+    .object({
+      name: z.string().trim().min(2, { error: "Enter the sub-processor's name." }).max(200),
+      service: z.string().trim().min(3, { error: "Describe what they do for the processor." }).max(2000),
+      location: text(200),
+      outsideKenya: checkbox,
+      authorisedOn: optionalDate,
+      authorisationRef: text(500),
+      sameTerms: checkbox,
+      notes: text(5000),
+    })
+    .superRefine((v, ctx) => {
+      const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+      if (v.authorisedOn && v.authorisedOn > today) issue("authorisedOn", "This can't be in the future.");
+      if (v.authorisationRef && !v.authorisedOn) issue("authorisedOn", "Enter the date you authorised them.");
+    });
+}
+
+export function parseSubProcessorForm(formData: FormData, today: string) {
+  const fields = ["name", "service", "location", "outsideKenya", "authorisedOn", "authorisationRef", "sameTerms", "notes"] as const;
+  const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
+  return subProcessorSchema(today).safeParse(input);
+}

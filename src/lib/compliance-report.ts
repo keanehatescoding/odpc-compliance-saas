@@ -70,9 +70,10 @@ import {
   type LiaOutcome,
 } from "./lia";
 import { controlled, noticeAudiences } from "./privacy-notice";
-import { PROCESSOR_STATUS_LABEL, processorStatus } from "./processor";
+import { PROCESSOR_STATUS_LABEL, processorStatus, type SubProcessorLike } from "./processor";
 import {
   activitiesWithoutTransfer,
+  recipientsWithoutTransfer,
   needsSubjectConsent,
   TRANSFER_BASES,
   TRANSFER_STATUS_LABEL,
@@ -242,6 +243,7 @@ export interface ReportInput {
   complaints: ReportComplaint[];
   processors: ReportProcessor[];
   processorLinks: { processorId: string; activityId: string }[];
+  subProcessors: (SubProcessorLike & { processorId: string })[];
   training: ReportTraining[];
   consents: ReportConsent[];
   assessments: ReportAssessment[];
@@ -992,7 +994,7 @@ function liaSection(input: ReportInput, today: string): ReportSection {
 }
 
 function processorSection(input: ReportInput, today: string): ReportSection {
-  const { processors } = input;
+  const { processors, subProcessors } = input;
   const open: string[] = [];
   const statusOf = new Map(processors.map((p) => [p.id, processorStatus(p, today)]));
   const uncontracted = processors.filter((p) => statusOf.get(p.id) === "no_contract");
@@ -1004,12 +1006,35 @@ function processorSection(input: ReportInput, today: string): ReportSection {
   if (unchecked.length > 0) open.push(`How their security was checked isn't recorded for: ${names(unchecked)}.`);
 
   const activity = new Map(input.activities.map((a) => [a.id, a]));
-  for (const p of processors.filter((x) => x.outsideKenya)) {
-    const untransferred = input.processorLinks
-      .filter((l) => l.processorId === p.id)
+  const linkedTo = (processorId: string) =>
+    input.processorLinks
+      .filter((l) => l.processorId === processorId)
       .map((l) => activity.get(l.activityId))
-      .filter((a) => a !== undefined && !a.crossBorder) as ReportActivity[];
+      .filter((a) => a !== undefined);
+  const untransferredFor = (processorId: string) => linkedTo(processorId).filter((a) => !a.crossBorder);
+  for (const p of processors.filter((x) => x.outsideKenya)) {
+    const untransferred = untransferredFor(p.id);
     if (untransferred.length > 0) open.push(`${p.name} holds data outside Kenya, but the RoPA records no transfer for: ${names(untransferred)}.`);
+  }
+
+  // Regulation 25: the processor needs the controller's authorisation first, and the same particulars in its contract.
+  for (const p of processors) {
+    const subs = subProcessors.filter((s) => s.processorId === p.id);
+    const unauthorised = subs.filter((s) => !s.authorisedOn);
+    if (unauthorised.length > 0) open.push(`No authorisation is recorded for ${p.name} to use: ${names(unauthorised)}.`);
+    const unconfirmed = subs.filter((s) => !s.sameTerms);
+    if (unconfirmed.length > 0) open.push(`Whether the same contract terms apply isn't confirmed for those ${p.name} uses: ${names(unconfirmed)}.`);
+    const abroad = subs.filter((s) => s.outsideKenya);
+    const untransferred = untransferredFor(p.id);
+    // A processor that is abroad itself is already reported for the same activities.
+    if (!p.outsideKenya && abroad.length > 0 && untransferred.length > 0) {
+      open.push(`${p.name} passes data outside Kenya to ${names(abroad)}, but the RoPA records no transfer for: ${names(untransferred)}.`);
+    }
+    if (abroad.length > 0 && linkedTo(p.id).length === 0) {
+      open.push(`${p.name} passes data outside Kenya to ${names(abroad)}, but no processing activity is linked to it, so the transfer can't be checked.`);
+    }
+    const unnamed = recipientsWithoutTransfer(subs, linkedTo(p.id), input.transfers);
+    if (unnamed.length > 0) open.push(`No transfer record names those outside Kenya that ${p.name} passes data to: ${names(unnamed)}.`);
   }
 
   const rows = processors.map((p) => [
@@ -1024,12 +1049,13 @@ function processorSection(input: ReportInput, today: string): ReportSection {
   return {
     key: "processor",
     heading: "Processors",
-    basis: "Data Protection Act, 2019, s.42",
+    basis: "Data Protection Act, 2019, s.42; General Regulations, 2021, regs. 24 and 25",
     href: "/processors",
     facts: [
       { label: "Processors on the register", value: count(processors.length) },
       { label: "With a written contract", value: count(processors.length - uncontracted.length) },
       { label: "Holding data outside Kenya", value: count(processors.filter((p) => p.outsideKenya).length) },
+      { label: "Sub-processors they use", value: count(subProcessors.length) },
     ],
     table: rows.length > 0 ? { columns: ["Processor", "What they do", "Where", "Contract signed", "Next review", "Status"], rows } : undefined,
     open,

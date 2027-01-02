@@ -16,6 +16,7 @@ import {
   disposals,
   policies,
   processorActivities,
+  subProcessors,
   processors,
   registrations,
   reminderLog,
@@ -247,6 +248,27 @@ export function listProcessorLinks(orgId: string) {
     .where(eq(processors.orgId, orgId));
 }
 
+/** Everyone the organisation's processors pass data on to, by name. */
+export function listSubProcessors(orgId: string) {
+  return db
+    .select({ sub: subProcessors })
+    .from(subProcessors)
+    .innerJoin(processors, eq(processors.id, subProcessors.processorId))
+    .where(eq(processors.orgId, orgId))
+    .orderBy(asc(subProcessors.name), asc(subProcessors.createdAt))
+    .then((rows) => rows.map((r) => r.sub));
+}
+
+export async function getSubProcessor(orgId: string, processorId: string, id: string) {
+  const [row] = await db
+    .select({ sub: subProcessors, processor: processors })
+    .from(subProcessors)
+    .innerJoin(processors, eq(processors.id, subProcessors.processorId))
+    .where(and(eq(processors.orgId, orgId), eq(processors.id, processorId), eq(subProcessors.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
 /** The processors that handle an activity's data, by name. */
 export function activityProcessors(orgId: string, activityId: string) {
   return db
@@ -395,7 +417,7 @@ export async function getPrivacyNotice(org: NoticeOrg & { id: string }, requeste
 
 /** The organisation's compliance report as of `now`, from every record it keeps. */
 export async function getComplianceReport(org: ReportOrg & { id: string }, now: Date) {
-  const [regs, changes, activities, dpiaRows, dpiaRisks, breachRows, requests, complaintRows, processorRows, processorLinks, training, consents, assessments, transferRows, disposalRows, policyRows] = await Promise.all([
+  const [regs, changes, activities, dpiaRows, dpiaRisks, breachRows, requests, complaintRows, processorRows, processorLinks, training, consents, assessments, transferRows, disposalRows, policyRows, subProcessorRows] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
@@ -412,6 +434,7 @@ export async function getComplianceReport(org: ReportOrg & { id: string }, now: 
     listTransfers(org.id),
     listDisposals(org.id),
     listPolicies(org.id),
+    listSubProcessors(org.id),
   ]);
   return buildComplianceReport({
     org,
@@ -425,6 +448,7 @@ export async function getComplianceReport(org: ReportOrg & { id: string }, now: 
     complaints: complaintRows,
     processors: processorRows,
     processorLinks,
+    subProcessors: subProcessorRows,
     training,
     consents,
     assessments,

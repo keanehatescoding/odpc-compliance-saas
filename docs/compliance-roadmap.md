@@ -15,7 +15,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 | 3 | Warn when a breach counts as notifiable by its type of data, and complete the draft notice | Done: Kinga asks about the listed data first, and the draft follows reg. 38 | Medium |
 | 4 | Finish the request steps | Done: third parties, restricting data, automated decisions, representatives and anonymity | Medium |
 | 5 | "Do I need to register?" check, and the missing fee band | Done: a public page answers it, and charities and public bodies see their flat fee | Medium |
-| 6 | Complete the processor contract terms, and record sub-processors | The checklist leaves out required terms | Medium |
+| 6 | Complete the processor contract terms, and record sub-processors | Done: the checklist follows reg. 24, and each processor lists who it passes data to | Medium |
 | 7 | Record data sharing agreements | Nothing exists for sharing between controllers | Medium |
 | 8 | Email reminders for reviews | Done: one summary email when something new is due for review | Medium |
 
@@ -76,13 +76,7 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 
 **Law:** Act s.42, regs. 24 and 25.
 
-**Today:** six terms in `CONTRACT_TERMS` (`src/lib/processor.ts`).
-
-**To do:**
-
-- Add the processing details (reg. 24(2)(a)): subject matter, duration, nature and purpose, types of data, whose data, and the controller's obligations and rights.
-- Add audit and inspection (reg. 24(2)(f)), and make staff confidentiality explicit (reg. 24(2)(c)).
-- Record each sub-processor, the controller's authorisation and whether the same terms apply (reg. 25).
+**Done since this was written:** the checklist covers every particular in reg. 24(2), with the provision beside each. A processor's page records who it passes the data to, when the organisation authorised it and whether the same terms apply (reg. 25).
 
 ### Other areas
 
@@ -143,7 +137,7 @@ Kinga has a feature for each of these. The gaps above still apply.
 | Direct marketing | Act s.37; regs. 14–18 |
 | Retention and disposal | Act s.39; reg. 19 |
 | Security measures, training and policies | Act s.41; reg. 23 |
-| Processor register | Act s.42 |
+| Processor register, contract terms and sub-processors | Act s.42; regs. 24–25 |
 | Breach clock and draft notices | Act s.43 |
 | Sensitive and health data | Act ss.44–46 |
 | Transfers outside Kenya | Act ss.48–49 |
