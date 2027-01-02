@@ -8,7 +8,7 @@ import { SubmitButton } from "@/components/submit-button";
 import { Card, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { Organization } from "@/db/schema";
 import { ORG_KINDS, ORG_SIZE_HINT, ORG_SIZES, SECTORS } from "@/lib/dpa";
-import { DPO_CHECKLIST, dpoIssues, dpoTodo } from "@/lib/dpo";
+import { DPO_CHECKLIST, DPO_TYPES, dpoConflict, dpoIssues, dpoTodo } from "@/lib/dpo";
 
 /** The organisation's settings, with its data protection officer and what that record still needs; read-only for members. */
 export function SettingsForm({ org, canEdit, ownerEmails }: { org: Organization; canEdit: boolean; ownerEmails: string[] }) {
@@ -72,6 +72,12 @@ export function SettingsForm({ org, canEdit, ownerEmails }: { org: Organization;
                 ))}
               </ul>
             )}
+            {dpoConflict(org) && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                Check that the job title &ldquo;{org.dpoJobTitle}&rdquo; doesn&apos;t conflict with the role. The ODPC&apos;s 2026 guidance says the officer
+                shouldn&apos;t also decide how personal data is used, and names the head of IT, HR director, legal counsel and compliance manager as examples.
+              </p>
+            )}
             <SelectField
               name="dpoDesignated"
               label="Do you have a data protection officer?"
@@ -84,7 +90,18 @@ export function SettingsForm({ org, canEdit, ownerEmails }: { org: Organization;
               <TextField name="dpoName" label="Name" hint="A person, or the firm you appoint." initial={org.dpoName ?? ""} {...f} />
               <TextField name="dpoEmail" label="Email" type="email" placeholder="dpo@example.co.ke" initial={org.dpoEmail ?? ""} {...f} />
             </div>
-            <TextField name="dpoPhone" label="Phone" initial={org.dpoPhone ?? ""} {...f} />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField name="dpoPhone" label="Phone" initial={org.dpoPhone ?? ""} {...f} />
+              <TextField name="dpoJobTitle" label="Job title" placeholder="e.g. Records officer" initial={org.dpoJobTitle ?? ""} {...f} />
+            </div>
+            <SelectField
+              name="dpoType"
+              label="Who they work for"
+              options={DPO_TYPES}
+              placeholder="Not answered yet"
+              initial={org.dpoType ?? ""}
+              {...f}
+            />
             <div className="grid gap-5 sm:grid-cols-2">
               <TextField name="dpoAppointedOn" label="Appointed on" type="date" initial={org.dpoAppointedOn ?? ""} {...f} />
               <TextField
@@ -96,6 +113,14 @@ export function SettingsForm({ org, canEdit, ownerEmails }: { org: Organization;
                 {...f}
               />
             </div>
+            {org.dpoDesignated && (
+              <p className="text-sm text-stone-700">
+                <Link href="/settings/dpo-form" className="font-medium hover:underline">
+                  Fill in the ODPC&apos;s contact form
+                </Link>{" "}
+                with the details saved here, ready to print and send.
+              </p>
+            )}
             <details className="text-sm text-stone-700">
               <summary className="cursor-pointer font-medium text-stone-800">What section 24 asks of a data protection officer</summary>
               <ul className="mt-2 list-disc space-y-1 pl-5">

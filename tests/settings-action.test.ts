@@ -26,6 +26,8 @@ const saved = {
   dpoName: "Achieng Otieno",
   dpoEmail: "dpo@sunrise.ke",
   dpoPhone: "+254 700 000 001",
+  dpoJobTitle: "Records officer",
+  dpoType: "internal",
   dpoAppointedOn: "2026-01-05",
   dpoNotifiedOn: "2026-01-20",
   dpoDetailsChangedOn: "2026-01-12",
@@ -48,6 +50,8 @@ function form(changes: Record<string, string> = {}): FormData {
     dpoName: saved.dpoName,
     dpoEmail: saved.dpoEmail,
     dpoPhone: saved.dpoPhone,
+    dpoJobTitle: saved.dpoJobTitle,
+    dpoType: saved.dpoType,
     dpoAppointedOn: saved.dpoAppointedOn,
     dpoNotifiedOn: saved.dpoNotifiedOn,
     ...changes,
@@ -102,11 +106,11 @@ describe("updateOrganization", () => {
   it("records that the organisation has no officer, leaving nothing to follow up", async () => {
     const r = await updateOrganization(
       undefined,
-      form({ dpoDesignated: "no", dpoName: "", dpoEmail: "", dpoPhone: "", dpoAppointedOn: "", dpoNotifiedOn: "" }),
+      form({ dpoDesignated: "no", dpoName: "", dpoEmail: "", dpoPhone: "", dpoJobTitle: "", dpoType: "", dpoAppointedOn: "", dpoNotifiedOn: "" }),
     );
     expect(r).toMatchObject({ message: "Saved." });
     const row = await stored();
-    expect(row).toMatchObject({ dpoDesignated: false, dpoName: null, dpoEmail: null, dpoPhone: null, dpoAppointedOn: null, dpoNotifiedOn: null });
+    expect(row).toMatchObject({ dpoDesignated: false, dpoName: null, dpoEmail: null, dpoPhone: null, dpoJobTitle: null, dpoType: null, dpoAppointedOn: null, dpoNotifiedOn: null });
     expect(dpoIssues(row)).toEqual([]);
   });
 

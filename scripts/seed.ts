@@ -78,6 +78,8 @@ const [org] = await db
     dpoDesignated: true,
     dpoName: "Grace Wambui",
     dpoEmail: "dpo@sunrise.example",
+    dpoJobTitle: "School nurse",
+    dpoType: "internal",
     dpoAppointedOn: addMonths(today, -8),
     dpoNotifiedOn: addDays(addMonths(today, -8), 6),
     dpoDetailsChangedOn: addMonths(today, -8),

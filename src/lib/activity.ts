@@ -397,6 +397,8 @@ export const FIELD_LABELS = {
     dpoName: "data protection officer",
     dpoEmail: "data protection officer's email",
     dpoPhone: "data protection officer's phone",
+    dpoJobTitle: "data protection officer's job title",
+    dpoType: "whether the data protection officer is internal, external or shared",
     dpoAppointedOn: "when the data protection officer was appointed",
     dpoNotifiedOn: "when the Data Commissioner was sent the DPO's details",
   } satisfies Partial<Record<keyof Organization, string>>,

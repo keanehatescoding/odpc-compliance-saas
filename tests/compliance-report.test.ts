@@ -210,6 +210,8 @@ const noDpo = {
   dpoName: null,
   dpoEmail: null,
   dpoPhone: null,
+  dpoJobTitle: null,
+  dpoType: null,
   dpoAppointedOn: null,
   dpoNotifiedOn: null,
   dpoDetailsChangedOn: null,
@@ -455,6 +457,8 @@ describe("data protection officer", () => {
     dpoName: "Achieng Otieno",
     dpoEmail: "dpo@sunrise.test",
     dpoPhone: null,
+  dpoJobTitle: null,
+  dpoType: null,
     dpoAppointedOn: "2026-02-01",
     dpoNotifiedOn: "2026-02-10",
     dpoDetailsChangedOn: "2026-02-01",
@@ -494,7 +498,7 @@ describe("data protection officer", () => {
   it("flags details that changed after they were sent", () => {
     const s = section({ org: { ...dpo, dpoDetailsChangedOn: "2026-05-01" } }, "dpo");
     expect(s.open).toEqual([
-      "The data protection officer's contact details changed on 1 May 2026, after they were last sent to the Data Commissioner on 10 Feb 2026.",
+      "The data protection officer's details changed on 1 May 2026, after they were last sent to the Data Commissioner on 10 Feb 2026.",
     ]);
   });
 });

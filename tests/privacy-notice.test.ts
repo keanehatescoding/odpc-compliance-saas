@@ -68,6 +68,8 @@ const org: NoticeOrg = {
   dpoName: null,
   dpoEmail: null,
   dpoPhone: null,
+  dpoJobTitle: null,
+  dpoType: null,
   dpoAppointedOn: null,
   dpoNotifiedOn: null,
   dpoDetailsChangedOn: null,

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dpoDetailsChanged, dpoIssues, dpoTodo, nextDpoDetailsChangedOn, publishedDpo, type DpoLike } from "@/lib/dpo";
+import { dpoConflict, dpoDetailsChanged, dpoFormRows, dpoIssues, dpoTodo, nextDpoDetailsChangedOn, publishedDpo, type DpoLike } from "@/lib/dpo";
 
 const none: DpoLike = {
   dpoDesignated: null,
   dpoName: null,
   dpoEmail: null,
   dpoPhone: null,
+  dpoJobTitle: null,
+  dpoType: null,
   dpoAppointedOn: null,
   dpoNotifiedOn: null,
   dpoDetailsChangedOn: null,
@@ -15,6 +17,8 @@ const sent: DpoLike = {
   dpoName: "Achieng Otieno",
   dpoEmail: "dpo@sunrise.test",
   dpoPhone: null,
+  dpoJobTitle: null,
+  dpoType: null,
   dpoAppointedOn: "2026-02-01",
   dpoNotifiedOn: "2026-02-10",
   dpoDetailsChangedOn: "2026-02-01",
@@ -105,5 +109,68 @@ describe("publishedDpo", () => {
     ]);
     expect(publishedDpo({ ...sent, dpoEmail: null })).toBeNull();
     expect(publishedDpo({ ...sent, dpoDesignated: false })).toBeNull();
+  });
+});
+
+describe("job title and type", () => {
+  it("count as a change to send only once they had an answer", () => {
+    expect(dpoDetailsChanged(sent, { ...sent, dpoJobTitle: "Registrar", dpoType: "internal" })).toBe(false);
+    const full = { ...sent, dpoJobTitle: "Registrar", dpoType: "internal" };
+    expect(dpoDetailsChanged(full, { ...full, dpoJobTitle: "Bursar" })).toBe(true);
+    expect(dpoDetailsChanged(full, { ...full, dpoType: "shared" })).toBe(true);
+    expect(dpoDetailsChanged(full, { ...full })).toBe(false);
+  });
+
+  it("flag jobs that decide how data is used, unless the officer is from outside", () => {
+    const job = (dpoJobTitle: string, dpoType: string | null = "internal") => dpoConflict({ ...sent, dpoJobTitle, dpoType });
+    for (const t of ["Head of IT", "ICT Manager", "Human Resources Director", "Director, HR", "Legal Counsel", "Compliance manager", "CEO", "Managing Director"]) {
+      expect(job(t), t).toBe(true);
+    }
+    for (const t of ["Compliance Officer", "Records officer", "School nurse", "Head teacher", "Audit manager", "Unit head"]) expect(job(t), t).toBe(false);
+    expect(job("Head of IT", "external")).toBe(false);
+    expect(job("Head of IT", null)).toBe(true);
+    expect(dpoConflict({ ...sent, dpoDesignated: false, dpoJobTitle: "Head of IT" })).toBe(false);
+  });
+});
+
+describe("dpoFormRows", () => {
+  const org = { ...sent, name: "Sunrise Academy", sector: "education", kind: "charity" };
+
+  it("fills in the ODPC's form in its own order", () => {
+    const rows = dpoFormRows({ ...org, dpoPhone: "0700 000 001", dpoJobTitle: "Registrar", dpoType: "shared" }, [
+      { role: "controller", certificateNumber: "C-1" },
+      { role: "processor", certificateNumber: "P-2" },
+    ]);
+    expect(rows.map((r) => r.label)).toEqual([
+      "Organisation Name",
+      "ODPC Registration Number",
+      "Sector",
+      "Type of Entity",
+      "DPO Full Name",
+      "DPO Job Title",
+      "DPO Type",
+      "Date of Appointment/Designation",
+      "Official Email Address",
+      "Telephone Number",
+    ]);
+    const value = Object.fromEntries(rows.map((r) => [r.label, r.value]));
+    expect(value).toMatchObject({
+      "ODPC Registration Number": "C-1 (controller), P-2 (processor)",
+      "Type of Entity": "Private Entity",
+      "DPO Type": "Shared",
+      "Date of Appointment/Designation": "1 Feb 2026",
+    });
+  });
+
+  it("leaves blank what isn't recorded", () => {
+    const rows = dpoFormRows({ ...org, kind: "public", dpoAppointedOn: null }, [{ role: "controller", certificateNumber: null }]);
+    expect(rows.filter((r) => !r.value).map((r) => r.label)).toEqual([
+      "ODPC Registration Number",
+      "DPO Job Title",
+      "DPO Type",
+      "Date of Appointment/Designation",
+      "Telephone Number",
+    ]);
+    expect(rows[3].value).toBe("Public Entity");
   });
 });
