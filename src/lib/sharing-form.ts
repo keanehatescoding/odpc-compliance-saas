@@ -48,6 +48,7 @@ export function sharingSchema(today: string) {
       if (v.requestedOn && v.requestedOn > today) issue("requestedOn", "This can't be in the future.");
       if (v.agreementSignedOn && v.agreementSignedOn > today) issue("agreementSignedOn", "This can't be in the future. Leave it blank until it's signed.");
       if (v.reviewOn && v.agreementSignedOn && v.reviewOn < v.agreementSignedOn) issue("reviewOn", "This can't be before the agreement was signed.");
+      if (v.reviewOn && v.startedOn && v.reviewOn < v.startedOn) issue("reviewOn", "This can't be before the sharing started.");
     });
 }
 
