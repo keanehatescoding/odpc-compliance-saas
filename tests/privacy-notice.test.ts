@@ -50,6 +50,13 @@ const activity = (over: Partial<NoticeActivity>): NoticeActivity => ({
   automatedDecisionLogic: "",
   automatedDecisionReview: "",
   automatedDecisionChecks: "",
+  usesAi: false,
+  aiSystem: "",
+  aiRisk: null,
+  aiNotice: "",
+  aiTrainingData: "",
+  aiReviewer: "",
+  aiAssessedOn: null,
   directMarketing: false,
   marketingGround: null,
   marketingChannels: "",
@@ -219,6 +226,24 @@ describe("automated decisions", () => {
     const n = build();
     expect(decisions(n)).toBeUndefined();
     expect(n.checks.join(" ")).not.toContain("automated");
+  });
+});
+
+describe("artificial intelligence", () => {
+  const ai = (n: ReturnType<typeof build>) =>
+    section(n, "What we collect and why")!
+      .blocks.flatMap((b) => (b.kind === "facts" ? b.items : []))
+      .find((f) => f.label === "Use of AI")?.value;
+
+  it("tells people what the record says, or in general terms with a reminder", () => {
+    const chatbot = activity({ name: "Enquiries", usesAi: true, aiNotice: "A chatbot answers first. Ask for a person at any time." });
+    const told = build({ activities: [chatbot] });
+    expect(ai(told)).toBe("A chatbot answers first. Ask for a person at any time.");
+    expect(told.checks.join(" ")).not.toContain("AI");
+    const untold = build({ activities: [{ ...chatbot, aiNotice: " " }] });
+    expect(ai(untold)).toBe("We use artificial intelligence (AI) to help with this.");
+    expect(untold.checks).toContain("Say what people are told about the AI you use (Artificial intelligence), for: Enquiries.");
+    expect(ai(build())).toBeUndefined();
   });
 });
 

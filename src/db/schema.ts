@@ -16,6 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { AI_RISK_KEYS, type AiRisk } from "../lib/ai-use";
 import { AUTOMATED_DECISION_GROUND_KEYS, type AutomatedDecisionGround } from "../lib/automated-decision";
 import { BREACH_KIND_KEYS, BREACH_RISK_KEYS, NO_SUBJECT_NOTICE_GROUND_KEYS } from "../lib/breach";
 import { COMPLAINT_KIND_KEYS } from "../lib/complaint";
@@ -61,6 +62,7 @@ export const automatedDecisionGroundEnum = pgEnum(
   "automated_decision_ground",
   AUTOMATED_DECISION_GROUND_KEYS as [AutomatedDecisionGround, ...AutomatedDecisionGround[]],
 );
+export const aiRiskEnum = pgEnum("ai_risk", AI_RISK_KEYS as [AiRisk, ...AiRisk[]]);
 export const marketingGroundEnum = pgEnum("marketing_ground", MARKETING_GROUND_KEYS as [MarketingGround, ...MarketingGround[]]);
 export const sensitiveDataGroundEnum = pgEnum("sensitive_data_ground", SENSITIVE_DATA_GROUND_KEYS as [SensitiveDataGround, ...SensitiveDataGround[]]);
 export const healthDataConditionEnum = pgEnum("health_data_condition", HEALTH_DATA_CONDITION_KEYS as [HealthDataCondition, ...HealthDataCondition[]]);
@@ -586,6 +588,17 @@ export const processingActivities = pgTable(
     automatedDecisionLogic: text("automated_decision_logic").notNull().default(""),
     automatedDecisionReview: text("automated_decision_review").notNull().default(""),
     automatedDecisionChecks: text("automated_decision_checks").notNull().default(""),
+    // Artificial intelligence, including as a feature of wider software (the
+    // ODPC's 2026 guidance note). The details are empty unless it's used.
+    usesAi: boolean("uses_ai").notNull().default(false),
+    aiSystem: text("ai_system").notNull().default(""),
+    // Null until someone decides.
+    aiRisk: aiRiskEnum("ai_risk"),
+    aiNotice: text("ai_notice").notNull().default(""),
+    aiTrainingData: text("ai_training_data").notNull().default(""),
+    aiReviewer: text("ai_reviewer").notNull().default(""),
+    // When it was last checked that the AI works as it should and treats people fairly.
+    aiAssessedOn: date("ai_assessed_on", { mode: "string" }),
     // Personal data used for direct marketing (s.37 of the Act, regs. 14-18 of
     // the General Regulations). The details are empty unless it is.
     directMarketing: boolean("direct_marketing").notNull().default(false),
@@ -605,6 +618,10 @@ export const processingActivities = pgTable(
     check(
       "processing_activities_automated_decision_check",
       sql`${t.automatedDecisions} or (${t.automatedDecisionGround} is null and ${t.automatedDecisionLogic} = '' and ${t.automatedDecisionReview} = '' and ${t.automatedDecisionChecks} = '')`,
+    ),
+    check(
+      "processing_activities_ai_use_check",
+      sql`${t.usesAi} or (${t.aiSystem} = '' and ${t.aiRisk} is null and ${t.aiNotice} = '' and ${t.aiTrainingData} = '' and ${t.aiReviewer} = '' and ${t.aiAssessedOn} is null)`,
     ),
     check(
       "processing_activities_direct_marketing_check",
@@ -764,6 +781,8 @@ export const dpias = pgTable(
     approvedBy: text("approved_by").notNull().default(""),
     approvedOn: date("approved_on", { mode: "string" }),
     reviewOn: date("review_on", { mode: "string" }),
+    // When it was last reviewed since its approval. Null until the first review.
+    reviewedOn: date("reviewed_on", { mode: "string" }),
     // When the DPIA was sent to the Data Commissioner, which starts the 60 days of reg. 52(3).
     odpcConsultedOn: date("odpc_consulted_on", { mode: "string" }),
     // When the ODPC first replied, and what it said. Set together.

@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { AI_RISK_KEYS, AI_RISKS, type AiRisk } from "./ai-use";
 import { AUTOMATED_DECISION_GROUND_KEYS, AUTOMATED_DECISION_GROUNDS, type AutomatedDecisionGround } from "./automated-decision";
 import { describeParentalConsent } from "./children-data";
+import { isIsoDate, todayInKenya } from "./dates";
 import { MARKETING_GROUND_KEYS, MARKETING_GROUNDS, type MarketingGround } from "./direct-marketing";
 import { LAWFUL_BASES, LAWFUL_BASIS_KEYS, SENSITIVE_CATEGORIES, type LawfulBasis, type Sector } from "./dpa";
 import {
@@ -112,6 +114,20 @@ export interface ActivityInput {
   automatedDecisionReview: string;
   /** How errors and bias are checked for. */
   automatedDecisionChecks: string;
+  /** Artificial intelligence is used, including as a feature of wider software. */
+  usesAi: boolean;
+  /** Which AI, what it does here and who provides it. */
+  aiSystem: string;
+  /** Whether the use is high risk; null until someone decides. */
+  aiRisk: AiRisk | null;
+  /** What people are told about it. */
+  aiNotice: string;
+  /** Where its training data came from. */
+  aiTrainingData: string;
+  /** Who checks what it produces, and when. */
+  aiReviewer: string;
+  /** When it was last assessed. */
+  aiAssessedOn: string | null;
   /** Personal data used for direct marketing (s.37; regs. 14-18 of the General Regulations). */
   directMarketing: boolean;
   /** What s.37(1) allows it under; null until someone says. */
@@ -230,6 +246,22 @@ export const activityFormSchema = z
     automatedDecisionLogic: z.string().trim().max(2000).default(""),
     automatedDecisionReview: z.string().trim().max(2000).default(""),
     automatedDecisionChecks: z.string().trim().max(2000).default(""),
+    usesAi: checkbox,
+    aiSystem: z.string().trim().max(2000).default(""),
+    aiRisk: z
+      .union([z.literal(""), z.enum(AI_RISK_KEYS as [AiRisk, ...AiRisk[]])], { error: "Choose from the list." })
+      .default("")
+      .transform((v) => v || null),
+    aiNotice: z.string().trim().max(2000).default(""),
+    aiTrainingData: z.string().trim().max(2000).default(""),
+    aiReviewer: z.string().trim().max(2000).default(""),
+    aiAssessedOn: z
+      .string()
+      .trim()
+      .default("")
+      .refine((v) => v === "" || isIsoDate(v), { error: "Enter a valid date." })
+      .refine((v) => v === "" || !isIsoDate(v) || v <= todayInKenya(), { error: "This can't be in the future." })
+      .transform((v) => v || null),
     directMarketing: checkbox,
     marketingGround: z
       .union([z.literal(""), z.enum(MARKETING_GROUND_KEYS as [MarketingGround, ...MarketingGround[]])], {
@@ -267,6 +299,8 @@ function tooLong(length: number, unit: RetentionUnit): boolean {
 
 export function parseActivityForm(formData: FormData) {
   const get = (k: string) => formData.get(k) ?? undefined;
+  // Unticking the box hides these fields but still submits them. They won't be saved, so they mustn't fail the form.
+  const ai = (k: string) => (["on", "true"].includes(String(formData.get("usesAi"))) ? get(k) : undefined);
   return activityFormSchema.safeParse({
     name: get("name"),
     purpose: get("purpose"),
@@ -316,6 +350,13 @@ export function parseActivityForm(formData: FormData) {
     automatedDecisionLogic: get("automatedDecisionLogic"),
     automatedDecisionReview: get("automatedDecisionReview"),
     automatedDecisionChecks: get("automatedDecisionChecks"),
+    usesAi: get("usesAi"),
+    aiSystem: ai("aiSystem"),
+    aiRisk: ai("aiRisk"),
+    aiNotice: ai("aiNotice"),
+    aiTrainingData: ai("aiTrainingData"),
+    aiReviewer: ai("aiReviewer"),
+    aiAssessedOn: ai("aiAssessedOn"),
     directMarketing: get("directMarketing"),
     marketingGround: get("marketingGround"),
     marketingChannels: get("marketingChannels"),
@@ -326,9 +367,9 @@ export function parseActivityForm(formData: FormData) {
 
 /**
  * The activity as saved: the indirect collection, children's data, transfer,
- * automated decision and direct marketing details are kept only when the
+ * automated decision, AI and direct marketing details are kept only when the
  * activity says it gets data from others, involves children, transfers data,
- * takes such decisions or markets to people, so unticking the box clears what
+ * takes such decisions, uses AI or markets to people, so unticking the box clears what
  * was entered under it. Likewise the sensitive data details go when no sensitive category
  * is ticked, the health condition when health status isn't, and how a parent
  * consents when the activity is counselling or child protection only (s.33(4)),
@@ -358,6 +399,12 @@ export function activityToSave<T extends ActivityInput>(a: T): T {
     automatedDecisionLogic: a.automatedDecisions ? a.automatedDecisionLogic : "",
     automatedDecisionReview: a.automatedDecisions ? a.automatedDecisionReview : "",
     automatedDecisionChecks: a.automatedDecisions ? a.automatedDecisionChecks : "",
+    aiSystem: a.usesAi ? a.aiSystem : "",
+    aiRisk: a.usesAi ? a.aiRisk : null,
+    aiNotice: a.usesAi ? a.aiNotice : "",
+    aiTrainingData: a.usesAi ? a.aiTrainingData : "",
+    aiReviewer: a.usesAi ? a.aiReviewer : "",
+    aiAssessedOn: a.usesAi ? a.aiAssessedOn : null,
     marketingGround: a.directMarketing ? a.marketingGround : null,
     marketingChannels: a.directMarketing ? a.marketingChannels : "",
     marketingOptOut: a.directMarketing ? a.marketingOptOut : "",
@@ -377,6 +424,8 @@ type DpiaInput = Pick<
   | "systematicMonitoring"
   | "involvesChildren"
   | "automatedDecisions"
+  | "usesAi"
+  | "aiRisk"
   | "largeScaleReuse"
   | "combinesDatasets"
   | "vulnerableGroups"
@@ -393,8 +442,9 @@ const BIOMETRIC_OR_GENETIC: readonly string[] = ["Biometric data", "Genetic data
 
 /**
  * The kinds of processing reg. 49(1) of the General Regulations considers high
- * risk that an activity matches, in the order the regulation lists them. Each
- * one is enough on its own to need a DPIA before the processing (reg. 49(2)).
+ * risk that an activity matches, in the order the regulation lists them, and
+ * then a high-risk use of AI. Each one is enough on its own to need a DPIA
+ * before the processing (reg. 49(2)).
  */
 function highRiskProcessing(a: DpiaInput): string[] {
   const reasons: string[] = [];
@@ -415,6 +465,8 @@ function highRiskProcessing(a: DpiaInput): string[] {
   add(a.systematicMonitoring, "Systematic monitoring, such as CCTV, location or behaviour tracking", "h");
   add(a.newTechnology, "Innovative use of technology or ways of working", "i");
   add(a.limitsRights, "Processing that prevents people from exercising a right", "j");
+  // Not in the regulation, but the ODPC's AI guidance says a high-risk use needs a DPIA whatever else applies.
+  if (a.usesAi && a.aiRisk === "high") reasons.push("High-risk use of AI (ODPC guidance, November 2026)");
   return reasons;
 }
 
@@ -431,7 +483,7 @@ export function dpiaTriggers(a: DpiaInput): string[] {
 }
 
 /**
- * Any one kind of processing listed in reg. 49(1) means a DPIA is recommended.
+ * Any one kind of processing listed in reg. 49(1), or a high-risk use of AI, means a DPIA is recommended.
  * A transfer outside Kenya isn't on that list, so it doesn't on its own.
  */
 export function dpiaRecommended(a: DpiaInput): boolean {
@@ -503,6 +555,12 @@ export const ROPA_COLUMNS: { header: string; value: (a: ActivityInput) => string
   { header: "Automated decision logic", value: (a) => (a.automatedDecisions ? a.automatedDecisionLogic : "") },
   { header: "How people ask for a person to reconsider", value: (a) => (a.automatedDecisions ? a.automatedDecisionReview : "") },
   { header: "Checks for errors and bias", value: (a) => (a.automatedDecisions ? a.automatedDecisionChecks : "") },
+  { header: "Uses AI", value: (a) => (a.usesAi ? `Yes: ${a.aiSystem || "which AI not recorded"}` : "No") },
+  { header: "AI risk", value: (a) => (a.usesAi ? (a.aiRisk ? AI_RISKS[a.aiRisk] : "Not decided") : "") },
+  { header: "What people are told about the AI", value: (a) => (a.usesAi ? a.aiNotice : "") },
+  { header: "Where the AI's training data came from", value: (a) => (a.usesAi ? a.aiTrainingData : "") },
+  { header: "Who checks the AI's results", value: (a) => (a.usesAi ? a.aiReviewer : "") },
+  { header: "AI last assessed", value: (a) => (a.usesAi ? (a.aiAssessedOn ?? "Not recorded") : "") },
   {
     header: "Direct marketing",
     value: (a) => (a.directMarketing ? `Yes: ${a.marketingGround ? MARKETING_GROUNDS[a.marketingGround] : "ground not recorded"}` : "No"),
@@ -578,6 +636,13 @@ const base = {
   automatedDecisionLogic: "",
   automatedDecisionReview: "",
   automatedDecisionChecks: "",
+  usesAi: false,
+  aiSystem: "",
+  aiRisk: null,
+  aiNotice: "",
+  aiTrainingData: "",
+  aiReviewer: "",
+  aiAssessedOn: null,
   directMarketing: false,
   marketingGround: null,
   marketingChannels: "",

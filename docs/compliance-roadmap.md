@@ -111,7 +111,7 @@ When a law requires the sharing, such as PAYE returns, Kinga asks for neither an
 ### From guidance rather than law
 
 - **Internal complaints log:** complaints made directly to the organisation, with the date, type and action. **Done since this was written:** a log of its own, separate from the ODPC complaints page. It also records the check on anyone complaining for another person, and that people were told they can go to the Data Commissioner.
-- **AI:** whether an activity uses AI, what people are told, where the training data came from, who reviews outcomes, and a yearly DPIA review for high-risk uses. New guidance came out in November 2026.
+- **AI:** whether an activity uses AI, what people are told, where the training data came from, who reviews outcomes, and a yearly DPIA review for high-risk uses. New guidance came out in November 2026. **Done since this was written:** each activity can record all of these, and a high-risk use is flagged for a DPIA reviewed within a year.
 
 ### Low priority
 

@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ParticularsPrompt } from "@/components/particulars-prompt";
 import { buttonClass, Card, cx, EmptyState, PageHeader, Pill } from "@/components/ui";
 import type { ProcessingActivity } from "@/db/schema";
+import { aiUseIssues } from "@/lib/ai-use";
 import { automatedDecisionIssues } from "@/lib/automated-decision";
+import { todayInKenya } from "@/lib/dates";
 import { directMarketingIssues } from "@/lib/direct-marketing";
 import { LAWFUL_BASES, type LawfulBasis } from "@/lib/dpa";
 import { childrenDataIssues } from "@/lib/children-data";
@@ -30,6 +32,7 @@ const FILTERS: Record<string, { label: string; test: (a: ProcessingActivity) => 
   "cross-border": { label: "Outside Kenya", test: (a) => a.crossBorder },
   kenya: { label: "Kept in Kenya", test: (a) => a.kenyaDataPurpose !== null },
   automated: { label: "Automated decisions", test: (a) => a.automatedDecisions },
+  ai: { label: "Uses AI", test: (a) => a.usesAi },
   marketing: { label: "Direct marketing", test: (a) => a.directMarketing },
 };
 
@@ -48,6 +51,7 @@ export default async function RopaPage({ searchParams }: PageProps<"/ropa">) {
   ]);
   const processorsOf = processorsByActivity(processors, links, subs);
   const assessed = new Set(dpias.map((d) => d.dpia.activityId));
+  const today = todayInKenya();
   const shown = all.filter(FILTERS[filter].test);
 
   return (
@@ -139,6 +143,7 @@ export default async function RopaPage({ searchParams }: PageProps<"/ropa">) {
                         {a.kenyaDataPurpose && <FlagPill label="Kept in Kenya" incomplete={dataLocalisationIssues(a, processorsOf(a.id)).length > 0} />}
                         {a.involvesChildren && <FlagPill label="Children" incomplete={childrenDataIssues(a).length > 0} />}
                         {a.automatedDecisions && <FlagPill label="Automated decisions" incomplete={automatedDecisionIssues(a).length > 0} />}
+                        {a.usesAi && <FlagPill label="AI" incomplete={aiUseIssues(a, today).length > 0} />}
                         {a.directMarketing && <FlagPill label="Marketing" incomplete={directMarketingIssues(a).length > 0} />}
                       </div>
                     </td>

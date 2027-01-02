@@ -170,10 +170,18 @@ export function DpiaForm({
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField
+            name="reviewedOn"
+            label="Last reviewed on"
+            type="date"
+            hint="Each time you check it still reflects the processing. Leave blank until the first review."
+            initial={dpia.reviewedOn ?? ""}
+            {...f}
+          />
+          <TextField
             name="reviewOn"
             label="Review by"
             type="date"
-            hint="Defaults to 12 months after approval. Review sooner if the processing changes."
+            hint="Defaults to 12 months after approval, or after the last review. Review sooner if the processing changes."
             initial={dpia.reviewOn ?? ""}
             {...f}
             onChange={() => setReviewOnEdited(true)}
