@@ -83,8 +83,8 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 - **Transfers** (Act ss.48–49, regs. 40–48): ask about onward transfers (reg. 47), suggest the access and country terms a transfer agreement can carry (reg. 48, optional), and mention the safeguards accepted in reg. 42. The ODPC's 2026 guidance also expects a transfer impact assessment and checks on cloud providers.
 - **Policies** (reg. 23): record that the data protection policy was published, and where. The 2026 guidance adds topics such as internal complaints, breach and DPIA procedures, vendors and data sharing.
 - **Data protection officer** (Act s.24): the 2026 guidance has a contact form for the ODPC. Kinga holds most of the answers, but not the job title or whether the officer is internal, external or shared. It could produce the form filled in.
-- **Retention audits** (reg. 19(3)–(4)): the log requires something to have been disposed of. An audit that rightly deleted nothing can't be recorded.
-- **Enforcement notices** (Complaints Regulations, reg. 18): Kinga mentions the High Court appeal, but not that an organisation can ask the ODPC to review the notice before its period ends.
+- **Retention audits** (reg. 19(3)–(4)): done. The disposal log takes a check that found nothing to remove, which counts as the activity's round.
+- **Enforcement notices** (Complaints Regulations, reg. 18): done. The notice's page says how to ask the ODPC for a review and records it. It also counts the 30 days to appeal from the day the notice was served (reg. 19), where it used to count from the day it was closed.
 
 ## Missing
 
@@ -110,7 +110,7 @@ When a law requires the sharing, such as PAYE returns, Kinga asks for neither an
 
 ### From guidance rather than law
 
-- **Internal complaints log:** complaints made directly to the organisation, with the date, type and action. Kinga's complaints page covers only ODPC matters.
+- **Internal complaints log:** complaints made directly to the organisation, with the date, type and action. **Done since this was written:** a log of its own, separate from the ODPC complaints page. It also records the check on anyone complaining for another person, and that people were told they can go to the Data Commissioner.
 - **AI:** whether an activity uses AI, what people are told, where the training data came from, who reviews outcomes, and a yearly DPIA review for high-risk uses. New guidance came out in November 2026.
 
 ### Low priority
@@ -145,6 +145,7 @@ Kinga has a feature for each of these. The gaps above still apply.
 | Sensitive and health data | Act ss.44–46 |
 | Transfers outside Kenya | Act ss.48–49 |
 | Data kept in Kenya | Act s.50; reg. 26 |
+| Internal complaints | 2026 guidance note on policies |
 | ODPC complaints and notices | Act ss.56–58, 62–64; Complaints Regulations, reg. 11 |
 
 ## Not confirmed

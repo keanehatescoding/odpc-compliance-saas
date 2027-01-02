@@ -53,6 +53,12 @@ describe("disposal status", () => {
     expect(countsAsRound({})).toBe(true);
   });
 
+  it("is followed up by a check that found nothing to dispose of", () => {
+    const check = { id: "d2", activityId: "a1", disposedOn: "2026-10-08", nextOn: null, reason: "none" };
+    expect(disposalStatus(files, latestRoundByActivity([{ ...files, reason: "retention" }, check]), today)).toBe("done");
+    expect(describeRecord.disposal({ ...check, method: "none" })).toBe("the retention check on 8 Oct 2026");
+  });
+
   it("can't be followed up without an activity to match on", () => {
     const loose = { id: "d1", activityId: null, disposedOn: "2025-10-01", nextOn: "2026-10-01" };
     const later = { id: "d2", activityId: null, disposedOn: "2026-10-08", nextOn: null };
@@ -74,6 +80,11 @@ describe("disposalGaps", () => {
     expect(gaps[1]).toContain("how many records");
     expect(gaps[2]).toContain("authorised");
     expect(gaps[3]).toContain("proof");
+  });
+
+  it("doesn't ask a check how many records went", () => {
+    expect(disposalGaps({ ...complete, method: "none", recordCount: null })).toEqual([]);
+    expect(disposalGaps({ method: "none", activityId: null, recordCount: null, authorisedBy: "", evidence: "" })).toHaveLength(3);
   });
 });
 
@@ -114,6 +125,21 @@ describe("parseDisposalForm", () => {
   it("needs a description, a date, a method and a reason", () => {
     const fd = new FormData();
     expect(Object.keys(errors(fd)).sort()).toEqual(["description", "disposedOn", "method", "reason"]);
+  });
+
+  it("records a check that found nothing, dropping what only a disposal has", () => {
+    const parsed = parseDisposalForm(form({ found: "none", recordCount: "lots" }), today);
+    expect(parsed.success && parsed.data).toMatchObject({ method: "none", reason: "none", recordCount: null });
+    expect(errors(form({ found: "none", disposedOn: "2026-10-11" })).disposedOn).toContain("Record the check");
+    expect(errors(form({ found: "none", description: "" })).description).toBe("Say what was checked.");
+    const fd = new FormData();
+    fd.set("found", "none");
+    expect(Object.keys(errors(fd)).sort()).toEqual(["description", "disposedOn"]);
+  });
+
+  it("doesn't take a check's values from a disposal", () => {
+    expect(errors(form({ found: "some", method: "none" })).method).toBe("Choose how it was disposed of.");
+    expect(errors(form({ reason: "none" })).reason).toBe("Choose why it was disposed of.");
   });
 
   it("only records a disposal that has happened", () => {

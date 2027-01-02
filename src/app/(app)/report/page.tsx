@@ -45,18 +45,20 @@ export default async function ComplianceReportPage() {
                 The records show {report.openCount} open {report.openCount === 1 ? "item" : "items"}, in{" "}
                 {withOpen.length === 1 ? "one area" : `${withOpen.length} of ${report.sections.length} areas`}.
               </p>
-              <table className="mt-3 w-full border-collapse text-left text-sm">
-                <tbody>
-                  {report.sections.map((s) => (
-                    <tr key={s.key} className="border-b border-stone-200">
-                      <td className="py-1.5 pr-3">{s.heading}</td>
-                      <td className={`py-1.5 text-right ${s.open.length > 0 ? "font-medium text-amber-800" : "text-stone-600"}`}>
-                        {s.open.length === 0 ? "Nothing open" : `${s.open.length} open`}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="overflow-x-auto print:overflow-visible">
+                <table className="mt-3 w-full border-collapse text-left text-sm">
+                  <tbody>
+                    {report.sections.map((s) => (
+                      <tr key={s.key} className="border-b border-stone-200">
+                        <td className="py-1.5 pr-3">{s.heading}</td>
+                        <td className={`py-1.5 text-right ${s.open.length > 0 ? "font-medium text-amber-800" : "text-stone-600"}`}>
+                          {s.open.length === 0 ? "Nothing open" : `${s.open.length} open`}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
         </section>
@@ -90,7 +92,7 @@ function Section({ section: s, number }: { section: ReportSection; number: numbe
       </div>
 
       {s.facts.length > 0 && (
-        <dl className="grid grid-cols-[16rem_1fr] gap-x-4 gap-y-1 text-sm">
+        <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-[16rem_1fr] print:grid-cols-[16rem_1fr] text-sm">
           {s.facts.map((f) => (
             <div key={f.label} className="contents">
               <dt className="text-stone-600">{f.label}</dt>
@@ -101,28 +103,30 @@ function Section({ section: s, number }: { section: ReportSection; number: numbe
       )}
 
       {s.table && (
-        <table className="mt-3 w-full border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-stone-300 text-xs text-stone-600 uppercase">
-              {s.table.columns.map((c) => (
-                <th key={c} className="py-2 pr-3 font-medium">
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {s.table.rows.map((row, r) => (
-              <tr key={r} className="break-inside-avoid border-b border-stone-200 align-top">
-                {row.map((cell, c) => (
-                  <td key={c} className="py-2 pr-3">
-                    {cell}
-                  </td>
+        <div className="overflow-x-auto print:overflow-visible">
+          <table className="mt-3 w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-stone-300 text-xs text-stone-600 uppercase">
+                {s.table.columns.map((c) => (
+                  <th key={c} className="py-2 pr-3 font-medium">
+                    {c}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {s.table.rows.map((row, r) => (
+                <tr key={r} className="break-inside-avoid border-b border-stone-200 align-top">
+                  {row.map((cell, c) => (
+                    <td key={c} className="py-2 pr-3">
+                      {cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <div className="mt-3 break-inside-avoid text-sm">

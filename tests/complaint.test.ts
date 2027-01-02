@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import {
+  appealBy,
   awaitsResponse,
   complaintStatus,
   daysToAct,
@@ -55,6 +56,20 @@ describe("deadlines", () => {
   it("is closed once the ODPC has decided, responded to or not", () => {
     expect(complaintStatus(complaint({ respondedOn: "2026-10-10", closedOn: "2026-11-20" }), "2026-12-01")).toBe("closed");
     expect(complaintStatus(complaint({ closedOn: "2026-10-05" }), "2026-12-01")).toBe("closed");
+  });
+});
+
+describe("appealBy", () => {
+  it("counts from the day an enforcement notice arrived, closed or not", () => {
+    const notice = { kind: "enforcement_notice", receivedOn: "2026-10-01" };
+    expect(appealBy({ ...notice, closedOn: null })).toBe("2026-10-31");
+    expect(appealBy({ ...notice, closedOn: "2026-12-01" })).toBe("2026-10-31");
+  });
+
+  it("counts from the decision otherwise, and never for a request for information", () => {
+    expect(appealBy(complaint())).toBeNull();
+    expect(appealBy(complaint({ closedOn: "2026-11-01" }))).toBe("2026-12-01");
+    expect(appealBy(complaint({ kind: "information", closedOn: "2026-11-01" }))).toBeNull();
   });
 });
 
@@ -205,6 +220,41 @@ describe("parseComplaintForm", () => {
     expect(errors(form({ outcome: "Withdrawn by the complainant." }))).toHaveProperty("closedOn");
     expect(errors(form({ respondedOn: "2026-10-04", closedOn: "2026-10-03", outcome: "Dismissed." }))).toHaveProperty("closedOn");
     expect(form({ respondedOn: "2026-10-03", closedOn: "2026-10-04", outcome: "Dismissed." }).success).toBe(true);
+  });
+
+  it("keeps a review of an enforcement notice, and of nothing else", () => {
+    const fd = (over: Record<string, string>) => {
+      const f = new FormData();
+      const fields = { kind: "enforcement_notice", receivedOn: "2026-10-01", dueOn: "2026-10-30", summary: "Stop filming", ...over };
+      for (const [k, v] of Object.entries(fields)) f.set(k, v);
+      return f;
+    };
+    const review = { reviewAppliedOn: "2026-10-05", reviewOutcome: "Changed" };
+    const ok = parseComplaintForm(fd(review), "2026-10-10");
+    expect(ok.success && ok.data).toMatchObject(review);
+    const other = parseComplaintForm(fd({ ...review, kind: "penalty_notice" }), "2026-10-10");
+    expect(other.success && other.data).toMatchObject({ reviewAppliedOn: null, reviewOutcome: "" });
+    const refused: Record<string, string>[] = [{ reviewAppliedOn: "2026-09-30" }, { reviewAppliedOn: "2026-10-11" }, { reviewOutcome: "Changed" }];
+    for (const bad of refused) {
+      const parsed = parseComplaintForm(fd(bad), "2026-10-10");
+      expect(parsed.success ? [] : parsed.error.issues.map((i) => i.path.join("."))).toEqual(["reviewAppliedOn"]);
+    }
+  });
+
+  it("follows a new deadline after a review, keeping what was sent before", () => {
+    const fd = (over: Record<string, string>) => {
+      const f = new FormData();
+      const fields = { kind: "enforcement_notice", receivedOn: "2026-10-01", dueOn: "2026-11-15", summary: "Stop filming", response: "Moved the cameras on 3 October", ...over };
+      for (const [k, v] of Object.entries(fields)) f.set(k, v);
+      return parseComplaintForm(f, "2026-10-10");
+    };
+    const review = { reviewAppliedOn: "2026-10-05", reviewOutcome: "More to do by 15 November" };
+    const again = fd(review);
+    expect(again.success && again.data).toMatchObject({ respondedOn: null, closedOn: null, dueOn: "2026-11-15", response: "Moved the cameras on 3 October" });
+    expect(again.success && complaintStatus(again.data, "2026-10-10")).toBe("open");
+    // Without a review, or for anything else, a response still needs its date.
+    expect(fd({}).success).toBe(false);
+    expect(fd({ ...review, kind: "penalty_notice" }).success).toBe(false);
   });
 
   it("rejects an unknown kind and an empty summary", () => {

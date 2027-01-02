@@ -5,6 +5,7 @@ import {
   breachActivities,
   breaches,
   complaints,
+  internalComplaints,
   particularChanges,
   breachUpdates,
   consentRecords,
@@ -343,6 +344,31 @@ await db.insert(complaints).values([
   },
 ]);
 
+// Complaints made straight to the school: one answered last month, and one still waiting.
+await db.insert(internalComplaints).values([
+  {
+    orgId: org.id,
+    kind: "disclosure",
+    receivedOn: addDays(today, -40),
+    summary: "A class list with parents' phone numbers was left on the notice board by the gate.",
+    complainant: "Mercy Chebet, 0733 000 222",
+    handledBy: "The deputy principal",
+    actionTaken: "Took the list down the same day and apologised. Only staff had been through the gate that morning. Class teachers were told not to display contact details.",
+    repliedOn: addDays(today, -36),
+    toldOfOdpc: true,
+  },
+  {
+    orgId: org.id,
+    kind: "images",
+    receivedOn: addDays(today, -12),
+    summary: "An aunt says her nephew's photo is on the school's Facebook page though the family said no.",
+    complainant: "Beatrice Akinyi, by phone",
+    onBehalf: true,
+    handledBy: "The bursar",
+    replyBy: addDays(today, 2),
+  },
+]);
+
 // Changes to the registered particulars: a new transfer abroad 9 days ago, so 5 days are left to tell the ODPC, and a move notified in time last year.
 await db.insert(particularChanges).values([
   {
@@ -618,7 +644,8 @@ await db.insert(interestAssessments).values({
 });
 
 // Two disposals: last year's clear-out of old pupil files, whose next round is now due, and a wipe of CCTV footage
-// that set no next date, so its 30-day retention period puts the next wipe 10 days overdue.
+// that set no next date, so its 30-day retention period puts the next wipe 10 days overdue. Then a check of the staff
+// files that found nothing old enough to go.
 await db.insert(disposals).values([
   {
     orgId: org.id,
@@ -641,6 +668,18 @@ await db.insert(disposals).values([
     method: "deleted",
     reason: "retention",
     carriedOutBy: "The security supervisor",
+  },
+  {
+    orgId: org.id,
+    activityId: staffRecords?.id ?? null,
+    description: "Files of staff who have left, checked against the retention period",
+    disposedOn: addMonths(today, -2),
+    method: "none",
+    reason: "none",
+    authorisedBy: "The head teacher",
+    carriedOutBy: "The bursar",
+    evidence: "Signed checklist in the compliance file",
+    nextOn: addMonths(today, 10),
   },
 ]);
 
@@ -678,7 +717,7 @@ await db.insert(policies).values([
 ]);
 
 console.log(
-  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two changes of registered particulars, two processors, two records of data sharing, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals and three policies.`,
+  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two internal complaints, two changes of registered particulars, two processors, two records of data sharing, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals, one retention check and three policies.`,
 );
 console.log(`Sign in as ${EMAIL} / ${PASSWORD}`);
 process.exit(0);

@@ -11,6 +11,7 @@ import { PARTICULAR_CHANGE_STATUS_LABEL, type ParticularChangeStatus } from "@/l
 import { POLICY_STATUS_LABEL, type PolicyStatus } from "@/lib/policy";
 import { PROCESSOR_STATUS_LABEL, type ProcessorStatus } from "@/lib/processor";
 import { STATUS_LABEL, type RegistrationStatus } from "@/lib/registration";
+import { INTERNAL_COMPLAINT_STATUS_LABEL, type InternalComplaintStatus } from "@/lib/internal-complaint";
 import { SHARING_STATUS_LABEL, type SharingStatus } from "@/lib/sharing";
 import { TRANSFER_STATUS_LABEL, type TransferStatus } from "@/lib/transfer";
 import { REQUEST_STATUS_LABEL, type RequestStatus } from "@/lib/subject-request";
@@ -221,6 +222,20 @@ export function TransferStatusBadge({ status }: { status: TransferStatus }) {
   return (
     <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", TRANSFER_STATUS_STYLE[status])}>
       {TRANSFER_STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+const INTERNAL_COMPLAINT_STATUS_STYLE: Record<InternalComplaintStatus, string> = {
+  open: "bg-sky-50 text-sky-800 ring-sky-200",
+  overdue: "bg-red-50 text-red-800 ring-red-300",
+  replied: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+};
+
+export function InternalComplaintStatusBadge({ status }: { status: InternalComplaintStatus }) {
+  return (
+    <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", INTERNAL_COMPLAINT_STATUS_STYLE[status])}>
+      {INTERNAL_COMPLAINT_STATUS_LABEL[status]}
     </span>
   );
 }

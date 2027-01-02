@@ -5,6 +5,7 @@ import {
   breachActivities,
   breaches,
   complaints,
+  internalComplaints,
   breachUpdates,
   dpiaRisks,
   dpias,
@@ -209,6 +210,24 @@ export async function getSubjectRequest(orgId: string, id: string) {
     .select()
     .from(subjectRequests)
     .where(and(eq(subjectRequests.orgId, orgId), eq(subjectRequests.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** Complaints made to the organisation itself, newest first. */
+export function listInternalComplaints(orgId: string) {
+  return db
+    .select()
+    .from(internalComplaints)
+    .where(eq(internalComplaints.orgId, orgId))
+    .orderBy(desc(internalComplaints.receivedOn), desc(internalComplaints.createdAt));
+}
+
+export async function getInternalComplaint(orgId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(internalComplaints)
+    .where(and(eq(internalComplaints.orgId, orgId), eq(internalComplaints.id, id)))
     .limit(1);
   return row ?? null;
 }
@@ -441,7 +460,7 @@ export async function getPrivacyNotice(org: NoticeOrg & { id: string }, requeste
 
 /** The organisation's compliance report as of `now`, from every record it keeps. */
 export async function getComplianceReport(org: ReportOrg & { id: string }, now: Date) {
-  const [regs, changes, activities, dpiaRows, dpiaRisks, breachRows, requests, complaintRows, processorRows, processorLinks, training, consents, assessments, transferRows, disposalRows, policyRows, subProcessorRows, sharingRows] = await Promise.all([
+  const [regs, changes, activities, dpiaRows, dpiaRisks, breachRows, requests, complaintRows, processorRows, processorLinks, training, consents, assessments, transferRows, disposalRows, policyRows, subProcessorRows, sharingRows, internalComplaintRows] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
@@ -460,6 +479,7 @@ export async function getComplianceReport(org: ReportOrg & { id: string }, now: 
     listPolicies(org.id),
     listSubProcessors(org.id),
     listSharing(org.id),
+    listInternalComplaints(org.id),
   ]);
   return buildComplianceReport({
     org,
@@ -479,6 +499,7 @@ export async function getComplianceReport(org: ReportOrg & { id: string }, now: 
     assessments,
     transfers: transferRows,
     sharing: sharingRows,
+    internalComplaints: internalComplaintRows,
     disposals: disposalRows,
     policies: policyRows,
     now,

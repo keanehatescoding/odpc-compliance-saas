@@ -42,7 +42,7 @@ export const COMPLAINT_KINDS = {
     undone: "not complied with",
     provision: "s.58 of the Data Protection Act",
     guidance:
-      "Take the steps the notice sets out within the time it gives, which must be at least 21 days. Not complying is an offence (a fine of up to KSh 5 million, up to two years in prison, or both) and can lead to a penalty notice.",
+      "Take the steps the notice sets out within the time it gives, which must be at least 21 days. If circumstances have changed, or part of it isn't needed to put things right, you can ask the ODPC to review it before that time ends. Not complying is an offence (a fine of up to KSh 5 million, up to two years in prison, or both) and can lead to a penalty notice.",
   },
   penalty_notice: {
     label: "Penalty notice",
@@ -78,8 +78,24 @@ export const DUE_SOON_DAYS = 5;
 /** Days the ODPC has to investigate and conclude a complaint (s.56(5)). */
 export const CONCLUSION_DAYS = 90;
 
-/** Days to appeal a decision to the High Court, as ODPC determinations state. */
+/**
+ * Days to appeal to the High Court: from the day an enforcement notice was
+ * served (reg. 19 of the Complaints Regulations), or from a decision, as ODPC
+ * determinations state.
+ */
 export const APPEAL_DAYS = 30;
+
+/** The last day to appeal, or null before there is a decision to appeal against. A request for information has none. */
+export function appealBy(c: Pick<ComplaintLike, "kind" | "receivedOn" | "closedOn">): string | null {
+  if (c.kind === "enforcement_notice") return addDays(c.receivedOn, APPEAL_DAYS);
+  return c.closedOn && c.kind !== "information" ? addDays(c.closedOn, APPEAL_DAYS) : null;
+}
+
+/** The grounds for asking the ODPC to review an enforcement notice (reg. 18(2)(b)). */
+export const REVIEW_GROUNDS = [
+  "circumstances have changed, or new facts have come up",
+  "you don't need to follow part of the notice to put right the failure it names",
+] as const;
 
 export interface ComplaintLike {
   kind: ComplaintKind | string;
