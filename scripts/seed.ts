@@ -533,6 +533,14 @@ await db.insert(processingActivities).values({
     "The portal ranks applications by KJSEA results and the subjects applied for, and turns away those below the cut-off without a member of staff seeing them.",
   automatedDecisionReview:
     "The rejection email says the decision was made by the portal. Reply to it, or write to the admissions office, and the deputy principal will look at the application again within 14 days.",
+  // The ranking is AI, which the ODPC counts as high risk in admissions. The provider hasn't said what it was trained on.
+  usesAi: true,
+  aiSystem: "The portal's ranking model, built and run by the portal's provider. It scores each application against the cut-off.",
+  aiRisk: "high",
+  aiNotice:
+    "The admissions portal uses AI to rank applications. It looks at KJSEA results and the subjects applied for, and can rank someone too low when a result is missing or typed wrongly. You can ask for the deputy principal to look at the application again.",
+  aiReviewer: "The deputy principal, when an applicant asks. The admissions office looks at a sample of 20 applications each intake.",
+  aiAssessedOn: addDays(today, -60),
 });
 
 // Open day invitations are marketing (s.37): the school is selling places to parents who enquired. They agreed

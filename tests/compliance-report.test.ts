@@ -70,6 +70,13 @@ function activity(over: Partial<ReportActivity> = {}): ReportActivity {
     automatedDecisionLogic: "",
     automatedDecisionReview: "",
     automatedDecisionChecks: "",
+    usesAi: false,
+    aiSystem: "",
+    aiRisk: null,
+    aiNotice: "",
+    aiTrainingData: "",
+    aiReviewer: "",
+    aiAssessedOn: null,
     directMarketing: false,
     marketingGround: null,
     marketingChannels: "",
@@ -260,7 +267,7 @@ describe("buildComplianceReport", () => {
   it("finds nothing open when every record is in order", () => {
     const report = buildComplianceReport(input());
     expect(report.openCount).toBe(0);
-    expect(report.sections.map((s) => s.key)).toEqual(["registration", "ropa", "notice", "dpo", "consent", "lia", "dpia", "sensitive", "indirect", "children", "kenya", "automated", "marketing", "breach", "request", "internal", "complaint", "processor", "sharing", "transfer", "disposal", "training", "policy"]);
+    expect(report.sections.map((s) => s.key)).toEqual(["registration", "ropa", "notice", "dpo", "consent", "lia", "dpia", "sensitive", "indirect", "children", "kenya", "automated", "ai", "marketing", "breach", "request", "internal", "complaint", "processor", "sharing", "transfer", "disposal", "training", "policy"]);
     expect(report.preparedOn).toBe("2026-10-10");
     expect(report.periodFrom).toBe("2025-10-10");
   });
@@ -874,6 +881,42 @@ describe("automated decisions", () => {
   it("is flagged for an impact assessment on its own", () => {
     const s = section({ activities: [scoring] }, "dpia");
     expect(fact(s, "Activities flagged by screening")).toBe("1");
+  });
+});
+
+describe("artificial intelligence", () => {
+  const ranking = activity({
+    id: "a2",
+    name: "Admissions",
+    usesAi: true,
+    aiSystem: "Ranking model by Acme",
+    aiRisk: "high",
+    aiNotice: "We use AI to rank applications",
+    aiTrainingData: "Past applications, with consent",
+    aiReviewer: "Deputy principal",
+    aiAssessedOn: "2026-10-10",
+  });
+
+  it("has nothing to report when no activity uses it", () => {
+    const s = section({}, "ai");
+    expect(fact(s, "Activities that use AI")).toBe("0");
+    expect(s.table).toBeUndefined();
+    expect(s.open).toEqual([]);
+  });
+
+  it("lists the AI in use, and flags a high-risk use for an impact assessment", () => {
+    const s = section({ activities: [activity(), ranking] }, "ai");
+    expect(fact(s, "Of those, high risk")).toBe("1");
+    expect(fact(s, "Of those using AI, fully recorded")).toBe("1");
+    expect(s.table!.rows[0].slice(0, 5)).toEqual(["Admissions", "Ranking model by Acme", "High risk", "Past applications, with consent", "Deputy principal"]);
+    expect(s.open).toEqual([]);
+    expect(fact(section({ activities: [ranking] }, "dpia"), "Activities flagged by screening")).toBe("1");
+  });
+
+  it("reports what a record leaves out", () => {
+    const s = section({ activities: [{ ...ranking, aiTrainingData: "", aiReviewer: "" }] }, "ai");
+    expect(fact(s, "Of those using AI, fully recorded")).toBe("0");
+    expect(s.open).toEqual(["Admissions uses AI, and the record doesn't say where the training data came from and who checks the results."]);
   });
 });
 

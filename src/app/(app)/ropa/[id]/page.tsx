@@ -8,6 +8,14 @@ import { DeleteButton } from "@/components/delete-button";
 import { SubmitButton } from "@/components/submit-button";
 import { BackLink, buttonClass, Card, ConsentStatusBadge, DpiaStatusBadge, LiaStatusBadge, PageHeader, ProcessorStatusBadge, SharingStatusBadge, TransferStatusBadge } from "@/components/ui";
 import {
+  AI_HIGH_RISK_CRITERIA,
+  AI_USE_CHECKLIST,
+  AI_USE_GAP,
+  aiAssessmentDue,
+  aiDpiaReviewTooLate,
+  aiUseIssues,
+} from "@/lib/ai-use";
+import {
   AUTOMATED_DECISION_CHECKLIST,
   AUTOMATED_DECISION_GAP,
   AUTOMATED_DECISION_GROUND_DETAIL,
@@ -93,6 +101,8 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
   const cutoff = retentionCutoff(activity, today);
   const next = activityNextRound(activity, disposals, today);
   const decisionGaps = automatedDecisionIssues(activity);
+  const aiGaps = aiUseIssues(activity, today);
+  const aiDue = aiAssessmentDue(activity);
   const marketingGaps = directMarketingIssues(activity);
   const sensitiveGaps = sensitiveDataIssues(activity);
   const indirectGaps = indirectCollectionIssues(activity);
@@ -113,6 +123,12 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
             <h2 className="font-semibold">Impact assessment</h2>
             <DpiaStatusBadge status={dpiaStatus(dpia, today)} />
           </div>
+          {aiDpiaReviewTooLate(activity, dpia) && (
+            <p className="order-last basis-full text-sm text-stone-700">
+              This activity has a high-risk use of AI, so its DPIA should be reviewed within a year of being approved. Set an earlier
+              review date.
+            </p>
+          )}
           <Link href={`/dpia/${dpia.id}`} className={buttonClass.secondary}>
             Open DPIA
           </Link>
@@ -462,6 +478,44 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
             <summary className="cursor-pointer font-medium">What the Act and the Regulations ask</summary>
             <ul className="mt-2 list-disc pl-5 text-stone-700">
               {AUTOMATED_DECISION_CHECKLIST.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+          </details>
+        </Card>
+      )}
+      {activity.usesAi && (
+        <Card className={`mb-6 max-w-3xl ${aiGaps.length > 0 ? "border-amber-300 bg-amber-50" : ""}`}>
+          <h2 className="font-semibold">Artificial intelligence</h2>
+          <p className="mt-1 text-sm text-stone-700">
+            {activity.aiRisk === "high"
+              ? "A high-risk use of AI, which needs a DPIA."
+              : activity.aiRisk
+                ? "Recorded as not high risk."
+                : "Nobody has decided yet whether this use is high risk."}
+            {activity.aiAssessedOn && ` Last assessed on ${formatDate(activity.aiAssessedOn)}.`}
+            {aiDue && aiDue > today && ` Assess it again by ${formatDate(aiDue)}.`}
+          </p>
+          {aiGaps.length > 0 && (
+            <>
+              <h3 className="mt-3 text-sm font-medium">What the record still needs</h3>
+              <ul className="mt-1 list-disc pl-5 text-sm text-stone-700">
+                {aiGaps.map((g) => (
+                  <li key={g}>{AI_USE_GAP[g]}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer font-medium">What the ODPC&apos;s guidance asks</summary>
+            <ul className="mt-2 list-disc pl-5 text-stone-700">
+              {AI_USE_CHECKLIST.map((c) => (
+                <li key={c}>{c}</li>
+              ))}
+            </ul>
+            <p className="mt-3 font-medium">A use is high risk if any of these is true</p>
+            <ul className="mt-1 list-disc pl-5 text-stone-700">
+              {AI_HIGH_RISK_CRITERIA.map((c) => (
                 <li key={c}>{c}</li>
               ))}
             </ul>

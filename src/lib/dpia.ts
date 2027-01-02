@@ -521,9 +521,19 @@ const automatedDecisionRisk = () =>
     ["possible", "significant"],
   );
 
+/** The risk of relying on what an AI produces. */
+const aiRisk = () =>
+  risk(
+    "The AI gives wrong or unfair results about some people, and whoever relies on them doesn't notice.",
+    ["possible", "significant"],
+    "",
+    ["possible", "significant"],
+  );
+
 /** Risks for the reg. 49(1) answers that DPIA templates are not written around, so templated drafts get them too. */
 function addedFactorRisks(a: ActivityForDraft): RiskInput[] {
   const out: RiskInput[] = [];
+  if (a.usesAi) out.push(aiRisk());
   if (a.vulnerableGroups)
     out.push(
       risk(
@@ -637,6 +647,9 @@ export function describeActivity(a: ActivityForDraft): string {
     a.recipients && `Shared with: ${a.recipients}.`,
     a.crossBorder && `Transferred outside Kenya: ${a.transferCountries}.`,
     a.automatedDecisions && `Decisions taken by automated means alone${a.automatedDecisionLogic.trim() ? `: ${a.automatedDecisionLogic.trim()}` : "."}`,
+    a.usesAi && `Uses AI${a.aiSystem.trim() ? `: ${a.aiSystem.trim()}` : "."}`,
+    a.usesAi && a.aiTrainingData.trim() && `Where its training data came from: ${a.aiTrainingData.trim()}`,
+    a.usesAi && a.aiReviewer.trim() && `Who checks its results: ${a.aiReviewer.trim()}`,
     a.retentionPeriod && `Kept for: ${a.retentionPeriod}.`,
   ]
     .filter(Boolean)

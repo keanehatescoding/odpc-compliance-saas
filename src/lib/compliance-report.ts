@@ -1,3 +1,4 @@
+import { AI_PROVISION, AI_RISKS, aiDpiaReviewTooLate, aiUseFinding, aiUseIssues } from "./ai-use";
 import { AUTOMATED_DECISION_GROUNDS, AUTOMATED_DECISION_PROVISION, automatedDecisionFinding, automatedDecisionIssues } from "./automated-decision";
 import { CHECK_LISTED_DATA, listedDataUnchecked, notificationDeadline, notificationRequired, notifiedLate, outstandingTasks, type BreachLike } from "./breach";
 import {
@@ -284,7 +285,7 @@ export interface ReportInput {
   now: Date;
 }
 
-export type ReportSectionKey = "registration" | "ropa" | "notice" | "dpo" | "consent" | "lia" | "dpia" | "sensitive" | "indirect" | "children" | "kenya" | "automated" | "marketing" | "breach" | "request" | "internal" | "complaint" | "processor" | "sharing" | "transfer" | "disposal" | "training" | "policy";
+export type ReportSectionKey = "registration" | "ropa" | "notice" | "dpo" | "consent" | "lia" | "dpia" | "sensitive" | "indirect" | "children" | "kenya" | "automated" | "ai" | "marketing" | "breach" | "request" | "internal" | "complaint" | "processor" | "sharing" | "transfer" | "disposal" | "training" | "policy";
 
 export interface ReportSection {
   key: ReportSectionKey;
@@ -692,6 +693,43 @@ function automatedSection(input: ReportInput): ReportSection {
     table:
       rows.length > 0
         ? { columns: ["Activity", "Allowed because", "Logic described", "How to ask for a person", "Checks for errors and bias"], rows }
+        : undefined,
+    open,
+  };
+}
+
+/** Activities that use AI, and what the ODPC's guidance still asks for. */
+function aiSection(input: ReportInput, today: string): ReportSection {
+  const using = input.activities.filter((a) => a.usesAi);
+  const open: string[] = [];
+  const rows = using.map((a) => {
+    const issues = aiUseIssues(a, today);
+    if (issues.length > 0) open.push(aiUseFinding(a, issues));
+    return [
+      a.name,
+      a.aiSystem.trim() || "Not recorded",
+      a.aiRisk ? AI_RISKS[a.aiRisk] : "Not decided",
+      a.aiTrainingData.trim() || "Not recorded",
+      a.aiReviewer.trim() || "Not recorded",
+      a.aiAssessedOn ? formatDate(a.aiAssessedOn) : "Not recorded",
+    ];
+  });
+  const complete = using.length - open.length;
+  const late = input.dpias.filter((d) => using.some((a) => a.id === d.activityId && aiDpiaReviewTooLate(a, d)));
+  if (late.length > 0) open.push(`Covers high-risk AI, but isn't due for review within a year of being approved: ${titles(late)}.`);
+  return {
+    key: "ai",
+    heading: "Artificial intelligence",
+    basis: AI_PROVISION,
+    href: "/ropa?filter=ai",
+    facts: [
+      { label: "Activities that use AI", value: count(using.length) },
+      { label: "Of those, high risk", value: count(using.filter((a) => a.aiRisk === "high").length) },
+      { label: "Of those using AI, fully recorded", value: count(complete) },
+    ],
+    table:
+      rows.length > 0
+        ? { columns: ["Activity", "AI and provider", "Risk", "Where the training data came from", "Who checks the results", "Last assessed"], rows }
         : undefined,
     open,
   };
@@ -1430,6 +1468,7 @@ export function buildComplianceReport(input: ReportInput): ComplianceReport {
     childrenSection(input),
     kenyaSection(input),
     automatedSection(input),
+    aiSection(input, today),
     marketingSection(input),
     breachSection(input, periodFrom),
     requestSection(input, today, periodFrom),

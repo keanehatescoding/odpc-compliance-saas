@@ -229,6 +229,8 @@ describe("DPIA screening", () => {
     parentalConsent: "",
     childSafeguards: "",
     automatedDecisions: false,
+    usesAi: false,
+    aiRisk: null,
   };
 
   it("does not flag ordinary processing", () => {
@@ -255,6 +257,13 @@ describe("DPIA screening", () => {
     const a = { ...plain, ...flags };
     expect(dpiaRecommended(a)).toBe(true);
     expect(dpiaTriggers(a)).toEqual([expect.stringContaining(`(reg. 49(1)(${paragraph}))`)]);
+  });
+
+  it("flags a high-risk use of AI on its own, and no other use", () => {
+    const high = { ...plain, usesAi: true, aiRisk: "high" as const };
+    expect(dpiaRecommended(high)).toBe(true);
+    expect(dpiaTriggers(high)).toEqual(["High-risk use of AI (ODPC guidance, November 2026)"]);
+    for (const aiRisk of ["lower", null] as const) expect(dpiaTriggers({ ...high, aiRisk })).toEqual([]);
   });
 
   it("names biometric and genetic data apart from other sensitive data", () => {
@@ -363,6 +372,40 @@ describe("activityToSave", () => {
   });
 });
 
+describe("the AI details", () => {
+  const answers = {
+    ...valid,
+    usesAi: "on",
+    aiSystem: " Chatbot by Acme ",
+    aiRisk: "lower",
+    aiNotice: "A chatbot answers first",
+    aiTrainingData: "The provider's own data",
+    aiReviewer: "Front office",
+    aiAssessedOn: "2026-11-30",
+  };
+
+  it("are read from the form, and dropped when the box is unticked", () => {
+    const { data } = parseActivityForm(form(answers));
+    expect(data).toMatchObject({ usesAi: true, aiSystem: "Chatbot by Acme", aiRisk: "lower", aiAssessedOn: "2026-11-30" });
+    expect(activityToSave(data!)).toMatchObject({ aiSystem: "Chatbot by Acme", aiReviewer: "Front office" });
+    expect(activityToSave({ ...data!, usesAi: false })).toMatchObject({
+      aiSystem: "",
+      aiRisk: null,
+      aiNotice: "",
+      aiTrainingData: "",
+      aiReviewer: "",
+      aiAssessedOn: null,
+    });
+  });
+
+  it("only take a real date that isn't in the future", () => {
+    for (const aiAssessedOn of ["2026-02-30", "9999-01-01"]) {
+      const r = parseActivityForm(form({ ...answers, aiAssessedOn }));
+      expect(r.error!.issues.map((i) => i.path.join("."))).toEqual(["aiAssessedOn"]);
+    }
+  });
+});
+
 describe("ropaToCsv", () => {
   it("quotes cells, escapes quotes and neutralises formulas", () => {
     const [tpl] = ACTIVITY_TEMPLATES;
@@ -459,6 +502,9 @@ describe("templates", () => {
         childCounselling: String(t.childCounselling),
         automatedDecisions: String(t.automatedDecisions),
         automatedDecisionGround: t.automatedDecisionGround ?? "",
+        usesAi: String(t.usesAi),
+        aiRisk: t.aiRisk ?? "",
+        aiAssessedOn: t.aiAssessedOn ?? "",
         directMarketing: String(t.directMarketing),
         marketingGround: t.marketingGround ?? "",
         sensitiveDataGround: t.sensitiveDataGround ?? "",

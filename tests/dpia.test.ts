@@ -353,6 +353,13 @@ describe("draftDpia", () => {
     automatedDecisionLogic: "",
     automatedDecisionReview: "",
     automatedDecisionChecks: "",
+    usesAi: false,
+    aiSystem: "",
+    aiRisk: null,
+    aiNotice: "",
+    aiTrainingData: "",
+    aiReviewer: "",
+    aiAssessedOn: null,
     directMarketing: false,
     marketingGround: null,
     marketingChannels: "",
@@ -395,7 +402,15 @@ describe("draftDpia", () => {
     expect(draftDpia(activity, undefined).risks.map((r) => r.description).join(" ")).not.toMatch(/automated decision/);
   });
 
+  it("carries what the record says about AI into the description", () => {
+    const d = draftDpia({ ...activity, usesAi: true, aiSystem: "Face matching by Acme", aiReviewer: "Guard on duty" }, undefined);
+    expect(d.description).toContain("Uses AI: Face matching by Acme");
+    expect(d.description).toContain("Who checks its results: Guard on duty");
+    expect(d.description).not.toContain("training data");
+  });
+
   it.each([
+    ["usesAi", /wrong or unfair results/],
     ["vulnerableGroups", /vulnerable groups/],
     ["largeScaleReuse", /not told about/],
     ["combinesDatasets", /Combining data/],

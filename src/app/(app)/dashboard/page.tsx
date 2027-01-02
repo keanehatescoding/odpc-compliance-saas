@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Countdown } from "@/components/countdown";
 import { CHECK_ANSWER } from "@/components/registration-check";
 import { BreachStatusBadge, buttonClass, Card, cx, PageHeader, Pill, StatusBadge } from "@/components/ui";
+import { activitiesWithAiUseIssues, aiDpiaReviewTooLate, aiUseTodo } from "@/lib/ai-use";
 import { activitiesWithAutomatedDecisionIssues, automatedDecisionTodo } from "@/lib/automated-decision";
 import { activitiesWithDirectMarketingIssues, directMarketingTodo } from "@/lib/direct-marketing";
 import { activitiesWithChildrenDataIssues, childrenDataTodo } from "@/lib/children-data";
@@ -186,6 +187,14 @@ export default async function DashboardPage() {
   }
   for (const { activity, issues } of activitiesWithAutomatedDecisionIssues(activities)) {
     todos.push({ text: automatedDecisionTodo(activity, issues), href: `/ropa/${activity.id}` });
+  }
+  for (const { activity, issues } of activitiesWithAiUseIssues(activities, today)) {
+    todos.push({ text: aiUseTodo(activity, issues), href: `/ropa/${activity.id}` });
+  }
+  for (const { dpia } of dpias) {
+    const activity = activities.find((a) => a.id === dpia.activityId);
+    if (activity && aiDpiaReviewTooLate(activity, dpia))
+      todos.push({ text: `Bring forward the review of the DPIA to within a year, as it covers high-risk AI: ${dpia.title}`, href: `/dpia/${dpia.id}` });
   }
   for (const { activity, issues } of activitiesWithDirectMarketingIssues(activities)) {
     todos.push({ text: directMarketingTodo(activity, issues), href: `/ropa/${activity.id}` });

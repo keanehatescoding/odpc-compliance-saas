@@ -5,6 +5,7 @@ import { saveActivity } from "@/app/actions/ropa";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, CheckboxField, FormMessage, SelectField, TextArea, TextField } from "@/components/ui";
 import type { ProcessingActivity } from "@/db/schema";
+import { AI_HIGH_RISK_CRITERIA, AI_NOTICE_CONTENTS, AI_RISKS } from "@/lib/ai-use";
 import { AUTOMATED_DECISION_GROUNDS } from "@/lib/automated-decision";
 import { KENYA_DATA_PURPOSES, KENYA_HOSTING } from "@/lib/data-localisation";
 import { MARKETING_GROUNDS } from "@/lib/direct-marketing";
@@ -469,6 +470,77 @@ export function ActivityForm({ activity }: { activity?: ProcessingActivity }) {
             label="Checks for errors and bias"
             hint="How you test the method, check the results for mistakes and unfair treatment of any group, and put them right."
             initial={activity?.automatedDecisionChecks}
+            {...f}
+          />
+        </div>
+      </Card>
+
+      <Card className="group space-y-5">
+        <h2 className="font-semibold">Artificial intelligence</h2>
+        <label className="flex items-start gap-3 text-sm">
+          <input
+            type="checkbox"
+            name="usesAi"
+            defaultChecked={state?.values ? state.values.usesAi === "on" : Boolean(activity?.usesAi)}
+            className="mt-0.5 size-4 accent-brand-600"
+          />
+          <span>
+            <span className="font-medium text-stone-800">AI is used on this data</span>
+            <span className="block text-xs text-stone-500">
+              Include AI that comes as a feature of software you bought, such as scoring, face matching, a chatbot or an assistant that
+              drafts or summarises. It counts even when a person makes the final decision.
+            </span>
+          </span>
+        </label>
+        <div className="hidden space-y-5 group-has-[[name=usesAi]:checked]:block">
+          <TextArea
+            name="aiSystem"
+            label="Which AI, and who provides it"
+            hint="The product or model, what it does here, and the company behind it. List each one if there are several."
+            initial={activity?.aiSystem}
+            {...f}
+          />
+          <SelectField
+            name="aiRisk"
+            label="Is this use high risk?"
+            hint="High risk if any one of the points below is true. A high-risk use needs a DPIA."
+            options={AI_RISKS}
+            placeholder="Not decided yet"
+            initial={activity?.aiRisk ?? ""}
+            {...f}
+          />
+          <ul className="list-disc space-y-1 pl-5 text-xs text-stone-600">
+            {AI_HIGH_RISK_CRITERIA.map((c) => (
+              <li key={c}>{c}</li>
+            ))}
+          </ul>
+          <TextArea
+            name="aiNotice"
+            label="What people are told"
+            hint={`The privacy notice shows this. The ODPC asks you to say ${AI_NOTICE_CONTENTS.join("; ")}.`}
+            initial={activity?.aiNotice}
+            {...f}
+          />
+          <TextArea
+            name="aiTrainingData"
+            label="Where the training data came from"
+            hint="If you trained it: the source, when you got the data, the terms it came under and your lawful basis. If the provider did: what they told you, and whether they train on your data."
+            initial={activity?.aiTrainingData}
+            {...f}
+          />
+          <TextArea
+            name="aiReviewer"
+            label="Who checks the results"
+            hint="The person or role, when they check, and whether they can change the result."
+            initial={activity?.aiReviewer}
+            {...f}
+          />
+          <TextField
+            name="aiAssessedOn"
+            label="Last assessed on"
+            hint="When you last checked that it works as it should and treats people fairly. For a high-risk use, do this at least once a year."
+            type="date"
+            initial={activity?.aiAssessedOn ?? ""}
             {...f}
           />
         </div>

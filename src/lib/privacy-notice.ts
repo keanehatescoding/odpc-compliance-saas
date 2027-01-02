@@ -1,3 +1,4 @@
+import { aiUseNotice } from "./ai-use";
 import { automatedDecisionNotice } from "./automated-decision";
 import { needsParentalConsent } from "./children-data";
 import { asksForConsent } from "./consent";
@@ -202,6 +203,9 @@ export function buildPrivacyNotice(input: {
     // s.35(3) and reg. 22(2): people are told about decisions taken without a person, and how to have one look again.
     const decisions = automatedDecisionNotice(a);
     if (decisions) facts.push({ label: "Automated decisions", value: decisions });
+    // The ODPC's AI guidance: people are told AI is used, what for, and whether a person checks.
+    const ai = aiUseNotice(a);
+    if (ai) facts.push({ label: "Use of AI", value: ai });
     // reg. 15(1)(b) and (d): people are told the data is used for marketing, and how to opt out.
     const marketing = directMarketingNotice(a);
     if (marketing) facts.push({ label: "Marketing", value: marketing });
@@ -263,6 +267,10 @@ export function buildPrivacyNotice(input: {
   const unexplained = activities.filter((a) => a.automatedDecisions && (!a.automatedDecisionLogic.trim() || !a.automatedDecisionReview.trim()));
   if (unexplained.length > 0) {
     checks.push(`Describe how automated decisions are made and how people ask for a person to look again (Automated decisions), for: ${names(unexplained)}.`);
+  }
+  const untoldAi = activities.filter((a) => a.usesAi && !a.aiNotice.trim());
+  if (untoldAi.length > 0) {
+    checks.push(`Say what people are told about the AI you use (Artificial intelligence), for: ${names(untoldAi)}.`);
   }
   // reg. 4(1)(d): asking for consent means telling people about automated decisions too.
   const consentedDecisions = activities.filter((a) => a.automatedDecisions && a.lawfulBasis === "consent");
