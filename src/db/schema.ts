@@ -1337,6 +1337,11 @@ export const policies = pgTable(
     location: text("location").notNull().default(""),
     // How staff were told about it.
     communicated: text("communicated").notNull().default(""),
+    // When the current version was published, and where (reg. 23(1)).
+    publishedOn: date("published_on", { mode: "string" }),
+    publishedAt: text("published_at").notNull().default(""),
+    // What a data protection policy covers, as keys of POLICY_TOPICS. Empty for any other document.
+    topics: text("topics").array().notNull().default(sql`'{}'::text[]`),
     notes: text("notes").notNull().default(""),
     ...timestamps,
   },
