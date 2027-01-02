@@ -10,6 +10,7 @@ import {
   consentRecords,
   disposals,
   interestAssessments,
+  sharingRecords,
   transfers,
   policies,
   dpiaRisks,
@@ -240,6 +241,7 @@ await db.insert(breachUpdates).values([
 
 // An approved DPIA for student records. CCTV is left flagged as needing one.
 const studentRecords = activities.find((a) => a.templateId === "student-records");
+const staffRecords = activities.find((a) => a.templateId === "hr-payroll");
 if (studentRecords) {
   const draft = draftDpia(studentRecords, undefined);
   const approvedOn = addMonths(today, -2);
@@ -421,6 +423,33 @@ await db.insert(transfers).values({
   startedOn: addMonths(today, -18),
   notes: "Asked Jumbe for their data processing agreement and where their servers are.",
 });
+
+// Players' details go to the sports association each season with nothing signed. Payroll returns go to KRA because the law says so.
+await db.insert(sharingRecords).values([
+  {
+    orgId: org.id,
+    activityId: studentRecords?.id ?? null,
+    recipient: "County sports association",
+    direction: "give",
+    frequency: "routine",
+    dataShared: "Names, dates of birth and classes of pupils entered for inter-school games.",
+    purpose: "Checking that players are the right age and go to the school they play for.",
+    retention: "Until the end of the season",
+    startedOn: addMonths(today, -8),
+    notes: "They sent a registration form but no agreement. Ask their secretary who can sign one.",
+  },
+  {
+    orgId: org.id,
+    activityId: staffRecords?.id ?? null,
+    recipient: "Kenya Revenue Authority",
+    direction: "give",
+    frequency: "routine",
+    dataShared: "Staff names, KRA PINs, pay and tax deducted.",
+    purpose: "Monthly PAYE returns.",
+    legalDuty: "Income Tax Act (PAYE)",
+    startedOn: addMonths(today, -36),
+  },
+]);
 
 // Last year's staff training, whose refresher fell due a month ago, and a recent induction for the office.
 await db.insert(trainingSessions).values([
@@ -649,7 +678,7 @@ await db.insert(policies).values([
 ]);
 
 console.log(
-  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two changes of registered particulars, two processors, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals and three policies.`,
+  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two changes of registered particulars, two processors, two records of data sharing, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals and three policies.`,
 );
 console.log(`Sign in as ${EMAIL} / ${PASSWORD}`);
 process.exit(0);

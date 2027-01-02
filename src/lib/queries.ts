@@ -11,6 +11,7 @@ import {
   interestAssessments,
   particularChanges,
   processingActivities,
+  sharingRecords,
   transfers,
   consentRecords,
   disposals,
@@ -367,6 +368,29 @@ export function activityTransfers(orgId: string, activityId: string) {
     .orderBy(asc(transfers.recipient), asc(transfers.createdAt));
 }
 
+/** Data shared with other organisations, by organisation. */
+export function listSharing(orgId: string) {
+  return db.select().from(sharingRecords).where(eq(sharingRecords.orgId, orgId)).orderBy(asc(sharingRecords.recipient), asc(sharingRecords.createdAt));
+}
+
+export async function getSharing(orgId: string, id: string) {
+  const [row] = await db
+    .select()
+    .from(sharingRecords)
+    .where(and(eq(sharingRecords.orgId, orgId), eq(sharingRecords.id, id)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** The sharing recorded for an activity, by organisation. */
+export function activitySharing(orgId: string, activityId: string) {
+  return db
+    .select()
+    .from(sharingRecords)
+    .where(and(eq(sharingRecords.orgId, orgId), eq(sharingRecords.activityId, activityId)))
+    .orderBy(asc(sharingRecords.recipient), asc(sharingRecords.createdAt));
+}
+
 /** Disposals, newest first. */
 export function listDisposals(orgId: string) {
   return db.select().from(disposals).where(eq(disposals.orgId, orgId)).orderBy(desc(disposals.disposedOn), desc(disposals.createdAt));
@@ -417,7 +441,7 @@ export async function getPrivacyNotice(org: NoticeOrg & { id: string }, requeste
 
 /** The organisation's compliance report as of `now`, from every record it keeps. */
 export async function getComplianceReport(org: ReportOrg & { id: string }, now: Date) {
-  const [regs, changes, activities, dpiaRows, dpiaRisks, breachRows, requests, complaintRows, processorRows, processorLinks, training, consents, assessments, transferRows, disposalRows, policyRows, subProcessorRows] = await Promise.all([
+  const [regs, changes, activities, dpiaRows, dpiaRisks, breachRows, requests, complaintRows, processorRows, processorLinks, training, consents, assessments, transferRows, disposalRows, policyRows, subProcessorRows, sharingRows] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
@@ -435,6 +459,7 @@ export async function getComplianceReport(org: ReportOrg & { id: string }, now: 
     listDisposals(org.id),
     listPolicies(org.id),
     listSubProcessors(org.id),
+    listSharing(org.id),
   ]);
   return buildComplianceReport({
     org,
@@ -453,6 +478,7 @@ export async function getComplianceReport(org: ReportOrg & { id: string }, now: 
     consents,
     assessments,
     transfers: transferRows,
+    sharing: sharingRows,
     disposals: disposalRows,
     policies: policyRows,
     now,

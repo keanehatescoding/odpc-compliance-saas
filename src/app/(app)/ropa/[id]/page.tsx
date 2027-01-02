@@ -6,7 +6,7 @@ import { deleteActivity } from "@/app/actions/ropa";
 import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { SubmitButton } from "@/components/submit-button";
-import { BackLink, buttonClass, Card, ConsentStatusBadge, DpiaStatusBadge, LiaStatusBadge, PageHeader, ProcessorStatusBadge, TransferStatusBadge } from "@/components/ui";
+import { BackLink, buttonClass, Card, ConsentStatusBadge, DpiaStatusBadge, LiaStatusBadge, PageHeader, ProcessorStatusBadge, SharingStatusBadge, TransferStatusBadge } from "@/components/ui";
 import {
   AUTOMATED_DECISION_CHECKLIST,
   AUTOMATED_DECISION_GAP,
@@ -48,8 +48,9 @@ import {
 import { consentStatus, reliesOnConsent } from "@/lib/consent";
 import { liaStatus, reliesOnLegitimateInterests } from "@/lib/lia";
 import { processorStatus } from "@/lib/processor";
+import { SHARING_DIRECTIONS, shownSharingStatus, type SharingDirection } from "@/lib/sharing";
 import { transferStatus } from "@/lib/transfer";
-import { activityAssessments, activityConsents, activityProcessors, activityTransfers, getActivity, getDpiaForActivity, listDisposals } from "@/lib/queries";
+import { activityAssessments, activityConsents, activityProcessors, activitySharing, activityTransfers, getActivity, getDpiaForActivity, listDisposals } from "@/lib/queries";
 import { dpiaRecommended, dpiaTriggers } from "@/lib/ropa";
 import { activityNextRound, describeRetention, retentionCutoff } from "@/lib/retention";
 import {
@@ -74,12 +75,13 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
   if (!activity) notFound();
   const triggers = dpiaTriggers(activity);
   const recommended = dpiaRecommended(activity);
-  const [dpia, processors, consents, assessments, transfers, allDisposals] = await Promise.all([
+  const [dpia, processors, consents, assessments, transfers, sharing, allDisposals] = await Promise.all([
     getDpiaForActivity(org.id, activity.id),
     activityProcessors(org.id, activity.id),
     activityConsents(org.id, activity.id),
     activityAssessments(org.id, activity.id),
     activityTransfers(org.id, activity.id),
+    activitySharing(org.id, activity.id),
     listDisposals(org.id),
   ]);
   const disposals = allDisposals.filter((d) => d.activityId === activity.id);
@@ -213,6 +215,29 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
             </Link>
           </Card>
         )
+      )}
+      {sharing.length > 0 && (
+        <Card className="mb-6 max-w-3xl">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-semibold">Shared with other organisations</h2>
+            <Link href={`/sharing/new?activity=${activity.id}`} className="text-sm font-medium hover:underline">
+              Add another
+            </Link>
+          </div>
+          <ul className="mt-2 divide-y divide-stone-100">
+            {sharing.map((s) => (
+              <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                <span>
+                  <Link href={`/sharing/${s.id}`} className="font-medium hover:underline">
+                    {s.recipient}
+                  </Link>
+                  <span className="text-stone-600"> · {SHARING_DIRECTIONS[s.direction as SharingDirection]}</span>
+                </span>
+                <SharingStatusBadge status={shownSharingStatus(s, activity, transfers, today)} />
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
       {transfers.length > 0 ? (
         <Card className="mb-6 max-w-3xl">

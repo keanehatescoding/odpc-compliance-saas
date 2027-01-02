@@ -6,7 +6,7 @@ import type { EmailMessage, SendEmail } from "@/lib/email";
 import { dueReviews, runReviewReminders } from "@/lib/review-reminders";
 import { openTestDb } from "./helpers/db";
 
-const { consentRecords, dpias, interestAssessments, memberships, organizations, policies, processingActivities, processors, reviewReminderLog, transfers, users } = schema;
+const { consentRecords, dpias, interestAssessments, memberships, organizations, policies, processingActivities, processors, reviewReminderLog, sharingRecords, transfers, users } = schema;
 
 let db: Db;
 let outbox: EmailMessage[];
@@ -56,11 +56,12 @@ describe("dueReviews", () => {
     await db.insert(dpias).values({ orgId, title: "CCTV", description: "x", necessity: "x", approvedOn: "2026-01-10", reviewOn });
     await db.insert(processors).values({ orgId, name: "Cloud Ltd", service: "Hosting", contractSignedOn: "2026-01-01", contractReviewOn: reviewOn });
     await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "Cloud Ltd", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", evidence: "Shared drive", reviewOn });
+    await db.insert(sharingRecords).values({ orgId, recipient: "County office", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", agreementSignedOn: "2026-01-01", reviewOn });
     await db.insert(consentRecords).values({ orgId, name: "Newsletter", method: "written", wording: "x", evidence: "x", withdrawal: "x", reviewOn });
     await db.insert(interestAssessments).values({ orgId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "justified", reviewOn });
 
     expect(await dueReviews(db, "2027-01-09")).toEqual([]);
-    expect((await dueReviews(db, reviewOn)).map((r) => r.path.split("/")[1]).sort()).toEqual(["consents", "dpia", "lia", "policies", "processors", "transfers"]);
+    expect((await dueReviews(db, reviewOn)).map((r) => r.path.split("/")[1]).sort()).toEqual(["consents", "dpia", "lia", "policies", "processors", "sharing", "transfers"]);
   });
 
   it("leaves out drafts and records that aren't finished", async () => {
@@ -70,6 +71,7 @@ describe("dueReviews", () => {
     await db.insert(consentRecords).values({ orgId, name: "No proof", method: "written", reviewOn: "2027-01-10" });
     // These have a more pressing step on the dashboard: finish the record, and stop the processing.
     await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "No evidence", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", reviewOn: "2027-01-10" });
+    await db.insert(sharingRecords).values({ orgId, recipient: "No agreement", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", reviewOn: "2027-01-10" });
     const activityId = await addActivity({ name: "Alumni", lawfulBasis: "legitimate_interests" });
     await db.insert(interestAssessments).values({ orgId, activityId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "overridden", reviewOn: "2027-01-10" });
     expect(await dueReviews(db, "2027-02-01")).toEqual([]);

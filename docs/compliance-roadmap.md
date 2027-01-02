@@ -16,7 +16,7 @@ This is a guide to what to build. It isn't legal advice, and the readings here n
 | 4 | Finish the request steps | Done: third parties, restricting data, automated decisions, representatives and anonymity | Medium |
 | 5 | "Do I need to register?" check, and the missing fee band | Done: a public page answers it, and charities and public bodies see their flat fee | Medium |
 | 6 | Complete the processor contract terms, and record sub-processors | Done: the checklist follows reg. 24, and each processor lists who it passes data to | Medium |
-| 7 | Record data sharing agreements | Nothing exists for sharing between controllers | Medium |
+| 7 | Record data sharing agreements | Done: a register of who data is shared with, and the agreement or request behind it | Medium |
 | 8 | Email reminders for reviews | Done: one summary email when something new is due for review | Medium |
 
 Items 1 to 3 come first because Kinga may give the wrong impression there. The others are things it doesn't cover.
@@ -104,7 +104,9 @@ The numbering inside reg. 13(4) and (5) is muddled in the Gazette copy, so have 
 
 **Law:** reg. 21. Routine sharing between controllers needs an agreement (21(4)). Requests to share are made in writing, with the purpose, duration and safeguards (21(6)).
 
-**To do:** a register like the one for processors, linked to activities.
+**Done since this was written:** a register of the organisations data is shared with, linked to activities. Routine sharing with nothing signed is marked "No agreement", a one-off needs a written request, and each entry keeps the purpose, how long the data is kept and the safeguards.
+
+Kinga doesn't ask for an agreement when a law requires the sharing, such as PAYE returns. Reg. 21 doesn't make that exception, so have the reading checked.
 
 ### From guidance rather than law
 
@@ -138,6 +140,7 @@ Kinga has a feature for each of these. The gaps above still apply.
 | Retention and disposal | Act s.39; reg. 19 |
 | Security measures, training and policies | Act s.41; reg. 23 |
 | Processor register, contract terms and sub-processors | Act s.42; regs. 24–25 |
+| Data sharing agreements and requests | Reg. 21 |
 | Breach clock and draft notices | Act s.43 |
 | Sensitive and health data | Act ss.44–46 |
 | Transfers outside Kenya | Act ss.48–49 |

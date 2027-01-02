@@ -71,6 +71,7 @@ import {
 } from "./lia";
 import { controlled, noticeAudiences } from "./privacy-notice";
 import { PROCESSOR_STATUS_LABEL, processorStatus, type SubProcessorLike } from "./processor";
+import { needsAgreement, needsRequest, SHARING_DIRECTIONS, SHARING_FREQUENCY_SHORT, SHARING_STATUS_LABEL, sharingTransferGap, shownSharingStatus, type SharingDirection, type SharingFrequency, type SharingLike } from "./sharing";
 import {
   activitiesWithoutTransfer,
   recipientsWithoutTransfer,
@@ -216,6 +217,16 @@ export interface ReportTransfer extends TransferLike {
   evidence: string;
 }
 
+export interface ReportSharing extends SharingLike {
+  id: string;
+  recipient: string;
+  activityId: string | null;
+  direction: string;
+  outsideKenya: boolean;
+  requestRef: string;
+  agreementRef: string;
+}
+
 export interface ReportDisposal extends DisposalLike {
   method: string;
   reason: string;
@@ -248,12 +259,13 @@ export interface ReportInput {
   consents: ReportConsent[];
   assessments: ReportAssessment[];
   transfers: ReportTransfer[];
+  sharing: ReportSharing[];
   disposals: ReportDisposal[];
   policies: ReportPolicy[];
   now: Date;
 }
 
-export type ReportSectionKey = "registration" | "ropa" | "notice" | "dpo" | "consent" | "lia" | "dpia" | "sensitive" | "indirect" | "children" | "kenya" | "automated" | "marketing" | "breach" | "request" | "complaint" | "processor" | "transfer" | "disposal" | "training" | "policy";
+export type ReportSectionKey = "registration" | "ropa" | "notice" | "dpo" | "consent" | "lia" | "dpia" | "sensitive" | "indirect" | "children" | "kenya" | "automated" | "marketing" | "breach" | "request" | "complaint" | "processor" | "sharing" | "transfer" | "disposal" | "training" | "policy";
 
 export interface ReportSection {
   key: ReportSectionKey;
@@ -1062,6 +1074,57 @@ function processorSection(input: ReportInput, today: string): ReportSection {
   };
 }
 
+function sharingSection(input: ReportInput, today: string): ReportSection {
+  const { sharing } = input;
+  const activity = new Map(input.activities.map((a) => [a.id, a]));
+  const linkedTo = (s: ReportSharing) => (s.activityId ? activity.get(s.activityId) : undefined);
+  const statusOf = new Map(sharing.map((s) => [s.id, shownSharingStatus(s, linkedTo(s) ?? null, input.transfers, today)]));
+  const withWhom = (items: ReportSharing[]) => items.map((s) => s.recipient).join(", ");
+
+  const open: string[] = [];
+  const unagreed = sharing.filter((s) => statusOf.get(s.id) === "no_agreement");
+  if (unagreed.length > 0) open.push(`No agreement is recorded for routine sharing with: ${withWhom(unagreed)}.`);
+  const unrequested = sharing.filter((s) => needsRequest(s) && !s.requestedOn);
+  if (unrequested.length > 0) open.push(`No written request is recorded for one-off sharing with: ${withWhom(unrequested)}.`);
+  const undescribed = sharing.filter((s) => !s.dataShared || !s.purpose || (!s.legalDuty && (!s.retention || !s.safeguards)));
+  if (undescribed.length > 0) open.push(`What is shared, why, how long it's kept or how it's protected isn't recorded for: ${withWhom(undescribed)}.`);
+  const unfiled = sharing.filter((s) => (needsAgreement(s) && s.agreementSignedOn && !s.agreementRef) || (needsRequest(s) && s.requestedOn && !s.requestRef));
+  if (unfiled.length > 0) open.push(`Where the agreement or request is kept isn't recorded for: ${withWhom(unfiled)}.`);
+  for (const s of sharing) {
+    if (statusOf.get(s.id) === "review_due") open.push(`The sharing with ${s.recipient} was due for review on ${formatDate(s.reviewOn)}.`);
+  }
+  const unlinked = sharing.filter((s) => !linkedTo(s));
+  if (unlinked.length > 0) open.push(`Not linked to a processing activity: ${withWhom(unlinked)}.`);
+  const untransferred = sharing.filter((s) => sharingTransferGap(s, linkedTo(s) ?? null, input.transfers));
+  if (untransferred.length > 0) open.push(`Outside Kenya, but the RoPA or the transfer records don't show data going to: ${withWhom(untransferred)}.`);
+
+  const agreed = sharing.filter(needsAgreement);
+  const rows = sharing.map((s) => [
+    s.recipient,
+    linkedTo(s)?.name ?? "—",
+    SHARING_DIRECTIONS[s.direction as SharingDirection] ?? s.direction,
+    `${SHARING_FREQUENCY_SHORT[s.frequency as SharingFrequency] ?? s.frequency}${s.legalDuty ? ", required by law" : ""}`,
+    formatDate(s.agreementSignedOn),
+    formatDate(s.reviewOn),
+    SHARING_STATUS_LABEL[statusOf.get(s.id)!],
+  ]);
+
+  return {
+    key: "sharing",
+    heading: "Data sharing",
+    basis: "General Regulations, 2021, reg. 21",
+    href: "/sharing",
+    facts: [
+      { label: "Data sharing on record", value: count(sharing.length) },
+      { label: "Routine sharing that needs an agreement", value: count(agreed.length) },
+      { label: "Of those, with one", value: count(agreed.length - unagreed.length) },
+      { label: "Recorded as required by law", value: count(sharing.filter((s) => s.legalDuty).length) },
+    ],
+    table: rows.length > 0 ? { columns: ["Organisation", "Activity", "Direction", "How often", "Agreement signed", "Next review", "Status"], rows } : undefined,
+    open,
+  };
+}
+
 function transferSection(input: ReportInput, today: string): ReportSection {
   const { transfers } = input;
   const activity = new Map(input.activities.map((a) => [a.id, a]));
@@ -1287,6 +1350,7 @@ export function buildComplianceReport(input: ReportInput): ComplianceReport {
     requestSection(input, today, periodFrom),
     complaintSection(input, today, periodFrom),
     processorSection(input, today),
+    sharingSection(input, today),
     transferSection(input, today),
     disposalSection(input, today, periodFrom),
     trainingSection(input, today, periodFrom),
