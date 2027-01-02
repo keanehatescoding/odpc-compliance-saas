@@ -94,8 +94,13 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
         {notice && complaint.reviewAppliedOn && (
           <p className="mt-2 text-sm text-stone-700">
             You asked the ODPC to review this notice on {formatDate(complaint.reviewAppliedOn)}.
-            {complaint.reviewAppliedOn > complaint.dueOn && ` That was after the notice's period ended on ${due}, and the Regulations ask for it before then.`}
-            {!complaint.reviewOutcome && " Record what it says below. Until then, keep to the notice's deadline."}
+            {/* Once there's an outcome, the deadline may be one the review set, which says nothing about when the review was asked for. */}
+            {!complaint.reviewOutcome && (
+              <>
+                {complaint.reviewAppliedOn > complaint.dueOn && ` That was after the notice's period ended on ${due}, and the Regulations ask for it before then.`}
+                {" Record what it says below. Until then, keep to the notice's deadline."}
+              </>
+            )}
           </p>
         )}
         {notice && appeal && (
