@@ -119,6 +119,28 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
             />
           </Card>
 
+          {complaint.kind === "enforcement_notice" && (
+            <Card className="space-y-5">
+              <h2 className="font-semibold">Asking for a review</h2>
+              <TextField
+                name="reviewAppliedOn"
+                label="Asked the ODPC to review the notice on"
+                type="date"
+                hint="Leave this blank if you haven't. The form is DPC 6, and it has to go in before the notice's period ends."
+                initial={complaint.reviewAppliedOn ?? ""}
+                {...f}
+              />
+              <TextArea
+                name="reviewOutcome"
+                label="What the ODPC said about the review"
+                rows={3}
+                hint="If you have more to do, change “Act by” above to the new deadline and clear “Responded, complied or paid on”, so Kinga reminds you again. Keep the old date and what you did under “What you sent or did”. If the notice was closed, move its outcome there too, then clear “Closed on” and “Outcome”."
+                initial={complaint.reviewOutcome}
+                {...f}
+              />
+            </Card>
+          )}
+
           <Card className="space-y-5">
             <h2 className="font-semibold">How it ended</h2>
             <TextField

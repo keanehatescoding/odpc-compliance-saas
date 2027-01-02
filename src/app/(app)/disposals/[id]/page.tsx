@@ -6,7 +6,7 @@ import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { BackLink, buttonClass, Card, cx, DisposalStatusBadge, PageHeader } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { daysToNextDisposal, DISPOSAL_CHECKS, disposalGaps, disposalStatus, followedUp, latestRoundByActivity } from "@/lib/disposal";
+import { daysToNextDisposal, DISPOSAL_CHECKS, disposalGaps, disposalStatus, followedUp, isCheck, latestRoundByActivity, RETENTION_CHECKS } from "@/lib/disposal";
 import { listActivities, listDisposals } from "@/lib/queries";
 import { retentionOf } from "@/lib/retention";
 import { requireOrgContext } from "@/lib/session";
@@ -29,6 +29,7 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
   const latest = latestRoundByActivity(all);
   const status = disposalStatus(disposal, latest, today);
   const superseded = followedUp(disposal, latest);
+  const check = isCheck(disposal);
   const gaps = disposalGaps(disposal);
   const nextIn = daysToNextDisposal(disposal, today);
 
@@ -36,7 +37,7 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
     <>
       <BackLink href="/disposals">Data disposal</BackLink>
       <PageHeader
-        title={`Disposal on ${formatDate(disposal.disposedOn)}`}
+        title={`${check ? "Retention check" : "Disposal"} on ${formatDate(disposal.disposedOn)}`}
         description={disposal.description}
         actions={<DeleteButton action={deleteDisposal.bind(null, disposal.id)} />}
       />
@@ -46,7 +47,7 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
           <DisposalStatusBadge status={status} />
           {activity && (
             <p className="text-sm text-stone-700">
-              From{" "}
+              {check ? "Data from" : "From"}{" "}
               <Link href={`/ropa/${activity.id}`} className="font-medium hover:underline">
                 {activity.name}
               </Link>
@@ -57,7 +58,7 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
         {status === "next_due" && (
           <p className="mt-3 text-sm text-stone-700">
             This data was due to be gone through again on <strong>{formatDate(disposal.nextOn)}</strong>. Once that is
-            done, record it as a new disposal.
+            done, record it as a new disposal or check.
           </p>
         )}
         {status === "done" && !superseded && nextIn !== null && (
@@ -66,8 +67,9 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
           </p>
         )}
         {superseded && activity && (
-          <p className="mt-3 text-sm text-stone-700">A later disposal round has been recorded for {activity.name}.</p>
+          <p className="mt-3 text-sm text-stone-700">A later round has been recorded for {activity.name}.</p>
         )}
+        {check && <p className="mt-3 text-sm text-stone-700">Nothing had to be disposed of.</p>}
         {gaps.length > 0 && (
           <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-stone-700">
             {gaps.map((g) => (
@@ -81,14 +83,14 @@ export default async function DisposalPage({ params }: PageProps<"/disposals/[id
               href={disposal.activityId ? `/disposals/new?activity=${disposal.activityId}` : "/disposals/new"}
               className={buttonClass.secondary}
             >
-              Record the next disposal
+              Record the next round
             </Link>
           </p>
         )}
         <details className="mt-3 text-sm text-stone-700">
-          <summary className="cursor-pointer font-medium">What to check when you dispose of data</summary>
+          <summary className="cursor-pointer font-medium">{check ? "What a check should look at" : "What to check when you dispose of data"}</summary>
           <ul className="mt-2 list-disc space-y-1 pl-5">
-            {DISPOSAL_CHECKS.map((t) => (
+            {(check ? RETENTION_CHECKS : DISPOSAL_CHECKS).map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ul>

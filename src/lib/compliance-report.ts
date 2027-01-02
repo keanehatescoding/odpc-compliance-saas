@@ -104,15 +104,14 @@ import {
   type ThirdPartyLike,
 } from "./subject-request";
 import {
-  DISPOSAL_METHODS,
-  DISPOSAL_REASONS,
   DISPOSAL_STATUS_LABEL,
   disposalStatus,
+  isCheck,
+  methodLabel,
+  reasonLabel,
   latestByActivity,
   latestRoundByActivity,
   type DisposalLike,
-  type DisposalMethod,
-  type DisposalReason,
 } from "./disposal";
 import { POLICY_KINDS, POLICY_STATUS_LABEL, policyStatus, type PolicyKind, type PolicyLike } from "./policy";
 import { describeRetention, hasRetentionSchedule, retentionRoundsDue } from "./retention";
@@ -1195,30 +1194,32 @@ function disposalSection(input: ReportInput, today: string, periodFrom: string):
   const nameOf = (d: ReportDisposal) => (d.activityId && activityName.get(d.activityId)) || "No activity linked";
 
   const open: string[] = [];
-  if (disposals.length === 0 && input.activities.length > 0) open.push("No disposal of personal data is recorded.");
+  if (disposals.length === 0 && input.activities.length > 0) open.push("No disposal of personal data, or check that nothing had to go, is recorded.");
   for (const d of due) {
-    open.push(`The next disposal after ${formatDate(d.disposedOn)}${d.activityId && activityName.has(d.activityId) ? ` for ${nameOf(d)}` : ""} was due on ${formatDate(d.nextOn)}.`);
+    open.push(`The next round after ${formatDate(d.disposedOn)}${d.activityId && activityName.has(d.activityId) ? ` for ${nameOf(d)}` : ""} was due on ${formatDate(d.nextOn)}.`);
   }
   for (const { activity, on } of roundsDue) {
     open.push(`Going through the ${activity.name} data was due on ${formatDate(on)}, given its retention period of ${describeRetention(activity)}.`);
   }
   if (disposals.length > 0 && inPeriod.length === 0 && due.length === 0) {
-    open.push(`No disposal is recorded in the last ${REPORT_PERIOD_MONTHS} months. The most recent was on ${formatDate(disposals[0].disposedOn)}.`);
+    open.push(`No disposal or retention check is recorded in the last ${REPORT_PERIOD_MONTHS} months. The most recent was on ${formatDate(disposals[0].disposedOn)}.`);
   }
   const unevidenced = listed.filter((d) => !d.evidence);
   if (unevidenced.length > 0) {
-    open.push(`Where the proof is kept isn't recorded for the ${unevidenced.length === 1 ? "disposal" : "disposals"} on: ${unevidenced.map((d) => formatDate(d.disposedOn)).join(", ")}.`);
+    open.push(`Where the proof is kept isn't recorded for the ${unevidenced.every(isCheck) ? "check" : unevidenced.some(isCheck) ? "disposal or check" : "disposal"}${unevidenced.length === 1 ? "" : "s"} on: ${unevidenced.map((d) => formatDate(d.disposedOn)).join(", ")}.`);
   }
 
-  const uncounted = inPeriod.filter((d) => d.recordCount === null).length;
+  const gone = inPeriod.filter((d) => !isCheck(d));
+  const lastGone = disposals.find((d) => !isCheck(d));
+  const uncounted = gone.filter((d) => d.recordCount === null).length;
   const records = inPeriod.reduce((n, d) => n + (d.recordCount ?? 0), 0);
   const covered = input.activities.filter((a) => latest.has(a.id)).length;
   const rows = listed.map((d) => [
     formatDate(d.disposedOn),
     nameOf(d),
-    DISPOSAL_REASONS[d.reason as DisposalReason],
-    DISPOSAL_METHODS[d.method as DisposalMethod],
-    d.recordCount === null ? "Not counted" : count(d.recordCount),
+    reasonLabel(d.reason),
+    methodLabel(d.method),
+    isCheck(d) ? "—" : d.recordCount === null ? "Not counted" : count(d.recordCount),
     formatDate(d.nextOn),
     DISPOSAL_STATUS_LABEL[statusOf.get(d.id)!],
   ]);
@@ -1229,16 +1230,17 @@ function disposalSection(input: ReportInput, today: string, periodFrom: string):
     basis: "Data Protection Act, 2019, s.39 (limitation of retention)",
     href: "/disposals",
     facts: [
-      { label: "Disposals in the period", value: count(inPeriod.length) },
+      { label: "Disposals in the period", value: count(gone.length) },
+      { label: "Checks in the period that found nothing to dispose of", value: count(inPeriod.length - gone.length) },
       {
         label: "Records disposed of in the period",
         value: `${records}${uncounted > 0 ? `, with ${plural(uncounted, "disposal")} not counted` : ""}`,
       },
-      { label: "Most recent disposal", value: disposals.length > 0 ? formatDate(disposals[0].disposedOn) : "None recorded" },
-      { label: "Activities with a disposal on record", value: `${covered} of ${input.activities.length}` },
+      { label: "Most recent disposal", value: lastGone ? formatDate(lastGone.disposedOn) : "None recorded" },
+      { label: "Activities with a disposal or check on record", value: `${covered} of ${input.activities.length}` },
       { label: "Activities giving their retention period as a length", value: `${scheduled} of ${input.activities.length}` },
     ],
-    table: rows.length > 0 ? { columns: ["Disposed of", "Activity", "Why", "How", "Records", "Next round", "Status"], rows } : undefined,
+    table: rows.length > 0 ? { columns: ["Done on", "Activity", "Why", "How", "Records", "Next round", "Status"], rows } : undefined,
     open,
   };
 }

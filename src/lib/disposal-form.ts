@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isIsoDate } from "./dates";
-import { DISPOSAL_METHOD_KEYS, DISPOSAL_REASON_KEYS, type DisposalMethod, type DisposalReason } from "./disposal";
+import { NOTHING_DUE, STORED_METHODS, STORED_REASONS } from "./disposal";
 import { isUuid } from "./uuid";
 
 // Parses the disposal form. Kept apart from ./disposal so client components
@@ -29,17 +29,17 @@ const optionalId = z
   .transform((v) => v || null)
   .refine((v) => v === null || isUuid(v), { error: "Choose an activity from the list." });
 
-export function disposalSchema(today: string) {
+export function disposalSchema(today: string, check = false) {
   return z
     .object({
-      description: z.string().trim().min(3, { error: "Say what was disposed of." }).max(500),
+      description: z.string().trim().min(3, { error: check ? "Say what was checked." : "Say what was disposed of." }).max(500),
       activityId: optionalId,
       disposedOn: z
         .string({ error: "Enter the date it was done." })
         .trim()
         .refine(isIsoDate, { error: "Enter the date it was done." }),
-      method: z.enum(DISPOSAL_METHOD_KEYS as [DisposalMethod, ...DisposalMethod[]], { error: "Choose how it was disposed of." }),
-      reason: z.enum(DISPOSAL_REASON_KEYS as [DisposalReason, ...DisposalReason[]], { error: "Choose why it was disposed of." }),
+      method: z.enum(STORED_METHODS, { error: "Choose how it was disposed of." }),
+      reason: z.enum(STORED_REASONS, { error: "Choose why it was disposed of." }),
       recordCount: optionalCount,
       authorisedBy: text(200),
       carriedOutBy: text(200),
@@ -49,9 +49,12 @@ export function disposalSchema(today: string) {
     })
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
+      // Only a check has neither a method nor a reason, and it says so in the "found" field.
+      if (!check && v.method === NOTHING_DUE) issue("method", "Choose how it was disposed of.");
+      if (!check && v.reason === NOTHING_DUE) issue("reason", "Choose why it was disposed of.");
       if (!isIsoDate(v.disposedOn)) return;
-      if (v.disposedOn > today) issue("disposedOn", "This can't be in the future. Record the disposal once it has been done.");
-      if (v.nextOn && v.nextOn <= v.disposedOn) issue("nextOn", "This must be after the disposal.");
+      if (v.disposedOn > today) issue("disposedOn", `This can't be in the future. Record the ${check ? "check" : "disposal"} once it has been done.`);
+      if (v.nextOn && v.nextOn <= v.disposedOn) issue("nextOn", `This must be after the ${check ? "check" : "disposal"}.`);
     });
 }
 
@@ -72,5 +75,7 @@ export function parseDisposalForm(formData: FormData, today: string) {
     "notes",
   ] as const;
   const input = Object.fromEntries(fields.map((k) => [k, formData.get(k) ?? undefined]));
-  return disposalSchema(today).safeParse(input);
+  const check = formData.get("found") === NOTHING_DUE;
+  // A check has nothing to count and no method or reason, whatever the form held before it was marked as one.
+  return disposalSchema(today, check).safeParse(check ? { ...input, method: NOTHING_DUE, reason: NOTHING_DUE, recordCount: "" } : input);
 }

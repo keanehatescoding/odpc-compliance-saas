@@ -7,10 +7,13 @@ import { db } from "@/db";
 import { disposals, processingActivities, type Disposal } from "@/db/schema";
 import { changedFields, describe, editSummary, FIELD_LABELS, recordActivity } from "@/lib/activity";
 import { todayInKenya } from "@/lib/dates";
+import { isCheck } from "@/lib/disposal";
 import { parseDisposalForm } from "@/lib/disposal-form";
 import { fieldErrors, formValues, type FormState } from "@/lib/forms";
 import { requireActiveOrg } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
+
+const WAS_DISPOSAL = Symbol("was a disposal");
 
 /** Creates or updates a disposal. Edits carry the record id in a hidden `id` field. */
 export async function saveDisposal(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -43,6 +46,8 @@ export async function saveDisposal(_prev: FormState, formData: FormData): Promis
         .where(and(eq(disposals.id, id), eq(disposals.orgId, org.id)))
         .for("update");
       if (!before) return null;
+      // Saving a disposal as a check would wipe why, how and how much was disposed of.
+      if (isCheck(data) && !isCheck(before)) return WAS_DISPOSAL;
       [saved] = await tx
         .update(disposals)
         .set(data)
@@ -60,6 +65,9 @@ export async function saveDisposal(_prev: FormState, formData: FormData): Promis
     return saved.id;
   });
   if (!disposalId) return { message: "Disposal not found." };
+  if (disposalId === WAS_DISPOSAL) {
+    return { message: "This is the record of a disposal, so it can't become a check. Record the check separately.", values: formValues(formData) };
+  }
 
   revalidatePath("/", "layout");
   redirect(`/disposals/${disposalId}`);

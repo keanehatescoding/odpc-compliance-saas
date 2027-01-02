@@ -4,8 +4,10 @@ import { daysBetween } from "./dates";
 // Protection Act, 2019 says personal data is kept only as long as reasonably
 // necessary for its purpose, and is then deleted, erased, anonymised or
 // pseudonymised. The RoPA says how long each activity keeps its data; a dated
-// log of disposals is how an organisation shows it kept to that. Plain-language
-// summary; check against current ODPC guidance before relying on it.
+// log of disposals is how an organisation shows it kept to that. Regulation
+// 19(3) and (4) of the General Regulations also ask for periodic audits of what
+// is kept, and one that rightly finds nothing to get rid of still has to be on
+// record. Plain-language summary; check against current ODPC guidance before relying on it.
 
 export const DISPOSAL_METHODS = {
   deleted: "Deleted from systems",
@@ -28,6 +30,26 @@ export const DISPOSAL_REASONS = {
 
 export type DisposalReason = keyof typeof DISPOSAL_REASONS;
 export const DISPOSAL_REASON_KEYS = Object.keys(DISPOSAL_REASONS) as DisposalReason[];
+
+/** The method and the reason kept for a check that found nothing to dispose of. Neither is offered as a choice. */
+export const NOTHING_DUE = "none";
+
+/** Every value stored, with the one a check uses. */
+export const STORED_METHODS = [...DISPOSAL_METHOD_KEYS, NOTHING_DUE] as const;
+export const STORED_REASONS = [...DISPOSAL_REASON_KEYS, NOTHING_DUE] as const;
+
+/** Whether the record is a check that found nothing to dispose of. */
+export function isCheck(d: { method?: string }): boolean {
+  return d.method === NOTHING_DUE;
+}
+
+export function methodLabel(method: string): string {
+  return (DISPOSAL_METHODS as Record<string, string>)[method] ?? "Nothing had to go";
+}
+
+export function reasonLabel(reason: string): string {
+  return (DISPOSAL_REASONS as Record<string, string>)[reason] ?? "Retention check";
+}
 
 export interface DisposalLike {
   id: string;
@@ -98,7 +120,17 @@ export const DISPOSAL_CHECKS = [
   "You keep a note of what went, when, how and who approved it, and not a copy of the data itself",
 ] as const;
 
+/** What a check of the data that is kept should look at (regulation 19(4)). */
+export const RETENTION_CHECKS = [
+  "Whether anything is past its retention period, or no longer needed. Delete it for good, and record that as a disposal",
+  "Whether what stays is accurate and up to date",
+  "Whether you can still say why you keep it",
+  "Whether it is well enough protected, including backups, paper and what processors hold",
+  "What should happen to it when its retention period ends",
+] as const;
+
 export interface DisposalGapInput {
+  method?: string;
   activityId: string | null;
   recordCount: number | null;
   authorisedBy: string;
@@ -108,6 +140,12 @@ export interface DisposalGapInput {
 /** What the record still needs before it's good evidence. */
 export function disposalGaps(d: DisposalGapInput): string[] {
   const gaps: string[] = [];
+  if (isCheck(d)) {
+    if (!d.activityId) gaps.push("Link the processing activity the data belongs to. Without it, the check doesn't count as that activity's round.");
+    if (!d.authorisedBy) gaps.push("Say who approved keeping the data.");
+    if (!d.evidence) gaps.push("Say where the proof is kept, such as a signed note or the list of what was looked at.");
+    return gaps;
+  }
   if (!d.activityId) gaps.push("Link the processing activity the data belonged to, so the disposal can be checked against its retention period.");
   if (d.recordCount === null) gaps.push("Record roughly how many records it covered.");
   if (!d.authorisedBy) gaps.push("Say who authorised it.");

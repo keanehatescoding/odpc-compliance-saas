@@ -38,6 +38,7 @@ import {
   type TrainingSession,
 } from "@/db/schema";
 import { formatDate } from "./dates";
+import { isCheck } from "./disposal";
 import { kindInfo as complaintKindInfo } from "./complaint";
 import type { RequestKind } from "./subject-request";
 
@@ -238,6 +239,8 @@ export const FIELD_LABELS = {
     handledBy: "who is handling it",
     respondedOn: "responded on",
     response: "response",
+    reviewAppliedOn: "review asked for on",
+    reviewOutcome: "what the review decided",
     closedOn: "closed on",
     outcome: "how it ended",
   } satisfies Partial<Record<keyof Complaint, string>>,
@@ -440,7 +443,7 @@ export const describe = {
   subProcessor: (s: Pick<SubProcessor, "name">, p: Pick<Processor, "name">) => `${quoted(s.name)}, a sub-processor of ${quoted(p.name)}`,
   training: (t: Pick<TrainingSession, "title">) => `the training session ${quoted(t.title)}`,
   consent: (c: Pick<ConsentRecord, "name">) => `the consent record ${quoted(c.name)}`,
-  disposal: (d: Pick<Disposal, "disposedOn">) => `the disposal on ${formatDate(d.disposedOn)}`,
+  disposal: (d: Pick<Disposal, "disposedOn"> & { method?: string }) => `the ${isCheck(d) ? "retention check" : "disposal"} on ${formatDate(d.disposedOn)}`,
   policy: (p: Pick<Policy, "title">) => `the policy ${quoted(p.title)}`,
   lia: (l: Pick<InterestAssessment, "name">) => `the legitimate interest assessment ${quoted(l.name)}`,
   transfer: (t: Pick<Transfer, "recipient">) => `the transfer to ${t.recipient}`,

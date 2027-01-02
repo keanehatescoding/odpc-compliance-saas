@@ -50,6 +50,7 @@ import { liaStatus, reliesOnLegitimateInterests } from "@/lib/lia";
 import { processorStatus } from "@/lib/processor";
 import { SHARING_DIRECTIONS, shownSharingStatus, type SharingDirection } from "@/lib/sharing";
 import { transferStatus } from "@/lib/transfer";
+import { isCheck } from "@/lib/disposal";
 import { activityAssessments, activityConsents, activityProcessors, activitySharing, activityTransfers, getActivity, getDpiaForActivity, listDisposals } from "@/lib/queries";
 import { dpiaRecommended, dpiaTriggers } from "@/lib/ropa";
 import { activityNextRound, describeRetention, retentionCutoff } from "@/lib/retention";
@@ -509,7 +510,7 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
             )}
           </div>
           <Link href={`/disposals/new?activity=${activity.id}`} className={buttonClass.secondary}>
-            Record a disposal
+            Record a round
           </Link>
         </div>
         {disposals.length > 0 ? (
@@ -519,12 +520,12 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
                 <Link href={`/disposals/${d.id}`} className="font-medium hover:underline">
                   {formatDate(d.disposedOn)}
                 </Link>
-                <span className="text-stone-600">{d.description}</span>
+                <span className="text-stone-600">{isCheck(d) ? `Checked, nothing had to go: ${d.description}` : d.description}</span>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-sm text-stone-600">No disposals recorded for this activity.</p>
+          <p className="mt-2 text-sm text-stone-600">No disposals or checks recorded for this activity.</p>
         )}
       </Card>
       <ActivityForm activity={activity} />

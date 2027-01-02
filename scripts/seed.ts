@@ -618,7 +618,8 @@ await db.insert(interestAssessments).values({
 });
 
 // Two disposals: last year's clear-out of old pupil files, whose next round is now due, and a wipe of CCTV footage
-// that set no next date, so its 30-day retention period puts the next wipe 10 days overdue.
+// that set no next date, so its 30-day retention period puts the next wipe 10 days overdue. Then a check of the staff
+// files that found nothing old enough to go.
 await db.insert(disposals).values([
   {
     orgId: org.id,
@@ -641,6 +642,18 @@ await db.insert(disposals).values([
     method: "deleted",
     reason: "retention",
     carriedOutBy: "The security supervisor",
+  },
+  {
+    orgId: org.id,
+    activityId: staffRecords?.id ?? null,
+    description: "Files of staff who have left, checked against the retention period",
+    disposedOn: addMonths(today, -2),
+    method: "none",
+    reason: "none",
+    authorisedBy: "The head teacher",
+    carriedOutBy: "The bursar",
+    evidence: "Signed checklist in the compliance file",
+    nextOn: addMonths(today, 10),
   },
 ]);
 
@@ -678,7 +691,7 @@ await db.insert(policies).values([
 ]);
 
 console.log(
-  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two changes of registered particulars, two processors, two records of data sharing, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals and three policies.`,
+  `Seeded "${org.name}" with ${templates.length + 3} RoPA entries, one DPIA, one open breach, three data subject requests, two ODPC letters, two changes of registered particulars, two processors, two records of data sharing, two training sessions, three consent records, one legitimate interest assessment, one transfer outside Kenya, two disposals, one retention check and three policies.`,
 );
 console.log(`Sign in as ${EMAIL} / ${PASSWORD}`);
 process.exit(0);
