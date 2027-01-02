@@ -8,7 +8,7 @@ import { BackLink, Card, cx, PageHeader, TransferStatusBadge } from "@/component
 import { formatDate, todayInKenya } from "@/lib/dates";
 import { getTransfer, listActivities } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
-import { daysToTransferReview, TRANSFER_TEST, transferGaps, transferStatus } from "@/lib/transfer";
+import { daysToTransferReview, shownTransferStatus, TRANSFER_TEST, transferGaps, transferSuggestions } from "@/lib/transfer";
 import { isUuid } from "@/lib/uuid";
 import { TransferForm } from "../transfer-form";
 
@@ -24,8 +24,9 @@ export default async function TransferPage({ params }: PageProps<"/transfers/[id
   const activity = activities.find((a) => a.id === transfer.activityId) ?? null;
 
   const today = todayInKenya();
-  const status = transferStatus(transfer, today);
+  const status = shownTransferStatus(transfer, activity, today);
   const gaps = transferGaps(transfer, activity);
+  const suggestions = transferSuggestions(transfer);
   const reviewIn = daysToTransferReview(transfer, today);
 
   return (
@@ -62,6 +63,16 @@ export default async function TransferPage({ params }: PageProps<"/transfers/[id
               <li key={g}>{g}</li>
             ))}
           </ul>
+        )}
+        {suggestions.length > 0 && (
+          <>
+            <h2 className="mt-3 text-sm font-medium">Suggested by the ODPC&apos;s guidance</h2>
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-stone-700">
+              {suggestions.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ul>
+          </>
         )}
         <details className="mt-3 text-sm text-stone-700">
           <summary className="cursor-pointer font-medium">What a transfer record should show</summary>

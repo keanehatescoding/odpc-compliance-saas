@@ -26,6 +26,7 @@ import {
   type KenyaDataPurpose,
   type KenyaHosting,
   offshoreProcessors,
+  withSubProcessors,
 } from "@/lib/data-localisation";
 import { formatDate, todayInKenya } from "@/lib/dates";
 import {
@@ -49,9 +50,9 @@ import { consentStatus, reliesOnConsent } from "@/lib/consent";
 import { liaStatus, reliesOnLegitimateInterests } from "@/lib/lia";
 import { processorStatus } from "@/lib/processor";
 import { SHARING_DIRECTIONS, shownSharingStatus, type SharingDirection } from "@/lib/sharing";
-import { transferStatus } from "@/lib/transfer";
+import { shownTransferStatus } from "@/lib/transfer";
 import { isCheck } from "@/lib/disposal";
-import { activityAssessments, activityConsents, activityProcessors, activitySharing, activityTransfers, getActivity, getDpiaForActivity, listDisposals } from "@/lib/queries";
+import { activityAssessments, activityConsents, activityProcessors, activitySharing, activityTransfers, getActivity, getDpiaForActivity, listDisposals, listSubProcessors } from "@/lib/queries";
 import { dpiaRecommended, dpiaTriggers } from "@/lib/ropa";
 import { activityNextRound, describeRetention, retentionCutoff } from "@/lib/retention";
 import {
@@ -76,7 +77,7 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
   if (!activity) notFound();
   const triggers = dpiaTriggers(activity);
   const recommended = dpiaRecommended(activity);
-  const [dpia, processors, consents, assessments, transfers, sharing, allDisposals] = await Promise.all([
+  const [dpia, processors, consents, assessments, transfers, sharing, allDisposals, subs] = await Promise.all([
     getDpiaForActivity(org.id, activity.id),
     activityProcessors(org.id, activity.id),
     activityConsents(org.id, activity.id),
@@ -84,6 +85,7 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
     activityTransfers(org.id, activity.id),
     activitySharing(org.id, activity.id),
     listDisposals(org.id),
+    listSubProcessors(org.id),
   ]);
   const disposals = allDisposals.filter((d) => d.activityId === activity.id);
   const today = todayInKenya();
@@ -95,7 +97,8 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
   const sensitiveGaps = sensitiveDataIssues(activity);
   const indirectGaps = indirectCollectionIssues(activity);
   const childrenGaps = childrenDataIssues(activity);
-  const kenyaGaps = dataLocalisationIssues(activity, processors);
+  const dataHolders = withSubProcessors(processors, subs);
+  const kenyaGaps = dataLocalisationIssues(activity, dataHolders);
   const indirectGrounds = INDIRECT_COLLECTION_GROUND_KEYS.filter((k) => activity.indirectCollectionGrounds.includes(k));
   const sensitiveGround = describeSensitiveDataGround(activity.sensitiveDataGround);
   const healthCondition = describeHealthDataCondition(activity.healthDataCondition);
@@ -257,7 +260,7 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
                   </Link>
                   {t.countries && <span className="text-stone-600"> · {t.countries}</span>}
                 </span>
-                <TransferStatusBadge status={transferStatus(t, today)} />
+                <TransferStatusBadge status={shownTransferStatus(t, activity, today)} />
               </li>
             ))}
           </ul>
@@ -412,9 +415,9 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
             </p>
           )}
           {activity.kenyaDataCentre && <p className="mt-1 text-sm text-stone-700">Data centre in Kenya: {activity.kenyaDataCentre}</p>}
-          {offshoreProcessors(processors).length > 0 && (
+          {offshoreProcessors(dataHolders).length > 0 && (
             <p className="mt-1 text-sm text-stone-700">
-              Processors holding the data outside Kenya: {offshoreProcessors(processors).map((p) => p.name).join(", ")}.
+              Processors holding the data outside Kenya: {offshoreProcessors(dataHolders).map((p) => p.name).join(", ")}.
             </p>
           )}
           {kenyaGaps.length > 0 && (

@@ -192,6 +192,9 @@ function transfer(over: Partial<ReportTransfer> = {}): ReportTransfer {
     recipient: "Mailchimp",
     activityId: "a6",
     countries: "United States",
+    dataSent: "Names and email addresses",
+    onwardTerms: "Clause 9",
+    impactAssessedOn: null,
     basis: "safeguards",
     basisDetail: "Data processing addendum with standard contractual clauses",
     subjectConsent: "",
@@ -1319,7 +1322,23 @@ describe("transfers outside Kenya", () => {
       "The transfer to Google Workspace was due for review on 1 Oct 2026.",
       "Where the proof is kept isn't recorded for: Google Workspace.",
     ]);
-    expect(s.table!.rows.map((r) => r[5])).toEqual(["Not finished", "Review due"]);
+    expect(s.table!.rows.map((r) => r[5])).toEqual(["Not finished", "Not finished"]);
+  });
+
+  it("reports no condition on passing the data on, and counts impact assessments", () => {
+    const s = section(
+      {
+        activities: [activity(), mailing()],
+        transfers: [transfer({ onwardTerms: "", dataSent: "" }), transfer({ id: "t2", recipient: "Google Workspace", impactAssessedOn: "2026-09-01" })],
+      },
+      "transfer",
+    );
+    expect(s.open).toEqual([
+      "What personal data is sent isn't recorded for: Mailchimp.",
+      "No condition is recorded against passing the data on to another country (reg. 47) for: Mailchimp.",
+    ]);
+    expect(s.table!.rows.map((r) => r[5])).toEqual(["Not finished", "In place"]);
+    expect(fact(s, "With an impact assessment (ODPC guidance, where it applies)")).toBe("1");
   });
 
   it("checks consent for sensitive data, the link and what the RoPA says", () => {
@@ -1400,7 +1419,7 @@ describe("processors", () => {
   it("reports a sub-processor abroad that no transfer record names", () => {
     const sub = { processorId: "p1", name: "Cloud Host", location: "Ireland", outsideKenya: true, authorisedOn: "2026-02-01", sameTerms: true };
     const activities = [activity({ crossBorder: true, transferSafeguards: "Standard clauses" })];
-    const transfer = { id: "t1", recipient: "Someone Else", activityId: "a1", countries: "Ireland", basis: "safeguards", basisDetail: "Clauses", reviewOn: null, subjectConsent: "", evidence: "File" };
+    const transfer = { id: "t1", recipient: "Someone Else", activityId: "a1", countries: "Ireland", basis: "safeguards", basisDetail: "Clauses", reviewOn: null, subjectConsent: "", evidence: "File", dataSent: "Names", onwardTerms: "Clause 9", impactAssessedOn: null };
     expect(section({ subProcessors: [sub], activities, transfers: [transfer] }, "processor").open).toEqual([
       "No transfer record names those outside Kenya that Payroll Bureau passes data to: Cloud Host.",
     ]);

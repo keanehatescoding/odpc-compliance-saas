@@ -15,6 +15,10 @@ const optionalDate = z
   .transform((v) => v || null)
   .refine((v) => v === null || isIsoDate(v), { error: "Enter a valid date." });
 
+const checkbox = z
+  .union([z.literal("on"), z.literal("true"), z.literal("false"), z.literal(""), z.null(), z.undefined()])
+  .transform((v) => v === "on" || v === "true");
+
 export function transferSchema(today: string) {
   return z
     .object({
@@ -29,6 +33,11 @@ export function transferSchema(today: string) {
       basisDetail: text(5000),
       subjectConsent: text(2000),
       evidence: text(500),
+      onwardTerms: text(2000),
+      impactAssessedOn: optionalDate,
+      impactFindings: text(5000),
+      cloudProvider: checkbox,
+      cloudChecks: text(5000),
       startedOn: optionalDate,
       reviewOn: optionalDate,
       notes: text(5000),
@@ -36,6 +45,9 @@ export function transferSchema(today: string) {
     .superRefine((v, ctx) => {
       const issue = (path: string, message: string) => ctx.addIssue({ code: "custom", path: [path], message });
       if (v.startedOn && v.startedOn > today) issue("startedOn", "This can't be in the future.");
+      if (v.impactAssessedOn && v.impactAssessedOn > today) issue("impactAssessedOn", "This can't be in the future.");
+      if (v.impactFindings && !v.impactAssessedOn) issue("impactAssessedOn", "Enter the day you assessed it.");
+      if (v.impactAssessedOn && !v.impactFindings) issue("impactFindings", "Say what you found.");
       if (v.reviewOn && v.startedOn && v.reviewOn < v.startedOn) issue("reviewOn", "This can't be before the transfer began.");
     });
 }
@@ -52,6 +64,11 @@ export function parseTransferForm(formData: FormData, today: string) {
     "basisDetail",
     "subjectConsent",
     "evidence",
+    "onwardTerms",
+    "impactAssessedOn",
+    "impactFindings",
+    "cloudProvider",
+    "cloudChecks",
     "startedOn",
     "reviewOn",
     "notes",

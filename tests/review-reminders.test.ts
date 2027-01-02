@@ -55,7 +55,7 @@ describe("dueReviews", () => {
     await addPolicy("Retention schedule", reviewOn);
     await db.insert(dpias).values({ orgId, title: "CCTV", description: "x", necessity: "x", approvedOn: "2026-01-10", reviewOn });
     await db.insert(processors).values({ orgId, name: "Cloud Ltd", service: "Hosting", contractSignedOn: "2026-01-01", contractReviewOn: reviewOn });
-    await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "Cloud Ltd", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", evidence: "Shared drive", reviewOn });
+    await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "Cloud Ltd", onwardTerms: "Clause 9", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", evidence: "Shared drive", reviewOn });
     await db.insert(sharingRecords).values({ orgId, activityId: await addActivity(), recipient: "County office", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", agreementSignedOn: "2026-01-01", agreementRef: "Shared drive", reviewOn });
     await db.insert(consentRecords).values({ orgId, name: "Newsletter", method: "written", wording: "x", evidence: "x", withdrawal: "x", reviewOn });
     await db.insert(interestAssessments).values({ orgId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "justified", reviewOn });

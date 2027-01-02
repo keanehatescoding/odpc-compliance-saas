@@ -1409,6 +1409,14 @@ export const transfers = pgTable(
     subjectConsent: text("subject_consent").notNull().default(""),
     // Where the proof is kept, such as the signed agreement.
     evidence: text("evidence").notNull().default(""),
+    // The condition on passing the data to yet another country, and where it's agreed (reg. 47).
+    onwardTerms: text("onward_terms").notNull().default(""),
+    // The transfer impact assessment the ODPC's guidance suggests: when it was done and what it found.
+    impactAssessedOn: date("impact_assessed_on", { mode: "string" }),
+    impactFindings: text("impact_findings").notNull().default(""),
+    // The recipient hosts the data as a cloud service, and what was checked about it.
+    cloudProvider: boolean("cloud_provider").notNull().default(false),
+    cloudChecks: text("cloud_checks").notNull().default(""),
     startedOn: date("started_on", { mode: "string" }),
     reviewOn: date("review_on", { mode: "string" }),
     notes: text("notes").notNull().default(""),
