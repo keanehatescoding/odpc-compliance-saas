@@ -120,4 +120,9 @@ describe("parseSharingForm", () => {
     expect(errorKeys(form({ agreementSignedOn: "2026-10-11", requestedOn: "2026-10-11" }))).toEqual(["agreementSignedOn", "requestedOn"]);
     expect(errorKeys(form({ agreementSignedOn: "2026-10-01", reviewOn: "2026-09-30" }))).toEqual(["reviewOn"]);
   });
+
+  it("won't review the sharing before it started", () => {
+    expect(errorKeys(form({ startedOn: "2026-06-01", reviewOn: "2026-05-31" }))).toEqual(["reviewOn"]);
+    expect(errorKeys(form({ startedOn: "2026-06-01", reviewOn: "2026-06-01" }))).toEqual([]);
+  });
 });
