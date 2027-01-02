@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "@/db";
 import * as schema from "@/db/schema";
 import { changedFields, describe as describeRecord, FIELD_LABELS, recordActivity, subjectLinks } from "@/lib/activity";
-import { daysToPolicyReview, missingKinds, policyGaps, policyStatus } from "@/lib/policy";
+import { daysToPolicyReview, missingKinds, POLICY_TOPIC_KEYS, policyGaps, policyStatus, publicationIssue, uncoveredTopics } from "@/lib/policy";
 import { parsePolicyForm } from "@/lib/policy-form";
 import { openTestDb } from "./helpers/db";
 
@@ -43,6 +43,8 @@ describe("missingKinds", () => {
 
 describe("policyGaps", () => {
   const complete = {
+    kind: "data_protection",
+    publishedOn: "2026-02-03",
     approvedOn: "2026-02-01",
     approvedBy: "The board",
     reviewOn: "2027-02-01",
@@ -56,7 +58,7 @@ describe("policyGaps", () => {
   });
 
   it("asks a draft for everything but a review date", () => {
-    const gaps = policyGaps({ approvedOn: null, approvedBy: "", reviewOn: null, owner: "", location: "", communicated: "" });
+    const gaps = policyGaps({ kind: "data_protection", publishedOn: null, approvedOn: null, approvedBy: "", reviewOn: null, owner: "", location: "", communicated: "" });
     expect(gaps).toHaveLength(5);
     expect(gaps[0]).toContain("approved");
     expect(gaps.join(" ")).not.toContain("review it");
@@ -64,6 +66,22 @@ describe("policyGaps", () => {
 
   it("asks an approved policy for a review date", () => {
     expect(policyGaps({ ...complete, reviewOn: null })).toEqual(["Set a date to review it."]);
+  });
+
+  it("wants an approved data protection policy published, in its latest version", () => {
+    expect(policyGaps({ ...complete, publishedOn: null })).toEqual([expect.stringContaining("Regulation 23(1)")]);
+    expect(policyGaps({ ...complete, publishedOn: "2026-01-31" })).toEqual([expect.stringContaining("before the latest approval")]);
+    expect(publicationIssue({ ...complete, publishedOn: complete.approvedOn })).toBeNull();
+    expect(publicationIssue({ ...complete, approvedOn: null, publishedOn: null })).toBeNull();
+    expect(publicationIssue({ ...complete, kind: "breach", publishedOn: null })).toBeNull();
+  });
+});
+
+describe("uncoveredTopics", () => {
+  it("lists what a data protection policy leaves out, and nothing for other documents", () => {
+    expect(uncoveredTopics({ kind: "data_protection", topics: [] })).toEqual(POLICY_TOPIC_KEYS);
+    expect(uncoveredTopics({ kind: "data_protection", topics: POLICY_TOPIC_KEYS.filter((k) => k !== "vendors") })).toEqual(["vendors"]);
+    expect(uncoveredTopics({ kind: "breach", topics: [] })).toEqual([]);
   });
 });
 
@@ -91,8 +109,29 @@ describe("parsePolicyForm", () => {
       reviewOn: null,
       location: "",
       communicated: "",
+      publishedOn: null,
+      publishedAt: "",
+      topics: [],
       notes: "",
     });
+  });
+
+  it("wants both the day and the place it was published", () => {
+    expect(errors(form({ publishedOn: "2026-02-03", publishedAt: "The website" }))).toEqual({});
+    expect(errors(form({ publishedOn: "2026-02-03" }))).toEqual({ publishedAt: "Say where it was published." });
+    expect(errors(form({ publishedAt: "The website" }))).toEqual({ publishedOn: "Enter the day it was published." });
+    expect(errors(form({ publishedOn: "2026-10-11", publishedAt: "The website" })).publishedOn).toContain("future");
+  });
+
+  it("keeps the topics of a data protection policy only", () => {
+    const withTopics = (kind: string, ...topics: string[]) => {
+      const fd = form({ kind });
+      for (const t of topics) fd.append("topics", t);
+      return fd;
+    };
+    expect(parsePolicyForm(withTopics("data_protection", "vendors", "rights"), today).data?.topics).toEqual(["rights", "vendors"]);
+    expect(parsePolicyForm(withTopics("breach", "rights"), today).data?.topics).toEqual([]);
+    expect(parsePolicyForm(withTopics("data_protection", "dress_code"), today).success).toBe(false);
   });
 
   it("reads the optional fields", () => {
@@ -135,7 +174,7 @@ describe("in the database", () => {
 
   it("starts as a draft with the optional fields empty", async () => {
     const [row] = await db.select().from(policies);
-    expect(row).toMatchObject({ approvedOn: null, reviewOn: null, version: "", owner: "", approvedBy: "", location: "", communicated: "", notes: "" });
+    expect(row).toMatchObject({ approvedOn: null, reviewOn: null, version: "", owner: "", approvedBy: "", location: "", communicated: "", publishedOn: null, publishedAt: "", topics: [], notes: "" });
   });
 
   it("goes with its organisation", async () => {

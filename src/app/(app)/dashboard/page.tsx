@@ -19,7 +19,7 @@ import { dpiaStatus, odpcReview } from "@/lib/dpia";
 import { dpoIssues, dpoTodo } from "@/lib/dpo";
 import { activitiesWithoutAssessment, liaStatus, stillReliedOn } from "@/lib/lia";
 import { daysToNotify, roleLabel } from "@/lib/particulars";
-import { policyStatus } from "@/lib/policy";
+import { policyStatus, publicationIssue } from "@/lib/policy";
 import { processorStatus } from "@/lib/processor";
 import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
 import { internalComplaintGaps, internalComplaintName, internalComplaintStatus } from "@/lib/internal-complaint";
@@ -297,6 +297,8 @@ export default async function DashboardPage() {
     const status = policyStatus(p, today);
     if (status === "draft") todos.push({ text: `Get your policy approved: ${p.title}`, href: `/policies/${p.id}` });
     else if (status === "review_due") todos.push({ text: `Review your policy: ${p.title} (due ${formatDate(p.reviewOn)})`, href: `/policies/${p.id}` });
+    const publication = publicationIssue(p);
+    if (publication) todos.push({ text: `${publication === "outdated" ? "Publish the new version of" : "Publish"} your policy: ${p.title}`, href: `/policies/${p.id}` });
   }
   for (const issue of dpoIssues(org)) todos.push({ text: dpoTodo(issue), href: "/settings#dpo" });
 

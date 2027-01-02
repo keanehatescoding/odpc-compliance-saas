@@ -334,6 +334,9 @@ export const FIELD_LABELS = {
     reviewOn: "review date",
     location: "where it is kept",
     communicated: "how staff were told",
+    publishedOn: "publication date",
+    publishedAt: "where it was published",
+    topics: "what it covers",
     notes: "notes",
   } satisfies Partial<Record<keyof Policy, string>>,
   lia: {

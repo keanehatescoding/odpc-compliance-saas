@@ -5,7 +5,7 @@ import { RecordHistory } from "@/components/activity-list";
 import { DeleteButton } from "@/components/delete-button";
 import { BackLink, Card, cx, PageHeader, PolicyStatusBadge } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import { daysToPolicyReview, POLICY_CONTENTS, POLICY_KINDS, policyGaps, policyStatus, type PolicyKind } from "@/lib/policy";
+import { daysToPolicyReview, POLICY_KINDS, POLICY_TOPICS, policyGaps, policyStatus, uncoveredTopics, type PolicyKind } from "@/lib/policy";
 import { listPolicies } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -22,6 +22,7 @@ export default async function PolicyPage({ params }: PageProps<"/policies/[id]">
   const today = todayInKenya();
   const status = policyStatus(policy, today);
   const gaps = policyGaps(policy);
+  const uncovered = uncoveredTopics(policy);
   const reviewIn = daysToPolicyReview(policy, today);
 
   return (
@@ -56,15 +57,19 @@ export default async function PolicyPage({ params }: PageProps<"/policies/[id]">
             ))}
           </ul>
         )}
-        {policy.kind === "data_protection" && (
+        {uncovered.length > 0 && (
           <details className="mt-3 text-sm text-stone-700">
-            <summary className="cursor-pointer font-medium">What a data protection policy usually covers</summary>
+            <summary className="cursor-pointer font-medium">
+              {uncovered.length} {uncovered.length === 1 ? "topic" : "topics"} the policy isn&apos;t recorded as covering
+            </summary>
             <ul className="mt-2 list-disc space-y-1 pl-5">
-              {POLICY_CONTENTS.map((t) => (
-                <li key={t}>{t}</li>
+              {uncovered.map((k) => (
+                <li key={k}>{POLICY_TOPICS[k]}</li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-stone-600">A checklist, not legal advice.</p>
+            <p className="mt-2 text-xs text-stone-600">
+              Suggested by regulation 23 and the ODPC&apos;s 2026 guidance on data protection policies. Tick the ones it covers below. A checklist, not legal advice.
+            </p>
           </details>
         )}
       </Card>
