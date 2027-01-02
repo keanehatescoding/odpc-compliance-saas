@@ -211,6 +211,7 @@ export const FIELD_LABELS = {
     risks: "risks",
     approvedBy: "approved by",
     approvedOn: "approved on",
+    reviewedOn: "last reviewed on",
     reviewOn: "review by",
     odpcConsultedOn: "sent to the ODPC on",
     odpcRepliedOn: "ODPC replied on",

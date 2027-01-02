@@ -42,23 +42,30 @@ const riskRow = z.object({
 /** Blank rows are the spare ones the form offers for adding risks. */
 const filledRows = (rows: RiskInput[]) => rows.filter((r) => r.description);
 
+type ReviewDates = Pick<DpiaLike, "approvedOn" | "reviewOn"> & { reviewedOn: string | null };
+
+/** What the next review is counted from: the last review, or the approval before there has been one. */
+const reviewedFrom = (d: ReviewDates) => ({ approvedOn: d.approvedOn && (d.reviewedOn ?? d.approvedOn), reviewOn: d.reviewOn });
+
 /**
  * The review date the submission will save. A blank one defaults to 12 months
- * after approval; on an edit, only an untouched default follows a corrected
- * approval date, so an explicitly re-entered date is kept even when unchanged.
+ * after the last review or the approval; on an edit, only an untouched default
+ * follows a change to those, so an explicitly re-entered date is kept even when
+ * unchanged.
  */
 function effectiveReviewOn(
-  v: Pick<DpiaLike, "approvedOn" | "reviewOn">,
-  before: Pick<DpiaLike, "approvedOn" | "reviewOn"> | undefined,
+  v: ReviewDates,
+  before: ReviewDates | undefined,
   reviewOnEdited: boolean,
 ): string | null {
-  const reviewOn = v.reviewOn ?? (v.approvedOn ? defaultReviewDate(v.approvedOn) : null);
-  return before ? reviewOnAfterEdit(before, { approvedOn: v.approvedOn, reviewOn }, reviewOnEdited) : reviewOn;
+  const { approvedOn } = reviewedFrom(v);
+  const reviewOn = v.reviewOn ?? (approvedOn ? defaultReviewDate(approvedOn) : null);
+  return before ? reviewOnAfterEdit(reviewedFrom(before), { approvedOn, reviewOn }, reviewOnEdited) : reviewOn;
 }
 
 export function dpiaFormSchema(
   today: string,
-  before?: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+  before?: ReviewDates,
   reviewOnEdited = false,
 ) {
   return z
@@ -72,6 +79,7 @@ export function dpiaFormSchema(
       assessor: text(500),
       approvedBy: text(500),
       approvedOn: optionalDate,
+      reviewedOn: optionalDate,
       reviewOn: optionalDate,
       odpcConsultedOn: optionalDate,
       odpcRepliedOn: optionalDate,
@@ -90,8 +98,18 @@ export function dpiaFormSchema(
       if (v.approvedOn && isIsoDate(v.approvedOn)) {
         if (v.approvedOn > today) issue("approvedOn", "This can't be in the future. Leave it blank until the DPIA is approved.");
         for (const message of approvalBlockers({ ...v, risks: filledRows(v.rows) })) issue("approvedOn", message);
-        const reviewOn = effectiveReviewOn(v, before, reviewOnEdited);
-        if (reviewOn && reviewOn <= v.approvedOn) issue("reviewOn", "The review date must be after the approval date.");
+        // An invalid last review has its own error, and can't be counted from.
+        if (!v.reviewedOn || isIsoDate(v.reviewedOn)) {
+          const reviewOn = effectiveReviewOn(v, before, reviewOnEdited);
+          if (reviewOn && reviewOn <= v.approvedOn) issue("reviewOn", "The review date must be after the approval date.");
+          else if (reviewOn && v.reviewedOn && reviewOn <= v.reviewedOn) issue("reviewOn", "Set the next review for after the last one.");
+        }
+      }
+      if (v.reviewedOn && isIsoDate(v.reviewedOn)) {
+        if (v.reviewedOn > today) issue("reviewedOn", "This can't be in the future.");
+        if (!v.approvedOn) issue("reviewedOn", "Leave this blank until the DPIA is approved.");
+        else if (v.reviewedOn < v.approvedOn)
+          issue("reviewedOn", "This can't be before the approval. If the DPIA has been approved again since, clear this.");
       }
       if (v.odpcConsultedOn && isIsoDate(v.odpcConsultedOn)) {
         if (v.odpcConsultedOn > today) issue("odpcConsultedOn", "This can't be in the future.");
@@ -122,7 +140,7 @@ export type DpiaFormData = z.output<ReturnType<typeof dpiaFormSchema>>;
 export function parseDpiaForm(
   formData: FormData,
   today: string = todayInKenya(),
-  before?: Pick<DpiaLike, "approvedOn" | "reviewOn">,
+  before?: ReviewDates,
 ) {
   const get = (k: string) => formData.get(k) ?? undefined;
   // The date input carries no edit signal of its own: a hidden field set when
@@ -145,6 +163,7 @@ export function parseDpiaForm(
     assessor: get("assessor"),
     approvedBy: get("approvedBy"),
     approvedOn: get("approvedOn"),
+    reviewedOn: get("reviewedOn"),
     reviewOn: get("reviewOn"),
     odpcConsultedOn: get("odpcConsultedOn"),
     odpcRepliedOn: get("odpcRepliedOn"),

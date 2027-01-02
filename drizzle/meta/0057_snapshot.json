@@ -1613,6 +1613,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "reviewed_on": {
+          "name": "reviewed_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "odpc_consulted_on": {
           "name": "odpc_consulted_on",
           "type": "date",

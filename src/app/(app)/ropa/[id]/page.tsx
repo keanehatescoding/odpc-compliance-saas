@@ -125,8 +125,8 @@ export default async function EditActivityPage({ params }: PageProps<"/ropa/[id]
           </div>
           {aiDpiaReviewTooLate(activity, dpia) && (
             <p className="order-last basis-full text-sm text-stone-700">
-              This activity has a high-risk use of AI, so its DPIA should be reviewed within a year of being approved. Set an earlier
-              review date.
+              This activity has a high-risk use of AI, so its DPIA should be reviewed within a year of its approval or last review.
+              Set an earlier review date, or record the review if you have done one.
             </p>
           )}
           <Link href={`/dpia/${dpia.id}`} className={buttonClass.secondary}>

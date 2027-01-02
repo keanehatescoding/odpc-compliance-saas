@@ -13,6 +13,7 @@ import {
   aiUseNotice,
   aiUseTodo,
 } from "@/lib/ai-use";
+import { activityToSave, parseActivityForm, type ActivityInput } from "@/lib/ropa";
 import { openTestDb } from "./helpers/db";
 
 const { organizations, processingActivities } = schema;
@@ -89,13 +90,33 @@ describe("in words", () => {
 describe("aiDpiaReviewTooLate", () => {
   const high = { usesAi: true, aiRisk: "high" };
   it("wants the DPIA of a high-risk use reviewed within a year of approval", () => {
-    expect(aiDpiaReviewTooLate(high, { approvedOn: "2026-05-01", reviewOn: "2027-05-01" })).toBe(false);
-    expect(aiDpiaReviewTooLate(high, { approvedOn: "2026-05-01", reviewOn: "2027-05-02" })).toBe(true);
-    expect(aiDpiaReviewTooLate(high, { approvedOn: "2026-05-01", reviewOn: null })).toBe(true);
+    const approved = { approvedOn: "2026-05-01", reviewedOn: null };
+    expect(aiDpiaReviewTooLate(high, { ...approved, reviewOn: "2027-05-01" })).toBe(false);
+    expect(aiDpiaReviewTooLate(high, { ...approved, reviewOn: "2027-05-02" })).toBe(true);
+    expect(aiDpiaReviewTooLate(high, { ...approved, reviewOn: null })).toBe(true);
+  });
+  it("counts from the last review once there has been one", () => {
+    const reviewed = { approvedOn: "2026-01-02", reviewedOn: "2027-01-02" };
+    expect(aiDpiaReviewTooLate(high, { ...reviewed, reviewOn: "2028-01-02" })).toBe(false);
+    expect(aiDpiaReviewTooLate(high, { ...reviewed, reviewOn: "2028-01-03" })).toBe(true);
   });
   it("says nothing about a draft or any other use", () => {
-    expect(aiDpiaReviewTooLate(high, { approvedOn: null, reviewOn: null })).toBe(false);
-    expect(aiDpiaReviewTooLate({ usesAi: true, aiRisk: "lower" }, { approvedOn: "2026-05-01", reviewOn: null })).toBe(false);
+    expect(aiDpiaReviewTooLate(high, { approvedOn: null, reviewedOn: null, reviewOn: null })).toBe(false);
+    expect(aiDpiaReviewTooLate({ usesAi: true, aiRisk: "lower" }, { approvedOn: "2026-05-01", reviewedOn: null, reviewOn: null })).toBe(false);
+  });
+});
+
+describe("the RoPA form", () => {
+  const form = (fields: Record<string, string>) => {
+    const f = new FormData();
+    const all = { name: "Enquiries", purpose: "Answer questions", lawfulBasis: "contract", role: "controller", dataSubjects: "Customers", dataCategories: "Name", retentionPeriod: "1 year", ...fields };
+    for (const [k, v] of Object.entries(all)) f.set(k, v);
+    return parseActivityForm(f);
+  };
+  it("doesn't let AI details left behind an unticked box stop the save", () => {
+    const left = { aiSystem: "x".repeat(2001), aiRisk: "unknown", aiAssessedOn: "2999-01-01" };
+    expect(activityToSave(form(left).data as ActivityInput)).toMatchObject({ usesAi: false, aiSystem: "", aiRisk: null, aiAssessedOn: null });
+    expect(form({ ...left, usesAi: "on" }).error!.issues.map((i) => i.path[0]).sort()).toEqual(["aiAssessedOn", "aiRisk", "aiSystem"]);
   });
 });
 

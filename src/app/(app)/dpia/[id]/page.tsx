@@ -30,7 +30,13 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
   const consult = consultationRequired(risks);
   const review = odpcReview(dpia, today);
   // The ODPC's silence doesn't replace the organisation's own sign-off.
-  const signOff = status === "draft" ? ", but only once you have completed and approved this DPIA yourselves" : "";
+  // Nor does it cover risks the activity gained after the DPIA was sent.
+  const signOff =
+    status === "draft"
+      ? ", but only once you have completed and approved this DPIA yourselves"
+      : dpia.newRiskFactors.length > 0
+        ? ", apart from what's new in the activity since: first check whether that means changing this DPIA and sending it again"
+        : "";
 
   return (
     <>
@@ -71,9 +77,11 @@ export default async function DpiaPage({ params, searchParams }: PageProps<"/dpi
             )
           ) : (
             <>
-              Approved by {dpia.approvedBy} on {formatDate(dpia.approvedOn)}. {overdue ? "Review was due" : "Review by"}{" "}
+              Approved by {dpia.approvedBy} on {formatDate(dpia.approvedOn)}.{" "}
+              {dpia.reviewedOn && `Last reviewed on ${formatDate(dpia.reviewedOn)}. `}
+              {overdue ? "Review was due" : "Review by"}{" "}
               {formatDate(dpia.reviewOn)}
-              {overdue && ". Check it still reflects the processing, then set a new review date"}.
+              {overdue && ". Check it still reflects the processing, then record the review below"}.
             </>
           )}
         </p>

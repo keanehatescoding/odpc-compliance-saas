@@ -146,11 +146,12 @@ export function activitiesWithAiUseIssues<A extends AiUseLike>(activities: A[], 
 
 /**
  * Whether the DPIA of an activity with a high-risk use of AI goes more than a
- * year between its approval and its next review. A draft isn't in force yet.
+ * year between its last review, or its approval if it hasn't had one, and its
+ * next. A draft isn't in force yet.
  */
-export function aiDpiaReviewTooLate(a: Pick<AiUseLike, "usesAi" | "aiRisk">, d: { approvedOn: string | null; reviewOn: string | null }): boolean {
+export function aiDpiaReviewTooLate(a: Pick<AiUseLike, "usesAi" | "aiRisk">, d: { approvedOn: string | null; reviewedOn: string | null; reviewOn: string | null }): boolean {
   if (!a.usesAi || a.aiRisk !== "high" || !d.approvedOn) return false;
-  return !d.reviewOn || d.reviewOn > addMonths(d.approvedOn, AI_REVIEW_MONTHS);
+  return !d.reviewOn || d.reviewOn > addMonths(d.reviewedOn ?? d.approvedOn, AI_REVIEW_MONTHS);
 }
 
 /** What a person is told about the AI in the privacy notice, or null when none is used. */

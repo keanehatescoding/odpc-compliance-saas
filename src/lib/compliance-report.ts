@@ -163,6 +163,7 @@ export interface ReportDpia extends DpiaLike, OdpcReviewLike {
   id: string;
   title: string;
   activityId: string | null;
+  reviewedOn: string | null;
 }
 
 export interface ReportDpiaRisk {
@@ -529,6 +530,7 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
       d.activityId ? (activityName.get(d.activityId) ?? "—") : "Planned processing",
       DPIA_STATUS_LABEL[statusOf.get(d.id)!],
       formatDate(d.approvedOn),
+      formatDate(d.reviewedOn),
       formatDate(d.reviewOn),
       level ? RISK_LEVEL_LABEL[level] : "No risks recorded",
       review ? `Sent ${formatDate(d.odpcConsultedOn)}. ${odpcReviewSummary(review)}` : "—",
@@ -547,7 +549,7 @@ function dpiaSection(input: ReportInput, today: string): ReportSection {
     ],
     table:
       rows.length > 0
-        ? { columns: ["Assessment", "Covers", "Status", "Approved", "Next review", "Highest risk after measures", "Sent to the ODPC"], rows }
+        ? { columns: ["Assessment", "Covers", "Status", "Approved", "Last reviewed", "Next review", "Highest risk after measures", "Sent to the ODPC"], rows }
         : undefined,
     open,
   };
@@ -716,7 +718,7 @@ function aiSection(input: ReportInput, today: string): ReportSection {
   });
   const complete = using.length - open.length;
   const late = input.dpias.filter((d) => using.some((a) => a.id === d.activityId && aiDpiaReviewTooLate(a, d)));
-  if (late.length > 0) open.push(`Covers high-risk AI, but isn't due for review within a year of being approved: ${titles(late)}.`);
+  if (late.length > 0) open.push(`Covers high-risk AI, but isn't due for review within a year of its approval or last review: ${titles(late)}.`);
   return {
     key: "ai",
     heading: "Artificial intelligence",

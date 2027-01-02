@@ -781,6 +781,8 @@ export const dpias = pgTable(
     approvedBy: text("approved_by").notNull().default(""),
     approvedOn: date("approved_on", { mode: "string" }),
     reviewOn: date("review_on", { mode: "string" }),
+    // When it was last reviewed since its approval. Null until the first review.
+    reviewedOn: date("reviewed_on", { mode: "string" }),
     // When the DPIA was sent to the Data Commissioner, which starts the 60 days of reg. 52(3).
     odpcConsultedOn: date("odpc_consulted_on", { mode: "string" }),
     // When the ODPC first replied, and what it said. Set together.

@@ -201,7 +201,7 @@ describe("parseDpiaForm", () => {
   });
 
   it("follows a corrected approval date with the unchanged default review date", () => {
-    const before = { approvedOn: "2024-01-01", reviewOn: "2025-01-01" };
+    const before = { approvedOn: "2024-01-01", reviewedOn: null, reviewOn: "2025-01-01" };
     const r = parseDpiaForm(
       form({ ...approvable, approvedOn: "2025-09-01", reviewOn: "2025-01-01" }, [{}]),
       "2026-10-03",
@@ -212,7 +212,7 @@ describe("parseDpiaForm", () => {
   });
 
   it("keeps a review date explicitly re-entered unchanged on an approval edit", () => {
-    const before = { approvedOn: "2025-09-01", reviewOn: "2026-09-01" };
+    const before = { approvedOn: "2025-09-01", reviewedOn: null, reviewOn: "2026-09-01" };
     const r = parseDpiaForm(
       form({ ...approvable, approvedOn: "2025-09-11", reviewOn: "2026-09-01", reviewOnEdited: "1" }, [{}]),
       "2026-10-03",
@@ -222,8 +222,27 @@ describe("parseDpiaForm", () => {
     expect(r.data!.reviewOn).toBe("2026-09-01");
   });
 
+  it("counts the next review from the last one once there has been one", () => {
+    const before = { approvedOn: "2026-01-02", reviewedOn: null, reviewOn: "2027-01-02" };
+    const save = (fields: Record<string, string>) =>
+      parseDpiaForm(form({ ...approvable, approvedOn: "2026-01-02", reviewedOn: "2027-01-02", ...fields }, [{}]), "2027-01-02", before);
+    expect(save({ reviewOn: "2027-01-02" }).data).toMatchObject({ approvedOn: "2026-01-02", reviewedOn: "2027-01-02", reviewOn: "2028-01-02" });
+    expect(save({ reviewOn: "" }).data!.reviewOn).toBe("2028-01-02");
+    expect(save({ reviewOn: "2027-07-01" }).data!.reviewOn).toBe("2027-07-01");
+    expect(save({ reviewOn: "2027-01-02", reviewOnEdited: "1" }).error!.issues.map((i) => i.path[0])).toEqual(["reviewOn"]);
+  });
+
+  it("refuses a last review in the future, before the approval, or of a draft", () => {
+    const errors = (fields: Record<string, string>) =>
+      parseDpiaForm(form({ ...approvable, ...fields }, [{}]), "2027-01-02").error?.issues.map((i) => i.path[0]);
+    expect(errors({ approvedOn: "2026-01-02", reviewedOn: "2027-01-03" })).toEqual(["reviewedOn"]);
+    expect(errors({ approvedOn: "2026-01-02", reviewedOn: "2026-01-01" })).toEqual(["reviewedOn"]);
+    expect(errors({ reviewedOn: "2026-06-01" })).toEqual(["reviewedOn"]);
+    expect(errors({ approvedOn: "2026-01-02", reviewedOn: "soon" })).toEqual(["reviewedOn"]);
+  });
+
   it("clears an untouched default review date when approval is removed", () => {
-    const before = { approvedOn: "2025-09-01", reviewOn: "2026-09-01" };
+    const before = { approvedOn: "2025-09-01", reviewedOn: null, reviewOn: "2026-09-01" };
     const r = parseDpiaForm(form({ title: "CCTV", approvedOn: "", reviewOn: "2026-09-01" }, [{}]), "2026-10-03", before);
     expect(r.success).toBe(true);
     expect(r.data!.reviewOn).toBeNull();

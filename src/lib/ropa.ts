@@ -299,6 +299,8 @@ function tooLong(length: number, unit: RetentionUnit): boolean {
 
 export function parseActivityForm(formData: FormData) {
   const get = (k: string) => formData.get(k) ?? undefined;
+  // Unticking the box hides these fields but still submits them. They won't be saved, so they mustn't fail the form.
+  const ai = (k: string) => (["on", "true"].includes(String(formData.get("usesAi"))) ? get(k) : undefined);
   return activityFormSchema.safeParse({
     name: get("name"),
     purpose: get("purpose"),
@@ -349,12 +351,12 @@ export function parseActivityForm(formData: FormData) {
     automatedDecisionReview: get("automatedDecisionReview"),
     automatedDecisionChecks: get("automatedDecisionChecks"),
     usesAi: get("usesAi"),
-    aiSystem: get("aiSystem"),
-    aiRisk: get("aiRisk"),
-    aiNotice: get("aiNotice"),
-    aiTrainingData: get("aiTrainingData"),
-    aiReviewer: get("aiReviewer"),
-    aiAssessedOn: get("aiAssessedOn"),
+    aiSystem: ai("aiSystem"),
+    aiRisk: ai("aiRisk"),
+    aiNotice: ai("aiNotice"),
+    aiTrainingData: ai("aiTrainingData"),
+    aiReviewer: ai("aiReviewer"),
+    aiAssessedOn: ai("aiAssessedOn"),
     directMarketing: get("directMarketing"),
     marketingGround: get("marketingGround"),
     marketingChannels: get("marketingChannels"),
