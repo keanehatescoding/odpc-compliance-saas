@@ -253,11 +253,10 @@ export default async function DashboardPage() {
   for (const s of sharing) {
     const status = sharingStatus(s, today);
     const href = `/sharing/${s.id}`;
-    if (status === "review_due") todos.push({ text: `Review the data sharing with ${s.recipient}`, href });
+    const unfinished = sharingGaps(s, activities.find((a) => a.id === s.activityId) ?? null, transfers).length > 0;
     if (status === "no_agreement") todos.push({ text: `Sign a data sharing agreement with ${s.recipient}`, href });
-    else if (sharingGaps(s, activities.find((a) => a.id === s.activityId) ?? null, transfers).length > 0) {
-      todos.push({ text: `Finish the record of sharing data with ${s.recipient}`, href });
-    }
+    else if (unfinished) todos.push({ text: `Finish the record of sharing data with ${s.recipient}`, href });
+    else if (status === "review_due") todos.push({ text: `Review the data sharing with ${s.recipient}`, href });
   }
   const roundsDue = retentionRoundsDue(activities, disposals, today);
   // Where retention periods already name the rounds that are due, they say it more precisely.

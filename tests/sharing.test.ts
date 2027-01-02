@@ -66,7 +66,8 @@ describe("sharing gaps", () => {
     expect(shownSharingStatus(sharing(), activity, [], today)).toBe("complete");
     expect(shownSharingStatus(sharing({ agreementRef: "" }), activity, [], today)).toBe("incomplete");
     expect(shownSharingStatus(sharing({ outsideKenya: true }), activity, [], today)).toBe("incomplete");
-    expect(shownSharingStatus(sharing({ agreementRef: "", reviewOn: today }), activity, [], today)).toBe("review_due");
+    expect(shownSharingStatus(sharing({ agreementRef: "", reviewOn: today }), activity, [], today)).toBe("incomplete");
+    expect(shownSharingStatus(sharing({ reviewOn: today }), activity, [], today)).toBe("review_due");
     expect(shownSharingStatus(sharing({ agreementSignedOn: null }), null, [], today)).toBe("no_agreement");
   });
 

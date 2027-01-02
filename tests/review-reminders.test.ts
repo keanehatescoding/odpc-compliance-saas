@@ -56,7 +56,7 @@ describe("dueReviews", () => {
     await db.insert(dpias).values({ orgId, title: "CCTV", description: "x", necessity: "x", approvedOn: "2026-01-10", reviewOn });
     await db.insert(processors).values({ orgId, name: "Cloud Ltd", service: "Hosting", contractSignedOn: "2026-01-01", contractReviewOn: reviewOn });
     await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "Cloud Ltd", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", evidence: "Shared drive", reviewOn });
-    await db.insert(sharingRecords).values({ orgId, recipient: "County office", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", agreementSignedOn: "2026-01-01", reviewOn });
+    await db.insert(sharingRecords).values({ orgId, activityId: await addActivity(), recipient: "County office", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", agreementSignedOn: "2026-01-01", agreementRef: "Shared drive", reviewOn });
     await db.insert(consentRecords).values({ orgId, name: "Newsletter", method: "written", wording: "x", evidence: "x", withdrawal: "x", reviewOn });
     await db.insert(interestAssessments).values({ orgId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "justified", reviewOn });
 
@@ -72,9 +72,19 @@ describe("dueReviews", () => {
     // These have a more pressing step on the dashboard: finish the record, and stop the processing.
     await db.insert(transfers).values({ orgId, activityId: await addActivity(), recipient: "No evidence", countries: "Ireland", dataSent: "Records", basis: "safeguards", basisDetail: "Contract", reviewOn: "2027-01-10" });
     await db.insert(sharingRecords).values({ orgId, recipient: "No agreement", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", reviewOn: "2027-01-10" });
+    await db.insert(sharingRecords).values({ orgId, activityId: await addActivity(), recipient: "No reference", dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", agreementSignedOn: "2026-01-01", reviewOn: "2027-01-10" });
     const activityId = await addActivity({ name: "Alumni", lawfulBasis: "legitimate_interests" });
     await db.insert(interestAssessments).values({ orgId, activityId, name: "Alumni", interest: "x", necessity: "x", impact: "x", outcome: "overridden", reviewOn: "2027-01-10" });
     expect(await dueReviews(db, "2027-02-01")).toEqual([]);
+  });
+
+  it("waits for a transfer record of the same organisation before asking to review sharing outside Kenya", async () => {
+    const activityId = await addActivity();
+    await db.insert(sharingRecords).values({ orgId, activityId, recipient: "Exams Ltd", outsideKenya: true, dataShared: "Results", purpose: "Ranking", retention: "1 year", safeguards: "Encrypted", agreementSignedOn: "2026-01-01", agreementRef: "Shared drive", reviewOn: "2027-01-10" });
+    await db.insert(transfers).values({ orgId: await addOrg("Another"), activityId, recipient: "Exams Ltd", countries: "Ireland", basis: "safeguards" });
+    expect(await dueReviews(db, "2027-01-10")).toEqual([]);
+    await db.insert(transfers).values({ orgId, activityId, recipient: "Exams Ltd", countries: "Ireland", basis: "safeguards" });
+    expect((await dueReviews(db, "2027-01-10")).map((r) => r.text)).toEqual(["Review the data sharing with Exams Ltd"]);
   });
 });
 

@@ -163,8 +163,8 @@ export function sharingGaps(
 }
 
 /**
- * The status to show beside a record: a complete one that still needs
- * something, such as where the agreement is kept, reads as not finished.
+ * The status to show beside a record: one that still needs something, such as
+ * where the agreement is kept, reads as not finished, even once its review is due.
  */
 export function shownSharingStatus(
   s: SharingGapInput,
@@ -173,5 +173,5 @@ export function shownSharingStatus(
   today: string,
 ): SharingStatus {
   const status = sharingStatus(s, today);
-  return status === "complete" && sharingGaps(s, activity, transfers).length > 0 ? "incomplete" : status;
+  return status !== "no_agreement" && sharingGaps(s, activity, transfers).length > 0 ? "incomplete" : status;
 }

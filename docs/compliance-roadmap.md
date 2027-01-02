@@ -106,7 +106,7 @@ The numbering inside reg. 13(4) and (5) is muddled in the Gazette copy, so have 
 
 **Done since this was written:** a register of the organisations data is shared with, linked to activities. Routine sharing with nothing signed is marked "No agreement", a one-off needs a written request, and each entry keeps the purpose, how long the data is kept and the safeguards.
 
-Kinga doesn't ask for an agreement when a law requires the sharing, such as PAYE returns. Reg. 21 doesn't make that exception, so have the reading checked.
+When a law requires the sharing, such as PAYE returns, Kinga asks for neither an agreement nor a written request, and doesn't insist on how long the data is kept or how it is protected. Reg. 21 doesn't make that exception, so have the reading checked.
 
 ### From guidance rather than law
 
