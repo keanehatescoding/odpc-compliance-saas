@@ -63,14 +63,17 @@ export function DisposalForm({
 
       <Card className="space-y-5">
         <h2 className="font-semibold">{check ? "What was checked" : "What went"}</h2>
-        <SelectField
-          name="found"
-          label="What happened"
-          options={{ some: "Some data was disposed of", [NOTHING_DUE]: "We checked, and nothing had to go" }}
-          hint="A check that found nothing past its retention period is worth recording too. It counts as that activity's round."
-          initial={initialFound}
-          {...f}
-        />
+        {/* A recorded disposal stays one: as a check it would lose why, how and how much was disposed of. */}
+        {(!disposal || isCheck(disposal)) && (
+          <SelectField
+            name="found"
+            label="What happened"
+            options={{ some: "Some data was disposed of", [NOTHING_DUE]: "We checked, and nothing had to go" }}
+            hint="A check that found nothing past its retention period is worth recording too. It counts as that activity's round."
+            initial={initialFound}
+            {...f}
+          />
+        )}
         <TextField
           name="description"
           label={check ? "What was checked" : "What was disposed of"}
