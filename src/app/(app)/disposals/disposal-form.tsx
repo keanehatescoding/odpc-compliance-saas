@@ -93,7 +93,8 @@ export function DisposalForm({
             initial={disposal ? (disposal.activityId ?? "") : (activityId ?? "")}
             {...f}
           />
-          {!check && (
+          {/* Hidden rather than taken away for a check, so switching back keeps what was typed. Saving a check ignores it. */}
+          <div hidden={check}>
             <TextField
               name="recordCount"
               label="Roughly how many records"
@@ -103,7 +104,7 @@ export function DisposalForm({
               initial={disposal?.recordCount?.toString() ?? ""}
               {...f}
             />
-          )}
+          </div>
         </div>
         {chosen && (
           <p className="rounded-md bg-stone-50 px-3 py-2 text-sm text-stone-700">
@@ -121,11 +122,11 @@ export function DisposalForm({
         )}
       </Card>
 
-      <Card className="space-y-5">
+      <Card className="flex flex-col gap-5">
         <h2 className="font-semibold">{check ? "When" : "When, why and how"}</h2>
         <div className="grid gap-5 sm:grid-cols-2">
           <TextField name="disposedOn" label={check ? "Checked on" : "Disposed of on"} type="date" max={today} initial={disposal?.disposedOn ?? ""} {...f} />
-          {!check && (
+          <div hidden={check}>
             <SelectField
               name="reason"
               label="Why"
@@ -134,9 +135,9 @@ export function DisposalForm({
               initial={disposal && !isCheck(disposal) ? disposal.reason : undefined}
               {...f}
             />
-          )}
+          </div>
         </div>
-        {!check && (
+        <div hidden={check}>
           <SelectField
             name="method"
             label="How"
@@ -146,7 +147,7 @@ export function DisposalForm({
             initial={disposal && !isCheck(disposal) ? disposal.method : undefined}
             {...f}
           />
-        )}
+        </div>
       </Card>
 
       <Card className="space-y-5">

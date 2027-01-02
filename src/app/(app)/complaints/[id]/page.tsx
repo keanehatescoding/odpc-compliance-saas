@@ -98,7 +98,7 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
             {!complaint.reviewOutcome && " Record what it says below. Until then, keep to the notice's deadline."}
           </p>
         )}
-        {notice && appeal && status !== "closed" && (
+        {notice && appeal && (
           <p className="mt-2 text-sm text-stone-700">
             {today <= appeal ? "You can" : "You could"} also appeal to the High Court within {APPEAL_DAYS} days of the day the notice
             was served (reg. 19), which {today <= appeal ? "is" : "was"} by {formatDate(appeal)} counting from the day you received it.
