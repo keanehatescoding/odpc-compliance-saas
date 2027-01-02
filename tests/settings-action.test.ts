@@ -126,6 +126,19 @@ describe("updateOrganization", () => {
     expect(await stored()).toMatchObject({ kind: "charity", address: "Kisumu" });
   });
 
+  it("leaves the officer's job title and type alone when an older page doesn't send them", async () => {
+    const old = form({ address: "Kisumu" });
+    old.delete("dpoJobTitle");
+    old.delete("dpoType");
+    expect(await updateOrganization(undefined, old)).toMatchObject({ message: "Saved." });
+    expect(await stored()).toMatchObject({
+      address: "Kisumu",
+      dpoJobTitle: saved.dpoJobTitle,
+      dpoType: saved.dpoType,
+      dpoDetailsChangedOn: saved.dpoDetailsChangedOn,
+    });
+  });
+
   it("says the organisation is gone when its row was removed after sign-in", async () => {
     ctx.org = { id: randomUUID() };
     expect(await updateOrganization(undefined, form())).toMatchObject({ message: "This organisation has been deleted." });

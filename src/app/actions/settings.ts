@@ -66,8 +66,9 @@ const schema = z.object({
   dpoName: optionalText(200),
   dpoEmail: optionalEmail,
   dpoPhone: optionalText(50),
-  dpoJobTitle: optionalText(200),
-  dpoType: z.enum(["", ...DPO_TYPE_KEYS] as ["", ...DpoType[]]).transform((v) => v || null),
+  // As with kind, absent from a page opened before these existed.
+  dpoJobTitle: optionalText(200).optional(),
+  dpoType: z.enum(["", ...DPO_TYPE_KEYS] as ["", ...DpoType[]]).transform((v) => v || null).optional(),
   dpoAppointedOn: pastDate,
   dpoNotifiedOn: pastDate,
 });
