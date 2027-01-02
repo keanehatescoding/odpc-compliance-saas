@@ -11,6 +11,7 @@ import { PARTICULAR_CHANGE_STATUS_LABEL, type ParticularChangeStatus } from "@/l
 import { POLICY_STATUS_LABEL, type PolicyStatus } from "@/lib/policy";
 import { PROCESSOR_STATUS_LABEL, type ProcessorStatus } from "@/lib/processor";
 import { STATUS_LABEL, type RegistrationStatus } from "@/lib/registration";
+import { SHARING_STATUS_LABEL, type SharingStatus } from "@/lib/sharing";
 import { TRANSFER_STATUS_LABEL, type TransferStatus } from "@/lib/transfer";
 import { REQUEST_STATUS_LABEL, type RequestStatus } from "@/lib/subject-request";
 import { TRAINING_STATUS_LABEL, type TrainingStatus } from "@/lib/training";
@@ -220,6 +221,21 @@ export function TransferStatusBadge({ status }: { status: TransferStatus }) {
   return (
     <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", TRANSFER_STATUS_STYLE[status])}>
       {TRANSFER_STATUS_LABEL[status]}
+    </span>
+  );
+}
+
+const SHARING_STATUS_STYLE: Record<SharingStatus, string> = {
+  no_agreement: "bg-red-50 text-red-800 ring-red-300",
+  incomplete: "bg-stone-100 text-stone-700 ring-stone-300",
+  review_due: "bg-amber-50 text-amber-800 ring-amber-200",
+  complete: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+};
+
+export function SharingStatusBadge({ status }: { status: SharingStatus }) {
+  return (
+    <span className={cx("inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset", SHARING_STATUS_STYLE[status])}>
+      {SHARING_STATUS_LABEL[status]}
     </span>
   );
 }

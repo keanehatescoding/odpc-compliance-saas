@@ -31,6 +31,7 @@ const RECORD_LABELS = {
   policies: "Policies",
   assessments: "Legitimate interest assessments",
   transfers: "Transfers outside Kenya",
+  sharing: "Data sharing",
 } as const;
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {

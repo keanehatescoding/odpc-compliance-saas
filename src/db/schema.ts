@@ -33,6 +33,7 @@ import {
 import { DISPOSAL_METHOD_KEYS, DISPOSAL_REASON_KEYS } from "../lib/disposal";
 import { LIKELIHOOD_KEYS, SEVERITY_KEYS } from "../lib/dpia";
 import { LIA_OUTCOME_KEYS } from "../lib/lia";
+import { SHARING_DIRECTION_KEYS, SHARING_FREQUENCY_KEYS } from "../lib/sharing";
 import { TRANSFER_BASIS_KEYS } from "../lib/transfer";
 import { POLICY_KIND_KEYS } from "../lib/policy";
 import { RETENTION_UNIT_KEYS, type RetentionUnit } from "../lib/retention";
@@ -69,6 +70,8 @@ export const kenyaHostingEnum = pgEnum("kenya_hosting", KENYA_HOSTING_KEYS as [K
 export const policyKindEnum = pgEnum("policy_kind", POLICY_KIND_KEYS as [string, ...string[]]);
 export const liaOutcomeEnum = pgEnum("lia_outcome", LIA_OUTCOME_KEYS as [string, ...string[]]);
 export const transferBasisEnum = pgEnum("transfer_basis", TRANSFER_BASIS_KEYS as [string, ...string[]]);
+export const sharingDirectionEnum = pgEnum("sharing_direction", SHARING_DIRECTION_KEYS as [string, ...string[]]);
+export const sharingFrequencyEnum = pgEnum("sharing_frequency", SHARING_FREQUENCY_KEYS as [string, ...string[]]);
 export const breachRiskEnum = pgEnum("breach_risk", BREACH_RISK_KEYS as [string, ...string[]]);
 export const noSubjectNoticeGroundEnum = pgEnum("no_subject_notice_ground", NO_SUBJECT_NOTICE_GROUND_KEYS as [string, ...string[]]);
 export const likelihoodEnum = pgEnum("risk_likelihood", LIKELIHOOD_KEYS as [string, ...string[]]);
@@ -1368,6 +1371,48 @@ export const transfers = pgTable(
   (t) => [index("transfers_org_idx").on(t.orgId), index("transfers_activity_idx").on(t.activityId)],
 );
 
+/**
+ * Personal data shared with other organisations that decide for themselves
+ * what to do with it (reg. 21 of the General Regulations), one row per
+ * organisation for a RoPA activity. Those that only handle data on the
+ * organisation's behalf are in processors. A row records what is shared and
+ * why, how long it is kept and how it is protected, and the written request
+ * or signed agreement behind it.
+ */
+export const sharingRecords = pgTable(
+  "sharing_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: uuid("org_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    // The RoPA activity the data belongs to. Null once that activity is deleted.
+    activityId: uuid("activity_id").references(() => processingActivities.id, { onDelete: "set null" }),
+    // The other organisation, whichever way the data goes.
+    recipient: text("recipient").notNull(),
+    direction: sharingDirectionEnum("direction").notNull().default("give"),
+    frequency: sharingFrequencyEnum("frequency").notNull().default("routine"),
+    outsideKenya: boolean("outside_kenya").notNull().default(false),
+    dataShared: text("data_shared").notNull().default(""),
+    purpose: text("purpose").notNull().default(""),
+    retention: text("retention").notNull().default(""),
+    safeguards: text("safeguards").notNull().default(""),
+    // The law that requires the sharing, such as the Income Tax Act. Blank when none does.
+    legalDuty: text("legal_duty").notNull().default(""),
+    requestedOn: date("requested_on", { mode: "string" }),
+    // Where the written request is kept.
+    requestRef: text("request_ref").notNull().default(""),
+    agreementSignedOn: date("agreement_signed_on", { mode: "string" }),
+    // Where the signed agreement is kept.
+    agreementRef: text("agreement_ref").notNull().default(""),
+    startedOn: date("started_on", { mode: "string" }),
+    reviewOn: date("review_on", { mode: "string" }),
+    notes: text("notes").notNull().default(""),
+    ...timestamps,
+  },
+  (t) => [index("sharing_records_org_idx").on(t.orgId), index("sharing_records_activity_idx").on(t.activityId)],
+);
+
 export const activityAreaEnum = pgEnum("activity_area", [
   "registration",
   "particulars",
@@ -1383,6 +1428,7 @@ export const activityAreaEnum = pgEnum("activity_area", [
   "policy",
   "lia",
   "transfer",
+  "sharing",
   "team",
   "organization",
   "billing",
@@ -1433,6 +1479,7 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   policies: many(policies),
   interestAssessments: many(interestAssessments),
   transfers: many(transfers),
+  sharingRecords: many(sharingRecords),
 }));
 
 export const membershipsRelations = relations(memberships, ({ one }) => ({
@@ -1472,6 +1519,7 @@ export type Disposal = typeof disposals.$inferSelect;
 export type Policy = typeof policies.$inferSelect;
 export type InterestAssessment = typeof interestAssessments.$inferSelect;
 export type Transfer = typeof transfers.$inferSelect;
+export type SharingRecord = typeof sharingRecords.$inferSelect;
 export type Payment = typeof payments.$inferSelect;
 export type ServiceOrder = typeof serviceOrders.$inferSelect;
 export type EtimsInvoice = typeof etimsInvoices.$inferSelect;

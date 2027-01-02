@@ -7,6 +7,7 @@ import {
   type ReportConsent,
   type ReportDisposal,
   type ReportInput,
+  type ReportSharing,
   type ReportTransfer,
   type ReportPolicy,
   type ReportProcessor,
@@ -234,6 +235,7 @@ function input(over: Partial<ReportInput> = {}): ReportInput {
     consents: [],
     assessments: [],
     transfers: [],
+    sharing: [],
     disposals: [disposal()],
     policies: [policy()],
     now,
@@ -250,7 +252,7 @@ describe("buildComplianceReport", () => {
   it("finds nothing open when every record is in order", () => {
     const report = buildComplianceReport(input());
     expect(report.openCount).toBe(0);
-    expect(report.sections.map((s) => s.key)).toEqual(["registration", "ropa", "notice", "dpo", "consent", "lia", "dpia", "sensitive", "indirect", "children", "kenya", "automated", "marketing", "breach", "request", "complaint", "processor", "transfer", "disposal", "training", "policy"]);
+    expect(report.sections.map((s) => s.key)).toEqual(["registration", "ropa", "notice", "dpo", "consent", "lia", "dpia", "sensitive", "indirect", "children", "kenya", "automated", "marketing", "breach", "request", "complaint", "processor", "sharing", "transfer", "disposal", "training", "policy"]);
     expect(report.preparedOn).toBe("2026-10-10");
     expect(report.periodFrom).toBe("2025-10-10");
   });
@@ -1175,6 +1177,64 @@ describe("legitimate interests", () => {
     const moved = section({ activities: [activity(), cctv({ lawfulBasis: "consent" })], assessments: [against], consents: [consent({ activityId: "a4" })] }, "lia");
     expect(moved.open).toEqual([]);
     expect(moved.table!.rows[0][6]).toBe("Not justified");
+  });
+});
+
+describe("data sharing", () => {
+  const sharing = (over: Partial<ReportSharing> = {}): ReportSharing => ({
+    id: "s1",
+    recipient: "County office",
+    activityId: "a1",
+    direction: "give",
+    frequency: "routine",
+    outsideKenya: false,
+    dataShared: "Results",
+    purpose: "Ranking",
+    retention: "1 year",
+    safeguards: "Encrypted",
+    legalDuty: "",
+    requestedOn: null,
+    requestRef: "",
+    agreementSignedOn: "2026-01-05",
+    agreementRef: "Contracts folder",
+    reviewOn: "2027-01-05",
+    ...over,
+  });
+
+  it("has nothing open with none on record, or when each is in order", () => {
+    expect(section({}, "sharing")).toMatchObject({ open: [], table: undefined });
+    const s = section({ sharing: [sharing(), sharing({ id: "s2", recipient: "KRA", legalDuty: "Income Tax Act", agreementSignedOn: null, agreementRef: "", retention: "", safeguards: "" })] }, "sharing");
+    expect(s.open).toEqual([]);
+    expect(fact(s, "Routine sharing that needs an agreement")).toBe("1");
+    expect(fact(s, "Of those, with one")).toBe("1");
+    expect(fact(s, "Recorded as required by law")).toBe("1");
+    expect(s.table!.rows[1]).toEqual(["KRA", "Fee payments", "We give them data", "Routine, required by law", "—", "5 Jan 2027", "Complete"]);
+  });
+
+  it("reports what each record is missing", () => {
+    const s = section(
+      {
+        sharing: [
+          sharing({ recipient: "No agreement", agreementSignedOn: null, agreementRef: "" }),
+          sharing({ id: "s2", recipient: "No request", frequency: "one_off", agreementSignedOn: null }),
+          sharing({ id: "s3", recipient: "No safeguards", safeguards: "" }),
+          sharing({ id: "s4", recipient: "Lost paper", agreementRef: "" }),
+          sharing({ id: "s5", recipient: "Old terms", reviewOn: "2026-10-01" }),
+          sharing({ id: "s6", recipient: "Unlinked", activityId: null }),
+          sharing({ id: "s7", recipient: "Abroad", outsideKenya: true }),
+        ],
+      },
+      "sharing",
+    );
+    expect(s.open).toEqual([
+      "No agreement is recorded for routine sharing with: No agreement.",
+      "No written request is recorded for one-off sharing with: No request.",
+      "What is shared, why, how long it's kept or how it's protected isn't recorded for: No safeguards.",
+      "Where the agreement or request is kept isn't recorded for: Lost paper.",
+      "The sharing with Old terms was due for review on 1 Oct 2026.",
+      "Not linked to a processing activity: Unlinked.",
+      "Outside Kenya, but the RoPA or the transfer records don't show data going to: Abroad.",
+    ]);
   });
 });
 

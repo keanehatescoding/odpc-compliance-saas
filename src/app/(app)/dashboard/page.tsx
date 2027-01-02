@@ -22,6 +22,7 @@ import { daysToNotify, roleLabel } from "@/lib/particulars";
 import { policyStatus } from "@/lib/policy";
 import { processorStatus } from "@/lib/processor";
 import { applyForDrafts, nothingFiled, registrationTodo, savedCheck } from "@/lib/saved-registration-check";
+import { sharingGaps, sharingStatus } from "@/lib/sharing";
 import { activitiesWithoutTransfer, recipientsWithoutTransfer, transferGaps, transferStatus } from "@/lib/transfer";
 import {
   listActivities,
@@ -31,6 +32,7 @@ import {
   listConsentRecords,
   listInterestAssessments,
   listParticularChanges,
+  listSharing,
   listTransfers,
   listDisposals,
   listPolicies,
@@ -56,7 +58,7 @@ export default async function DashboardPage() {
   const { org } = await requireOrgContext();
   const today = todayInKenya();
   const now = new Date();
-  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks, subProcessors] = await Promise.all([
+  const [regs, changes, activities, renewalReminders, reviewReminders, breaches, dpias, requests, processors, training, consents, complaints, disposals, policies, assessments, transfers, processorLinks, subProcessors, sharing] = await Promise.all([
     listRegistrations(org.id),
     listParticularChanges(org.id),
     listActivities(org.id),
@@ -75,6 +77,7 @@ export default async function DashboardPage() {
     listTransfers(org.id),
     listProcessorLinks(org.id),
     listSubProcessors(org.id),
+    listSharing(org.id),
   ]);
   const urgentBreaches = breaches
     .map((b) => ({ ...b, status: breachStatus(b, now), deadline: notificationDeadline(b) }))
@@ -246,6 +249,14 @@ export default async function DashboardPage() {
     const gaps = transferGaps(t, activities.find((a) => a.id === t.activityId) ?? null);
     if (status === "incomplete" || gaps.length > 0) todos.push({ text: `Finish the record of the transfer to ${t.recipient}`, href: `/transfers/${t.id}` });
     else if (status === "review_due") todos.push({ text: `Review the transfer to ${t.recipient}`, href: `/transfers/${t.id}` });
+  }
+  for (const s of sharing) {
+    const status = sharingStatus(s, today);
+    const href = `/sharing/${s.id}`;
+    const unfinished = sharingGaps(s, activities.find((a) => a.id === s.activityId) ?? null, transfers).length > 0;
+    if (status === "no_agreement") todos.push({ text: `Sign a data sharing agreement with ${s.recipient}`, href });
+    else if (unfinished) todos.push({ text: `Finish the record of sharing data with ${s.recipient}`, href });
+    else if (status === "review_due") todos.push({ text: `Review the data sharing with ${s.recipient}`, href });
   }
   const roundsDue = retentionRoundsDue(activities, disposals, today);
   // Where retention periods already name the rounds that are due, they say it more precisely.

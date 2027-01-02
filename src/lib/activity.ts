@@ -10,6 +10,7 @@ import {
   particularChanges,
   policies,
   processingActivities,
+  sharingRecords,
   transfers,
   consentRecords,
   processors,
@@ -24,6 +25,7 @@ import {
   type Dpia,
   type InterestAssessment,
   type ParticularChange,
+  type SharingRecord,
   type Transfer,
   type Organization,
   type Policy,
@@ -341,6 +343,25 @@ export const FIELD_LABELS = {
     reviewOn: "review date",
     notes: "notes",
   } satisfies Partial<Record<keyof Transfer, string>>,
+  sharing: {
+    recipient: "organisation",
+    activityId: "processing activity",
+    direction: "which way the data goes",
+    frequency: "routine or one-off",
+    outsideKenya: "outside Kenya",
+    dataShared: "data shared",
+    purpose: "purpose",
+    retention: "how long it's kept",
+    safeguards: "safeguards",
+    legalDuty: "law that requires it",
+    requestedOn: "request date",
+    requestRef: "where the request is kept",
+    agreementSignedOn: "agreement date",
+    agreementRef: "where the agreement is kept",
+    startedOn: "start date",
+    reviewOn: "review date",
+    notes: "notes",
+  } satisfies Partial<Record<keyof SharingRecord, string>>,
   organization: {
     name: "name",
     sector: "sector",
@@ -423,6 +444,7 @@ export const describe = {
   policy: (p: Pick<Policy, "title">) => `the policy ${quoted(p.title)}`,
   lia: (l: Pick<InterestAssessment, "name">) => `the legitimate interest assessment ${quoted(l.name)}`,
   transfer: (t: Pick<Transfer, "recipient">) => `the transfer to ${t.recipient}`,
+  sharing: (s: Pick<SharingRecord, "recipient">) => `the data sharing with ${s.recipient}`,
 };
 
 // ---------------------------------------------------------------------------
@@ -444,6 +466,7 @@ export const ACTIVITY_AREAS: Record<ActivityArea, string> = {
   policy: "Policies",
   lia: "Legitimate interests",
   transfer: "Transfers outside Kenya",
+  sharing: "Data sharing",
   team: "Team",
   organization: "Settings",
   billing: "Billing",
@@ -505,6 +528,7 @@ const SUBJECT_TABLES = {
   policy: policies,
   lia: interestAssessments,
   transfer: transfers,
+  sharing: sharingRecords,
 } as const;
 
 const SUBJECT_PATHS: Record<keyof typeof SUBJECT_TABLES, string> = {
@@ -522,6 +546,7 @@ const SUBJECT_PATHS: Record<keyof typeof SUBJECT_TABLES, string> = {
   policy: "/policies",
   lia: "/lia",
   transfer: "/transfers",
+  sharing: "/sharing",
 };
 
 /**

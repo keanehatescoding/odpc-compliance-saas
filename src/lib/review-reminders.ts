@@ -10,6 +10,7 @@ import {
   processingActivities,
   processors,
   reviewReminderLog,
+  sharingRecords,
   transfers,
   type Organization,
 } from "@/db/schema";
@@ -23,6 +24,7 @@ import { accessFor } from "./plans";
 import { policyStatus } from "./policy";
 import { processorStatus } from "./processor";
 import { reminderRecipients } from "./reminders";
+import { sharingGaps, sharingStatus } from "./sharing";
 import { transferGaps, transferStatus } from "./transfer";
 
 /** A record whose review is due, as the dashboard counts it. */
@@ -59,6 +61,20 @@ export async function dueReviews(db: Db, today: string, orgId?: string): Promise
     .from(transfers)
     .leftJoin(processingActivities, eq(processingActivities.id, transfers.activityId))
     .where(due(transfers.orgId, lte(transfers.reviewOn, today)));
+  const sharingRows = await db
+    .select({ sharing: sharingRecords, activity: processingActivities })
+    .from(sharingRecords)
+    .leftJoin(processingActivities, eq(processingActivities.id, sharingRecords.activityId))
+    .where(due(sharingRecords.orgId, lte(sharingRecords.reviewOn, today)));
+  // All of their transfers, not only those due, to tell which sharing outside Kenya still needs one.
+  const sharingOrgs = [...new Set(sharingRows.map((r) => r.sharing.orgId))];
+  const recipients =
+    sharingOrgs.length > 0
+      ? await db
+          .select({ orgId: transfers.orgId, activityId: transfers.activityId, recipient: transfers.recipient })
+          .from(transfers)
+          .where(inArray(transfers.orgId, sharingOrgs))
+      : [];
   const consentRows = await db.select().from(consentRecords).where(due(consentRecords.orgId, lte(consentRecords.reviewOn, today)));
   const liaRows = await db
     .select({ lia: interestAssessments, activity: processingActivities })
@@ -94,6 +110,12 @@ export async function dueReviews(db: Db, today: string, orgId?: string): Promise
     ...transferRows
       .filter(({ transfer: t, activity }) => transferStatus(t, today) === "review_due" && transferGaps(t, activity).length === 0)
       .map(({ transfer: t }) => dated(t, t.reviewOn!, `Review the transfer to ${t.recipient}`, "/transfers")),
+    ...sharingRows
+      .filter(
+        ({ sharing: s, activity }) =>
+          sharingStatus(s, today) === "review_due" && sharingGaps(s, activity, recipients.filter((t) => t.orgId === s.orgId)).length === 0,
+      )
+      .map(({ sharing: s }) => dated(s, s.reviewOn!, `Review the data sharing with ${s.recipient}`, "/sharing")),
     ...consentRows
       .filter((c) => consentStatus(c, today) === "review_due")
       .map((c) => dated(c, c.reviewOn!, `Review the consent wording: ${c.name}`, "/consents")),

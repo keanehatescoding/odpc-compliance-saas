@@ -35,6 +35,7 @@ import {
   serviceOrders,
   subjectRequestAlertLog,
   subjectRequests,
+  sharingRecords,
   transfers,
   trainingSessions,
   users,
@@ -61,7 +62,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
   const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
   if (!org) return null;
 
-  const [team, invited, regs, changeRows, activities, breachRows, dpiaRows, requests, complaintRows, processorRows, trainingRows, consentRows, assessmentRows, transferRows, disposalRows, policyRows, paymentRows, orders, card, history] = await Promise.all([
+  const [team, invited, regs, changeRows, activities, breachRows, dpiaRows, requests, complaintRows, processorRows, trainingRows, consentRows, assessmentRows, transferRows, sharingRows, disposalRows, policyRows, paymentRows, orders, card, history] = await Promise.all([
     db
       .select({ id: users.id, name: users.name, email: users.email, role: memberships.role, joinedAt: memberships.createdAt })
       .from(memberships)
@@ -84,6 +85,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
     db.select().from(consentRecords).where(eq(consentRecords.orgId, orgId)).orderBy(asc(consentRecords.createdAt)),
     db.select().from(interestAssessments).where(eq(interestAssessments.orgId, orgId)).orderBy(asc(interestAssessments.createdAt)),
     db.select().from(transfers).where(eq(transfers.orgId, orgId)).orderBy(asc(transfers.createdAt)),
+    db.select().from(sharingRecords).where(eq(sharingRecords.orgId, orgId)).orderBy(asc(sharingRecords.createdAt)),
     db.select().from(disposals).where(eq(disposals.orgId, orgId)).orderBy(asc(disposals.disposedOn), asc(disposals.createdAt)),
     db.select().from(policies).where(eq(policies.orgId, orgId)).orderBy(asc(policies.createdAt)),
     db
@@ -204,6 +206,7 @@ export async function exportOrganization(db: Db | Tx, orgId: string, now: Date =
     consentRecords: consentRows.map(({ orgId: _o, ...c }) => c),
     interestAssessments: assessmentRows.map(({ orgId: _o, ...l }) => l),
     transfers: transferRows.map(({ orgId: _o, ...t }) => t),
+    sharingRecords: sharingRows.map(({ orgId: _o, ...s }) => s),
     disposals: disposalRows.map(({ orgId: _o, ...d }) => d),
     policies: policyRows.map(({ orgId: _o, ...p }) => p),
     reviewRemindersSent: reviewReminders,
@@ -296,6 +299,7 @@ export async function deleteOrganization(
     await tx.delete(consentRecords).where(eq(consentRecords.orgId, p.orgId));
     await tx.delete(interestAssessments).where(eq(interestAssessments.orgId, p.orgId));
     await tx.delete(transfers).where(eq(transfers.orgId, p.orgId));
+    await tx.delete(sharingRecords).where(eq(sharingRecords.orgId, p.orgId));
     await tx.delete(disposals).where(eq(disposals.orgId, p.orgId));
     await tx.delete(policies).where(eq(policies.orgId, p.orgId));
     await tx.delete(breaches).where(eq(breaches.orgId, p.orgId));
