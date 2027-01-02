@@ -83,8 +83,8 @@ Automated decisions have no deadline, because the Act says "a reasonable period"
 - **Transfers** (Act ss.48–49, regs. 40–48): ask about onward transfers (reg. 47), suggest the access and country terms a transfer agreement can carry (reg. 48, optional), and mention the safeguards accepted in reg. 42. The ODPC's 2026 guidance also expects a transfer impact assessment and checks on cloud providers.
 - **Policies** (reg. 23): record that the data protection policy was published, and where. The 2026 guidance adds topics such as internal complaints, breach and DPIA procedures, vendors and data sharing.
 - **Data protection officer** (Act s.24): the 2026 guidance has a contact form for the ODPC. Kinga holds most of the answers, but not the job title or whether the officer is internal, external or shared. It could produce the form filled in.
-- **Retention audits** (reg. 19(3)–(4)): the log requires something to have been disposed of. An audit that rightly deleted nothing can't be recorded.
-- **Enforcement notices** (Complaints Regulations, reg. 18): Kinga mentions the High Court appeal, but not that an organisation can ask the ODPC to review the notice before its period ends.
+- **Retention audits** (reg. 19(3)–(4)): done. The disposal log takes a check that found nothing to remove, which counts as the activity's round.
+- **Enforcement notices** (Complaints Regulations, reg. 18): done. The notice's page says how to ask the ODPC for a review and records it. It also counts the 30 days to appeal from the day the notice was served (reg. 19), where it used to count from the day it was closed.
 
 ## Missing
 

@@ -261,7 +261,7 @@ export default async function DashboardPage() {
   const roundsDue = retentionRoundsDue(activities, disposals, today);
   // Where retention periods already name the rounds that are due, they say it more precisely.
   if (activities.length > 0 && disposals.length === 0 && roundsDue.length === 0) {
-    todos.push({ text: "Check for personal data past its retention period, and record what you dispose of", href: "/disposals" });
+    todos.push({ text: "Check for personal data past its retention period, and record what you dispose of or that nothing had to go", href: "/disposals" });
   }
   for (const { activity, on } of roundsDue) {
     todos.push({

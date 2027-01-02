@@ -36,6 +36,8 @@ export function complaintSchema(
       handledBy: text(500),
       respondedOn: optionalDate,
       response: text(5000),
+      reviewAppliedOn: optionalDate,
+      reviewOutcome: text(5000),
       closedOn: optionalDate,
       outcome: text(5000),
     })
@@ -63,6 +65,14 @@ export function complaintSchema(
       } else if (v.response) {
         issue("respondedOn", "Enter the date you responded.");
       }
+      if (v.kind === "enforcement_notice") {
+        if (v.reviewAppliedOn) {
+          if (v.reviewAppliedOn > today) issue("reviewAppliedOn", "This can't be in the future.");
+          else if (v.receivedOn && v.reviewAppliedOn < v.receivedOn) issue("reviewAppliedOn", "This can't be before you received the notice.");
+        } else if (v.reviewOutcome) {
+          issue("reviewAppliedOn", "Enter the date you asked for the review.");
+        }
+      }
       if (v.closedOn) {
         if (v.closedOn > today) issue("closedOn", "This can't be in the future.");
         else if (v.receivedOn && v.closedOn < v.receivedOn) issue("closedOn", "This can't be before you received it.");
@@ -74,7 +84,9 @@ export function complaintSchema(
     })
     .transform((v) => {
       // The refinements above leave both dates set: the one the notice gives, or the one the law does.
-      return { ...v, receivedOn: v.receivedOn as string, dueOn: v.dueOn as string };
+      // Only an enforcement notice can be reviewed, so one corrected to another kind keeps none of it.
+      const review = v.kind === "enforcement_notice" ? {} : { reviewAppliedOn: null, reviewOutcome: "" };
+      return { ...v, ...review, receivedOn: v.receivedOn as string, dueOn: v.dueOn as string };
     });
 }
 
@@ -95,6 +107,8 @@ export function parseComplaintForm(
     "handledBy",
     "respondedOn",
     "response",
+    "reviewAppliedOn",
+    "reviewOutcome",
     "closedOn",
     "outcome",
   ] as const;

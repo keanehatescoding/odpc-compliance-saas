@@ -30,7 +30,7 @@ import {
   SENSITIVE_DATA_GROUND_KEYS,
   type SensitiveDataGround,
 } from "../lib/sensitive-data";
-import { DISPOSAL_METHOD_KEYS, DISPOSAL_REASON_KEYS } from "../lib/disposal";
+import { STORED_METHODS, STORED_REASONS } from "../lib/disposal";
 import { LIKELIHOOD_KEYS, SEVERITY_KEYS } from "../lib/dpia";
 import { LIA_OUTCOME_KEYS } from "../lib/lia";
 import { SHARING_DIRECTION_KEYS, SHARING_FREQUENCY_KEYS } from "../lib/sharing";
@@ -51,8 +51,8 @@ export const registrationRoleEnum = pgEnum("registration_role", ["controller", "
 export const lawfulBasisEnum = pgEnum("lawful_basis", LAWFUL_BASIS_KEYS as [string, ...string[]]);
 export const breachKindEnum = pgEnum("breach_kind", BREACH_KIND_KEYS as [string, ...string[]]);
 export const consentMethodEnum = pgEnum("consent_method", CONSENT_METHOD_KEYS as [string, ...string[]]);
-export const disposalMethodEnum = pgEnum("disposal_method", DISPOSAL_METHOD_KEYS as [string, ...string[]]);
-export const disposalReasonEnum = pgEnum("disposal_reason", DISPOSAL_REASON_KEYS as [string, ...string[]]);
+export const disposalMethodEnum = pgEnum("disposal_method", STORED_METHODS as unknown as [string, ...string[]]);
+export const disposalReasonEnum = pgEnum("disposal_reason", STORED_REASONS as unknown as [string, ...string[]]);
 export const retentionUnitEnum = pgEnum("retention_unit", RETENTION_UNIT_KEYS as [RetentionUnit, ...RetentionUnit[]]);
 export const automatedDecisionGroundEnum = pgEnum(
   "automated_decision_ground",
@@ -892,6 +892,9 @@ export const complaints = pgTable(
     // Null until the organisation has responded, complied or paid.
     respondedOn: date("responded_on", { mode: "string" }),
     response: text("response").notNull().default(""),
+    // An enforcement notice only: when a review of it was asked for, and what the ODPC said.
+    reviewAppliedOn: date("review_applied_on", { mode: "string" }),
+    reviewOutcome: text("review_outcome").notNull().default(""),
     // Null until the ODPC decides or the matter is settled; set together with outcome.
     closedOn: date("closed_on", { mode: "string" }),
     outcome: text("outcome").notNull().default(""),
@@ -1244,6 +1247,7 @@ export const disposals = pgTable(
     // The records that went, such as "Admission files of pupils who left before 2019".
     description: text("description").notNull(),
     disposedOn: date("disposed_on", { mode: "string" }).notNull(),
+    // "none", here and for the reason, is a check that found nothing to dispose of.
     method: disposalMethodEnum("method").notNull(),
     reason: disposalReasonEnum("reason").notNull(),
     // Roughly how many records. Null when nobody counted.

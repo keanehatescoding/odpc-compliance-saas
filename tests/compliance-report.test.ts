@@ -1373,7 +1373,7 @@ describe("processors", () => {
 
 describe("disposal", () => {
   it("says when nothing is recorded, unless there is no RoPA to dispose from", () => {
-    expect(section({ disposals: [] }, "disposal").open).toEqual(["No disposal of personal data is recorded."]);
+    expect(section({ disposals: [] }, "disposal").open).toEqual(["No disposal of personal data, or check that nothing had to go, is recorded."]);
     expect(section({ activities: [], disposals: [] }, "disposal").open).toEqual([]);
   });
 
@@ -1392,7 +1392,7 @@ describe("disposal", () => {
     expect(fact(s, "Disposals in the period")).toBe("2");
     expect(fact(s, "Records disposed of in the period")).toBe("40, with 1 disposal not counted");
     expect(fact(s, "Most recent disposal")).toBe("1 Aug 2026");
-    expect(fact(s, "Activities with a disposal on record")).toBe("1 of 2");
+    expect(fact(s, "Activities with a disposal or check on record")).toBe("1 of 2");
     // The 2025 disposal was followed up in June 2026, so it is neither due nor in the period.
     expect(s.table?.rows).toEqual([
       ["1 Aug 2026", "No activity linked", "Someone asked for erasure", "Deleted from systems", "Not counted", "—", "Done"],
@@ -1405,14 +1405,32 @@ describe("disposal", () => {
     const s = section({ disposals: [disposal({ disposedOn: "2025-09-01", nextOn: "2026-09-01", evidence: "" })] }, "disposal");
     expect(s.table?.rows).toHaveLength(1);
     expect(s.open).toEqual([
-      "The next disposal after 1 Sept 2025 for Fee payments was due on 1 Sept 2026.",
+      "The next round after 1 Sept 2025 for Fee payments was due on 1 Sept 2026.",
       "Where the proof is kept isn't recorded for the disposal on: 1 Sept 2025.",
     ]);
   });
 
+  it("counts a check that found nothing as a round, not as a disposal", () => {
+    const s = section(
+      {
+        disposals: [
+          disposal({ disposedOn: "2025-09-01", nextOn: "2026-09-01" }),
+          disposal({ id: "x2", disposedOn: "2026-09-02", nextOn: null, recordCount: null, method: "none", reason: "none", evidence: "" }),
+        ],
+      },
+      "disposal",
+    );
+    expect(s.open).toEqual(["Where the proof is kept isn't recorded for the check on: 2 Sept 2026."]);
+    expect(fact(s, "Disposals in the period")).toBe("0");
+    expect(fact(s, "Checks in the period that found nothing to dispose of")).toBe("1");
+    expect(fact(s, "Records disposed of in the period")).toBe("0");
+    expect(fact(s, "Most recent disposal")).toBe("1 Sept 2025");
+    expect(s.table?.rows[0].slice(2, 5)).toEqual(["Retention check", "Nothing had to go", "—"]);
+  });
+
   it("says when the last disposal is more than a year old", () => {
     const s = section({ disposals: [disposal({ disposedOn: "2025-09-01", nextOn: null })] }, "disposal");
-    expect(s.open).toEqual(["No disposal is recorded in the last 12 months. The most recent was on 1 Sept 2025."]);
+    expect(s.open).toEqual(["No disposal or retention check is recorded in the last 12 months. The most recent was on 1 Sept 2025."]);
   });
 
   it("reports a round its retention period says is due, when no disposal set a date", () => {
@@ -1433,7 +1451,7 @@ describe("disposal", () => {
       },
       "disposal",
     );
-    expect(s.open).toEqual(["The next disposal after 1 Sept 2025 for Fee payments was due on 1 Sept 2026."]);
+    expect(s.open).toEqual(["The next round after 1 Sept 2025 for Fee payments was due on 1 Sept 2026."]);
   });
 });
 

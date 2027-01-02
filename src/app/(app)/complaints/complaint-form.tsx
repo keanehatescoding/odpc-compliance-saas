@@ -119,6 +119,28 @@ export function ComplaintForm({ complaint, defaults }: { complaint?: Complaint; 
             />
           </Card>
 
+          {complaint.kind === "enforcement_notice" && (
+            <Card className="space-y-5">
+              <h2 className="font-semibold">Asking for a review</h2>
+              <TextField
+                name="reviewAppliedOn"
+                label="Asked the ODPC to review the notice on"
+                type="date"
+                hint="Leave this blank if you haven't. The form is DPC 6, and it has to go in before the notice's period ends."
+                initial={complaint.reviewAppliedOn ?? ""}
+                {...f}
+              />
+              <TextArea
+                name="reviewOutcome"
+                label="What the ODPC said about the review"
+                rows={3}
+                hint="If it changed the notice's deadline, change “Act by” above too."
+                initial={complaint.reviewOutcome}
+                {...f}
+              />
+            </Card>
+          )}
+
           <Card className="space-y-5">
             <h2 className="font-semibold">How it ended</h2>
             <TextField

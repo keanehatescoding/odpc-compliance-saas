@@ -6,6 +6,7 @@ import { DeleteButton } from "@/components/delete-button";
 import { BackLink, Card, ComplaintStatusBadge, cx, PageHeader } from "@/components/ui";
 import {
   APPEAL_DAYS,
+  appealBy,
   awaitsResponse,
   complaintStatus,
   CONCLUSION_DAYS,
@@ -13,8 +14,9 @@ import {
   formatDaysLeft,
   kindInfo,
   respondedLate,
+  REVIEW_GROUNDS,
 } from "@/lib/complaint";
-import { addDays, formatDate, todayInKenya } from "@/lib/dates";
+import { formatDate, todayInKenya } from "@/lib/dates";
 import { getComplaint } from "@/lib/queries";
 import { requireOrgContext } from "@/lib/session";
 import { isUuid } from "@/lib/uuid";
@@ -33,6 +35,8 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
   const info = kindInfo(complaint.kind);
   const due = formatDate(complaint.dueOn);
   const awaiting = awaitsResponse(status);
+  const notice = complaint.kind === "enforcement_notice";
+  const appeal = appealBy(complaint);
 
   return (
     <>
@@ -80,10 +84,31 @@ export default async function ComplaintPage({ params }: PageProps<"/complaints/[
             decision, a settlement or a withdrawal below when it comes.
           </p>
         )}
-        {status === "closed" && complaint.closedOn && complaint.kind !== "information" && (
+        {notice && awaiting && !complaint.reviewAppliedOn && today <= complaint.dueOn && (
+          <p className="mt-2 text-sm text-stone-700">
+            To ask for a review, send Form DPC 6 to the ODPC by {due} (reg. 18 of the Complaints Regulations). The grounds are
+            that {REVIEW_GROUNDS[0]}, or that {REVIEW_GROUNDS[1]}. The Regulations don&apos;t say that asking pauses the notice,
+            so keep to its deadline unless the ODPC tells you otherwise.
+          </p>
+        )}
+        {notice && complaint.reviewAppliedOn && (
+          <p className="mt-2 text-sm text-stone-700">
+            You asked the ODPC to review this notice on {formatDate(complaint.reviewAppliedOn)}.
+            {complaint.reviewAppliedOn > complaint.dueOn && ` That was after the notice's period ended on ${due}, and the Regulations ask for it before then.`}
+            {!complaint.reviewOutcome && " Record what it says below. Until then, keep to the notice's deadline."}
+          </p>
+        )}
+        {notice && appeal && status !== "closed" && (
+          <p className="mt-2 text-sm text-stone-700">
+            {today <= appeal ? "You can" : "You could"} also appeal to the High Court within {APPEAL_DAYS} days of the day the notice
+            was served (reg. 19), which {today <= appeal ? "is" : "was"} by {formatDate(appeal)} counting from the day you received it.
+            A notice sent by email counts as served when it was sent, so check for an earlier date.
+          </p>
+        )}
+        {!notice && status === "closed" && appeal && (
           <p className="mt-2 text-sm text-stone-700">
             If the decision went against you, an appeal goes to the High Court (s.64). ODPC decisions give{" "}
-            {APPEAL_DAYS} days, which would end on {formatDate(addDays(complaint.closedOn, APPEAL_DAYS))}. Check the
+            {APPEAL_DAYS} days, which would end on {formatDate(appeal)}. Check the
             date on the decision itself.
           </p>
         )}

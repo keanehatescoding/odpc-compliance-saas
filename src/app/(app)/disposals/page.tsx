@@ -2,14 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { buttonClass, Card, DisposalStatusBadge, EmptyState, PageHeader } from "@/components/ui";
 import { formatDate, todayInKenya } from "@/lib/dates";
-import {
-  DISPOSAL_METHODS,
-  DISPOSAL_REASONS,
-  disposalStatus,
-  latestRoundByActivity,
-  type DisposalMethod,
-  type DisposalReason,
-} from "@/lib/disposal";
+import { disposalStatus, isCheck, latestRoundByActivity, methodLabel, reasonLabel } from "@/lib/disposal";
 import { listActivities, listDisposals } from "@/lib/queries";
 import { activityNextRound, describeRetention, retentionCutoff } from "@/lib/retention";
 import { requireOrgContext } from "@/lib/session";
@@ -34,25 +27,31 @@ export default async function DisposalsPage() {
     <>
       <PageHeader
         title="Data disposal"
-        description="A log of the personal data you have deleted, destroyed or anonymised. The Act says you keep personal data only as long as you need it, and a dated record of what went is how you show you kept to your retention periods."
+        description="A log of the personal data you have deleted, destroyed or anonymised, and of the checks that found nothing to remove. The Act says you keep personal data only as long as you need it, and a dated record of what went is how you show you kept to your retention periods."
         actions={
-          <Link href="/disposals/new" className={buttonClass.primary}>
-            Record a disposal
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/disposals/new?check=1" className={buttonClass.secondary}>
+              Record a check
+            </Link>
+            <Link href="/disposals/new" className={buttonClass.primary}>
+              Record a disposal
+            </Link>
+          </div>
         }
       />
 
       {rows.length === 0 ? (
         <EmptyState title="No disposals recorded">
           Record each one once it is done: old files shredded, leavers&apos; accounts deleted, footage wiped. Say what
-          went, how, and who approved it, and keep the proof somewhere you can find it.
+          went, how, and who approved it, and keep the proof somewhere you can find it. If you went through the data and
+          nothing had to go, record a check instead.
         </EmptyState>
       ) : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-xs text-stone-600 uppercase">
               <tr>
-                <th className="px-4 py-3 font-medium">Disposed of</th>
+                <th className="px-4 py-3 font-medium">Done on</th>
                 <th className="px-4 py-3 font-medium">What</th>
                 <th className="px-4 py-3 font-medium">Why and how</th>
                 <th className="px-4 py-3 font-medium">Records</th>
@@ -72,10 +71,10 @@ export default async function DisposalsPage() {
                     {d.activityId && <p className="mt-0.5 text-stone-600">{activityName.get(d.activityId)}</p>}
                   </td>
                   <td className="px-4 py-3 text-stone-700">
-                    <p>{DISPOSAL_REASONS[d.reason as DisposalReason]}</p>
-                    <p className="mt-0.5 text-stone-600">{DISPOSAL_METHODS[d.method as DisposalMethod]}</p>
+                    <p>{reasonLabel(d.reason)}</p>
+                    <p className="mt-0.5 text-stone-600">{methodLabel(d.method)}</p>
                   </td>
-                  <td className="px-4 py-3 text-stone-700 tabular-nums">{d.recordCount ?? "—"}</td>
+                  <td className="px-4 py-3 text-stone-700 tabular-nums">{isCheck(d) ? "None" : (d.recordCount ?? "—")}</td>
                   <td className="px-4 py-3">
                     {d.status === "next_due" ? (
                       <>
@@ -113,7 +112,7 @@ export default async function DisposalsPage() {
                   <th className="px-4 py-3 font-medium">Past its period</th>
                   <th className="px-4 py-3 font-medium">Last round</th>
                   <th className="px-4 py-3 font-medium">Next round</th>
-                  <th className="px-4 py-3 font-medium">
+                  <th className="relative px-4 py-3 font-medium">
                     <span className="sr-only">Record</span>
                   </th>
                 </tr>
@@ -150,7 +149,7 @@ export default async function DisposalsPage() {
                     </td>
                     <td className="px-4 py-3 text-right whitespace-nowrap">
                       <Link href={`/disposals/new?activity=${a.id}`} className="font-medium text-brand-700 hover:underline">
-                        Record a disposal
+                        Record a round
                       </Link>
                     </td>
                   </tr>
