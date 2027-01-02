@@ -35,7 +35,7 @@ import {
   indirectCollectionIssues,
 } from "./indirect-collection";
 import { LAWFUL_BASES, REGISTRATION_ROLES, type LawfulBasis, type RegistrationRole } from "./dpa";
-import { DPO_PROVISION, dpoFinding, dpoIssues, type DpoLike } from "./dpo";
+import { DPO_PROVISION, DPO_TYPE_FORM, type DpoType, dpoFinding, dpoIssues, type DpoLike } from "./dpo";
 import {
   DPIA_STATUS_LABEL,
   dpiaStatus,
@@ -468,6 +468,8 @@ function dpoSection(input: ReportInput): ReportSection {
     const contact = [org.dpoEmail, org.dpoPhone].filter(Boolean).join(", ");
     facts.push(
       { label: "Data protection officer", value: org.dpoName || "Not recorded" },
+      { label: "Job title", value: org.dpoJobTitle || "Not recorded" },
+      { label: "Internal, external or shared", value: org.dpoType ? DPO_TYPE_FORM[org.dpoType as DpoType] : "Not recorded" },
       { label: "Contact details", value: contact || "Not recorded" },
       { label: "Appointed", value: formatDate(org.dpoAppointedOn) },
       { label: "Details sent to the Data Commissioner", value: org.dpoNotifiedOn ? formatDate(org.dpoNotifiedOn) : "Not recorded" },

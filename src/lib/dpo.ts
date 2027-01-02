@@ -1,4 +1,5 @@
 import { formatDate } from "./dates";
+import { SECTORS, type Sector } from "./dpa";
 
 // The data protection officer. Section 24(1) of the Data Protection Act, 2019
 // says a controller or processor "may designate or appoint" one, in particular
@@ -12,11 +13,26 @@ import { formatDate } from "./dates";
 
 export const DPO_PROVISION = "Data Protection Act, 2019, s.24";
 
+/** How the officer is engaged, as the ODPC's contact form (annexure 1 of its 2026 guidance note) lists it. */
+export const DPO_TYPES = {
+  internal: "On your staff",
+  external: "From outside, such as a consultant or a firm",
+  shared: "Shared with related organisations",
+} as const;
+
+export type DpoType = keyof typeof DPO_TYPES;
+export const DPO_TYPE_KEYS = Object.keys(DPO_TYPES) as DpoType[];
+
+/** The form's own words for each. */
+export const DPO_TYPE_FORM: Record<DpoType, string> = { internal: "Internal", external: "External", shared: "Shared" };
+
 export interface DpoLike {
   dpoDesignated: boolean | null;
   dpoName: string | null;
   dpoEmail: string | null;
   dpoPhone: string | null;
+  dpoJobTitle: string | null;
+  dpoType: string | null;
   dpoAppointedOn: string | null;
   dpoNotifiedOn: string | null;
   dpoDetailsChangedOn: string | null;
@@ -27,10 +43,17 @@ export const DPO_DETAILS = ["dpoName", "dpoEmail", "dpoPhone"] as const;
 
 const norm = (v: unknown) => (v === null || v === undefined ? "" : String(v).trim());
 
-/** Whether an edit changed the DPO's published details, or designated one. */
+/**
+ * Whether an edit changed the DPO's details, or designated one. The job title
+ * and type count only once they had an answer: filling them in for an officer
+ * the Data Commissioner already knows about isn't a change to report.
+ */
 export function dpoDetailsChanged(before: Partial<DpoLike>, after: Partial<DpoLike>): boolean {
   if (after.dpoDesignated && !before.dpoDesignated) return true;
-  return DPO_DETAILS.some((k) => k in after && norm(before[k]) !== norm(after[k]));
+  return (
+    DPO_DETAILS.some((k) => k in after && norm(before[k]) !== norm(after[k])) ||
+    (["dpoJobTitle", "dpoType"] as const).some((k) => k in after && norm(before[k]) !== "" && norm(before[k]) !== norm(after[k]))
+  );
 }
 
 /**
@@ -83,7 +106,7 @@ export function dpoTodo(issue: DpoIssue): string {
     case "not_notified":
       return "Send your data protection officer's contact details to the Data Commissioner, and record the date";
     case "changed_since_notified":
-      return `Send the data protection officer's new contact details to the Data Commissioner (changed ${formatDate(issue.changedOn)})`;
+      return `Send the data protection officer's new details to the Data Commissioner (changed ${formatDate(issue.changedOn)})`;
   }
 }
 
@@ -99,7 +122,7 @@ export function dpoFinding(issue: DpoIssue): string {
     case "not_notified":
       return "The data protection officer's contact details aren't recorded as sent to the Data Commissioner.";
     case "changed_since_notified":
-      return `The data protection officer's contact details changed on ${formatDate(issue.changedOn)}, after they were last sent to the Data Commissioner on ${formatDate(issue.notifiedOn)}.`;
+      return `The data protection officer's details changed on ${formatDate(issue.changedOn)}, after they were last sent to the Data Commissioner on ${formatDate(issue.notifiedOn)}.`;
   }
 }
 
@@ -122,3 +145,56 @@ export const DPO_CHECKLIST = [
   "Their contact details are on your website and in your privacy notice, and have been sent to the Data Commissioner (s.24(6)).",
   "They advise you and your staff, oversee compliance, train staff, advise on impact assessments and work with the Data Commissioner (s.24(7)).",
 ] as const;
+
+// Jobs the ODPC's 2026 guidance note gives as examples of a conflict (head of
+// IT, HR director, legal counsel, compliance manager), and the people who run
+// the organisation, who decide how it uses data.
+const CONFLICTING_JOBS = [
+  /\b(head|director|manager|chief)\b.*\b(it|ict|information|technology|systems|hr|human resources?|legal|compliance|marketing|operations)\b/i,
+  /\b(it|ict|information|technology|systems|hr|human resources?|legal|compliance|marketing|operations)\b.*\b(head|director|manager)\b/i,
+  /\b(legal|general) counsel\b/i,
+  /\b(ceo|cio|cto|coo|chief executive|(managing|executive) director|general manager|proprietor|owner)\b/i,
+  /\bhead[ -]?(teacher|master|mistress)\b/i,
+  // Only as the whole title: a principal records officer runs nothing.
+  /^\s*((school|college|deputy) )?principal\s*$/i,
+];
+
+/** Whether the officer's job may conflict with the role (s.24(2)). An outside officer's title is from another employer, so it isn't checked. */
+export function dpoConflict(o: Pick<DpoLike, "dpoDesignated" | "dpoJobTitle" | "dpoType">): boolean {
+  if (!o.dpoDesignated || o.dpoType === "external" || !o.dpoJobTitle) return false;
+  return CONFLICTING_JOBS.some((re) => re.test(o.dpoJobTitle!));
+}
+
+/** Where the form goes, from the same guidance note. */
+export const DPO_FORM_ADDRESS = ["The Office of the Data Protection Commissioner", "Britam Towers, 12th Floor", "P.O. Box 30920 – 00100", "Nairobi"] as const;
+export const DPO_FORM_EMAIL = "registration@odpc.go.ke";
+
+export interface DpoFormRow {
+  label: string;
+  /** Empty when Kinga doesn't hold the answer. */
+  value: string;
+}
+
+/** The ODPC's DPO Contact Submission Form, in its order and words, filled in from what's recorded. */
+export function dpoFormRows(
+  o: DpoLike & { name: string; sector: string; kind: string },
+  registrations: { role: string; certificateNumber: string | null }[],
+): DpoFormRow[] {
+  const numbered = registrations.filter((r) => r.certificateNumber?.trim());
+  const text = (v: string | null) => v?.trim() ?? "";
+  return [
+    { label: "Organisation Name", value: text(o.name) },
+    {
+      label: "ODPC Registration Number",
+      value: numbered.map((r) => `${r.certificateNumber!.trim()}${numbered.length > 1 ? ` (${r.role})` : ""}`).join(", "),
+    },
+    { label: "Sector", value: SECTORS[o.sector as Sector] ?? o.sector },
+    { label: "Type of Entity", value: o.kind === "public" ? "Public Entity" : "Private Entity" },
+    { label: "DPO Full Name", value: text(o.dpoName) },
+    { label: "DPO Job Title", value: text(o.dpoJobTitle) },
+    { label: "DPO Type", value: o.dpoType ? DPO_TYPE_FORM[o.dpoType as DpoType] : "" },
+    { label: "Date of Appointment/Designation", value: o.dpoAppointedOn ? formatDate(o.dpoAppointedOn) : "" },
+    { label: "Official Email Address", value: text(o.dpoEmail) },
+    { label: "Telephone Number", value: text(o.dpoPhone) },
+  ];
+}

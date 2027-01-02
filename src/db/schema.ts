@@ -39,12 +39,14 @@ import { TRANSFER_BASIS_KEYS } from "../lib/transfer";
 import { POLICY_KIND_KEYS } from "../lib/policy";
 import { RETENTION_UNIT_KEYS, type RetentionUnit } from "../lib/retention";
 import { BILLING_INTERVAL_KEYS, TRIAL_DAYS } from "../lib/plans";
+import { DPO_TYPE_KEYS } from "../lib/dpo";
 import { LAWFUL_BASIS_KEYS, ORG_KIND_KEYS, ORG_SIZE_KEYS, SECTOR_KEYS } from "../lib/dpa";
 import type { SavedAnswers } from "../lib/saved-registration-check";
 import { SERVICE_KEYS, SERVICE_ORDER_STATUS_KEYS } from "../lib/services";
 import { REQUEST_KIND_KEYS, REQUEST_OUTCOME_KEYS, THIRD_PARTY_ANSWER_KEYS } from "../lib/subject-request";
 
 export const sectorEnum = pgEnum("sector", SECTOR_KEYS as [string, ...string[]]);
+export const dpoTypeEnum = pgEnum("dpo_type", DPO_TYPE_KEYS as [string, ...string[]]);
 export const orgKindEnum = pgEnum("org_kind", ORG_KIND_KEYS as [string, ...string[]]);
 export const orgSizeEnum = pgEnum("org_size", ORG_SIZE_KEYS as [string, ...string[]]);
 export const memberRoleEnum = pgEnum("member_role", ["owner", "admin", "member"]);
@@ -202,6 +204,9 @@ export const organizations = pgTable("organizations", {
   dpoName: text("dpo_name"),
   dpoEmail: text("dpo_email"),
   dpoPhone: text("dpo_phone"),
+  // The ODPC's contact form asks for these two as well.
+  dpoJobTitle: text("dpo_job_title"),
+  dpoType: dpoTypeEnum("dpo_type"),
   dpoAppointedOn: date("dpo_appointed_on", { mode: "string" }),
   dpoNotifiedOn: date("dpo_notified_on", { mode: "string" }),
   dpoDetailsChangedOn: date("dpo_details_changed_on", { mode: "string" }),

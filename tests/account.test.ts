@@ -80,7 +80,7 @@ beforeEach(async () => {
 
   const [o] = await db
     .insert(organizations)
-    .values({ name: "Sunrise Academy", sector: "education", size: "micro_small", kraPin: "P051234567X", reminderEmail: "reminders@sunrise.ke", dpoDesignated: true, dpoName: "Achieng Otieno", dpoEmail: "dpo@sunrise.ke", dpoPhone: "+254 700 000 001", dpoAppointedOn: "2026-01-05", dpoNotifiedOn: "2026-01-20", dpoDetailsChangedOn: "2026-01-12", registrationCheck: { staff: "under_10", turnover: "under_5m", role: "controller", purposes: [] }, registrationCheckedOn: "2026-02-01" })
+    .values({ name: "Sunrise Academy", sector: "education", size: "micro_small", kraPin: "P051234567X", reminderEmail: "reminders@sunrise.ke", dpoDesignated: true, dpoName: "Achieng Otieno", dpoEmail: "dpo@sunrise.ke", dpoJobTitle: "Records officer", dpoType: "internal", dpoPhone: "+254 700 000 001", dpoAppointedOn: "2026-01-05", dpoNotifiedOn: "2026-01-20", dpoDetailsChangedOn: "2026-01-12", registrationCheck: { staff: "under_10", turnover: "under_5m", role: "controller", purposes: [] }, registrationCheckedOn: "2026-02-01" })
     .returning({ id: organizations.id });
   orgId = o.id;
   owner = await addUser("owner@sunrise.ke");
@@ -249,7 +249,7 @@ describe("deleteOrganization", () => {
       expect(await db.select().from(table)).toEqual([]);
     }
     const [org] = await db.select().from(organizations).where(eq(organizations.id, orgId));
-    expect(org).toMatchObject({ deletedAt: t0, reminderEmail: null, autoRenewInterval: null, dpoName: null, dpoEmail: null, dpoPhone: null, registrationCheck: null, registrationCheckedOn: null });
+    expect(org).toMatchObject({ deletedAt: t0, reminderEmail: null, autoRenewInterval: null, dpoName: null, dpoEmail: null, dpoPhone: null, dpoJobTitle: null, registrationCheck: null, registrationCheckedOn: null });
 
     const left = await db.select().from(payments);
     expect(left.map((p) => p.reference).sort()).toEqual(["paid-1", "pending-1"]);
